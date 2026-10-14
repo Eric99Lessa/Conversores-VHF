@@ -1,5 +1,8 @@
 {
   "idf.port": "/dev/ttyUSB0",
   "idf.flashType": "UART",
-  "idf.currentSetup": "/home/eric/esp/esp-idf"
+  "idf.currentSetup": "/home/eric/esp/esp-idf",
+  "idf.espIdfPath": "/home/eric/esp/esp-idf",
+  "idf.toolsPath": "/home/eric/esp/esp-idf/tools",
+  "idf.pythonInstallPath": "/usr/bin/python3"
 }

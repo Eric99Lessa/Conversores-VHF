@@ -7,17 +7,11 @@
 #include "driver/adc.h"
 #include "driver/mcpwm.h"
 
-typedef enum
-{
-    COMMS_MODE_OFF = 0, // CONTROL ESP
-    COMMS_MODE_ON       // COMMS ESP
-} comms_mode_t;
+#define COMMS_MODE_OFF 0 // CONTROL ESP
+#define COMMS_MODE_ON 1  // COMMS ESP
 
-typedef enum
-{
-    OP_MODE_STANDALONE = 0, // converter runs alone
-    OP_MODE_INTEGRATED      // converter is part of a larger system
-} operation_mode_t;
+#define OP_MODE_STANDALONE 0
+#define OP_MODE_INTEGRATED 1
 
 #define COMMS_MODE COMMS_MODE_OFF
 #define OPERATION_MODE OP_MODE_STANDALONE

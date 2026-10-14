@@ -1,0 +1,14 @@
+{
+  "configurations": [
+    {
+      "name": "ESP-IDF",
+      "compileCommands": "${workspaceFolder}/build/compile_commands.json",
+      "includePath": [
+        "${workspaceFolder}/**",
+        "${env:IDF_PATH}/components/**"
+      ],
+      "cStandard": "c17"
+    }
+  ],
+  "version": 4
+}
