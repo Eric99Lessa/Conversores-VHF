@@ -12,8 +12,10 @@
 #include "driver/spi_slave.h"
 #include "esp_heap_caps.h"
 
-#define SPI_XFER_BYTES \
-    (sizeof(frame_read_t) > sizeof(frame_cmd_t) ? sizeof(frame_read_t) : sizeof(frame_cmd_t))
+#define SPI_XFER_RAW (sizeof(frame_read_t) > sizeof(frame_cmd_t) ? sizeof(frame_read_t) : sizeof(frame_cmd_t))
+#define SPI_XFER_BYTES ((SPI_XFER_RAW + 3) & ~3u)
+/*#define SPI_XFER_BYTES \
+    (sizeof(frame_read_t) > sizeof(frame_cmd_t) ? sizeof(frame_read_t) : sizeof(frame_cmd_t))*/
 
 #define SPI_POLL_PERIOD_MS 100
 
@@ -22,6 +24,28 @@
 #else
 #define TAG_SPI "SPI_SLAVE"
 #endif
+
+void comm_publish_telemetry(task_params_t *params,
+                            const float x_hat[SIG_COUNT],
+                            const float x_pred[SIG_COUNT],
+                            const float x_dot_hat[SIG_COUNT],
+                            const float x_dot_model[PHASES_COUNT + 1],
+                            const float theta_sys[PHASES_COUNT][PARAMS_SYS_COUNT],
+                            const float theta_load[PARAMS_LOAD_COUNT],
+                            const float duty_bot[PHASES_COUNT],
+                            const float duty_top[PHASES_COUNT])
+{
+    taskENTER_CRITICAL(&params->telem_mux);
+    memcpy((void *)params->x, x_hat, sizeof(float) * SIG_COUNT);
+    memcpy((void *)params->x_pred, x_pred, sizeof(float) * SIG_COUNT);
+    memcpy((void *)params->x_dot, x_dot_hat, sizeof(float) * SIG_COUNT);
+    memcpy((void *)params->x_dot_model, x_dot_model, sizeof(float) * (PHASES_COUNT + 1));
+    memcpy((void *)params->theta_sys, theta_sys, sizeof(float) * PHASES_COUNT * PARAMS_SYS_COUNT);
+    memcpy((void *)params->theta_load, theta_load, sizeof(float) * PARAMS_LOAD_COUNT);
+    memcpy((void *)params->d_bot, duty_bot, sizeof(float) * PHASES_COUNT);
+    memcpy((void *)params->d_top, duty_top, sizeof(float) * PHASES_COUNT);
+    taskEXIT_CRITICAL(&params->telem_mux);
+}
 
 static uint16_t frame_crc16(const void *data, size_t len)
 {
@@ -75,9 +99,6 @@ static void process_cmd_frame(const frame_cmd_t *f, task_params_t *params)
     case CMD_CTRL_MODE:
         params->ctrl_mode = (uint8_t)f->value;
         break;
-    case CMD_PWM_MODE:
-        params->pwm_mode = (uint8_t)f->value;
-        break;
     case CMD_VOUT_REF:
         params->Vout_ref = f->value;
         break;
@@ -88,11 +109,11 @@ static void process_cmd_frame(const frame_cmd_t *f, task_params_t *params)
         if (f->index == 0xFF)
         {
             for (int i = 0; i < PHASES_COUNT; i++)
-                params->d_bot[i] = f->value;
+                params->d_cmd[i] = f->value;
         }
         else if (f->index < PHASES_COUNT)
         {
-            params->d_bot[f->index] = f->value;
+            params->d_cmd[f->index] = f->value;
         }
         break;
     default:
@@ -100,18 +121,12 @@ static void process_cmd_frame(const frame_cmd_t *f, task_params_t *params)
     }
     taskEXIT_CRITICAL(&params->telem_mux);
 
-    ESP_LOGI(TAG_SPI, "CMD received: id=0x%02X idx=%u idx2=%u val=%.4f",
-             f->cmd_id, f->index, f->index2, f->value);
+    // ESP_LOGI(TAG_SPI, "CMD received: id=0x%02X idx=%u idx2=%u val=%.4f",
+    // f->cmd_id, f->index, f->index2, f->value);
 }
 
 static void spi_slave_init_simple(void)
 {
-    if (uart_is_driver_installed(UART_NUM_0))
-        uart_driver_delete(UART_NUM_0);
-
-    gpio_reset_pin(GPIO_NUM_1); // U0TXD
-    gpio_reset_pin(GPIO_NUM_3); // U0RXD
-
     spi_bus_config_t buscfg = {
         .mosi_io_num = PIN_MOSI,
         .miso_io_num = PIN_MISO,
@@ -143,43 +158,55 @@ static void spi_slave_init_simple(void)
 void spi_slave_task(void *arg)
 {
     task_params_t *params = (task_params_t *)arg;
-
     spi_slave_init_simple();
 
-    uint8_t *tx_dma = heap_caps_malloc(SPI_XFER_BYTES, MALLOC_CAP_DMA);
-    uint8_t *rx_buf = heap_caps_malloc(SPI_XFER_BYTES, MALLOC_CAP_DMA);
-
-    if (!tx_dma || !rx_buf)
+    uint8_t *tx[2], *rx[2];
+    spi_slave_transaction_t t[2] = {0};
+    for (int i = 0; i < 2; i++)
     {
-        ESP_LOGE(TAG_SPI, "DMA buffer alloc failed");
-        vTaskDelete(NULL);
+        tx[i] = heap_caps_calloc(1, SPI_XFER_BYTES, MALLOC_CAP_DMA);
+        rx[i] = heap_caps_calloc(1, SPI_XFER_BYTES, MALLOC_CAP_DMA);
+        configASSERT(tx[i] && rx[i]);
+        t[i].length = 8 * SPI_XFER_BYTES;
+        t[i].tx_buffer = tx[i];
+        t[i].rx_buffer = rx[i];
     }
 
     uint32_t seq = 0;
+    int next = 0;
+
+    // Pre-queue both slots
+    for (int i = 0; i < 2; i++)
+    {
+        frame_read_t f;
+        build_read_frame(&f, params, seq++);
+        memcpy(tx[i], &f, sizeof(f));
+        ESP_ERROR_CHECK(spi_slave_queue_trans(VSPI_HOST, &t[i], portMAX_DELAY));
+    }
 
     while (1)
     {
-        frame_read_t tx;
-        build_read_frame(&tx, params, seq++);
-
-        memset(tx_dma, 0, SPI_XFER_BYTES);
-        memcpy(tx_dma, &tx, sizeof(tx));
-        memset(rx_buf, 0, SPI_XFER_BYTES);
-
-        spi_slave_transaction_t t = {
-            .length = 8 * SPI_XFER_BYTES,
-            .tx_buffer = tx_dma,
-            .rx_buffer = rx_buf,
-        };
-
-        esp_err_t err = spi_slave_transmit(VSPI_HOST, &t, portMAX_DELAY);
+        spi_slave_transaction_t *done;
+        esp_err_t err = spi_slave_get_trans_result(VSPI_HOST, &done, portMAX_DELAY);
+        ESP_LOGI(TAG_SPI, "slave xfer done, trans_len=%u bits", (unsigned)done->trans_len);
         if (err != ESP_OK)
-        {
-            ESP_LOGE(TAG_SPI, "spi_slave_transmit failed: %s", esp_err_to_name(err));
             continue;
-        }
 
-        process_cmd_frame((const frame_cmd_t *)rx_buf, params);
+        int i = (done == &t[0]) ? 0 : 1;
+
+        // 1) process the received command (copy first, since we re-arm this slot)
+        frame_cmd_t cmd;
+        memcpy(&cmd, rx[i], sizeof(cmd));
+
+        // 2) re-arm immediately with fresh telemetry
+        frame_read_t f;
+        build_read_frame(&f, params, seq++);
+        memset(tx[i], 0, SPI_XFER_BYTES);
+        memset(rx[i], 0, SPI_XFER_BYTES);
+        memcpy(tx[i], &f, sizeof(f));
+        spi_slave_queue_trans(VSPI_HOST, &t[i], portMAX_DELAY);
+
+        process_cmd_frame(&cmd, params); // slow logging now happens with a transaction already queued
     }
 }
 
@@ -278,6 +305,8 @@ void spi_master_task(void *arg)
 
     spi_master_init();
 
+    vTaskDelay(pdMS_TO_TICKS(500)); // let the slave boot
+
     while (1)
     {
         frame_read_t f;
@@ -295,6 +324,7 @@ void spi_master_task(void *arg)
             f.header.type != FRAME_TYPE_READ ||
             f.header.version != FRAME_VERSION)
         {
+            ESP_LOG_BUFFER_HEX(TAG_SPI, &f, 16);
             ESP_LOGW(TAG_SPI, "Bad header: magic=0x%04X type=0x%02X ver=%u seq=%" PRIu32,
                      f.header.magic, f.header.type, f.header.version, f.header.seq);
         }
@@ -319,6 +349,7 @@ void spi_master_task(void *arg)
         // Drain queue quickly; only pace at full period when idle
         if (uxQueueMessagesWaiting(s_cmd_queue) == 0)
             vTaskDelay(pdMS_TO_TICKS(SPI_POLL_PERIOD_MS));
-        // else: loop immediately to send next queued command
+        else
+            vTaskDelay(pdMS_TO_TICKS(5));
     }
 }

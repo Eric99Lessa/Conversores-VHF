@@ -1,5 +1,4 @@
-#ifndef UART_TASK_H
-#define UART_TASK_H
+#pragma once
 
 /**
  * FreeRTOS task: reads commands from UART0 and forwards them via
@@ -14,5 +13,3 @@
  *   D <f0> <f1> <f2>         — set per-phase duty (queued individually)
  */
 void uart_task(void *arg);
-
-#endif // UART_TASK_H

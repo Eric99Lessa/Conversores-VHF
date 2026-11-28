@@ -1,7 +1,16 @@
-#ifndef COMMUNICATION_H
-#define COMMUNICATION_H
+#pragma once
 
-#include "config.h"
+#include "types.h"
+
+void comm_publish_telemetry(task_params_t *params,
+                            const float x_hat[SIG_COUNT],
+                            const float x_pred[SIG_COUNT],
+                            const float x_dot_hat[SIG_COUNT],
+                            const float x_dot_model[PHASES_COUNT + 1],
+                            const float theta_sys[PHASES_COUNT][PARAMS_SYS_COUNT],
+                            const float theta_load[PARAMS_LOAD_COUNT],
+                            const float duty_bot[PHASES_COUNT],
+                            const float duty_top[PHASES_COUNT]);
 
 // Protocol version
 #define FRAME_MAGIC 0xCAFE
@@ -16,10 +25,9 @@ typedef enum
 typedef enum
 {
     CMD_CTRL_MODE = 0x01,
-    CMD_PWM_MODE = 0x02,
-    CMD_VOUT_REF = 0x03,
-    CMD_IL_REF = 0x04,
-    CMD_DUTY = 0x05
+    CMD_VOUT_REF = 0x02,
+    CMD_IL_REF = 0x03,
+    CMD_DUTY = 0x04
 } cmd_id_t;
 
 #pragma pack(push, 1)
@@ -61,5 +69,3 @@ typedef struct
 void spi_slave_task(void *arg);
 void spi_set_pending_cmd(const frame_cmd_t *cmd);
 void spi_master_task(void *arg);
-
-#endif // COMMUNICATION_H

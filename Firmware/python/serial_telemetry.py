@@ -1,11 +1,13 @@
 import serial
+import serial.tools.list_ports
 import time
 import csv
 import threading
 import os
 
-PORT = '/dev/ttyACM0'  # Change to your port
+PORT = None  # None = auto-detect; set e.g. '/dev/ttyACM0' to force a port
 BAUD = 115200
+PROBE_SECONDS = 1.5  # how long to listen on each candidate port
 
 TELEM_PREFIX = 'TELEM,'
 
@@ -163,6 +165,43 @@ def user_input_thread(ser_container):
         except Exception as e:
             print(f"[INPUT ERROR] {e}")
 
+def list_candidate_ports():
+    """Return likely USB serial devices (skips built-in ttyS* ports)."""
+    candidates = []
+    for p in serial.tools.list_ports.comports():
+        dev = p.device
+        if p.vid is not None or any(k in dev for k in ('ttyACM', 'ttyUSB', 'usbmodem', 'usbserial', 'COM')):
+            candidates.append(dev)
+    return sorted(candidates)
+
+
+def probe_port(dev):
+    """Open a port briefly and check whether it streams telemetry."""
+    try:
+        with serial.Serial(dev, BAUD, timeout=0.2) as s:
+            end = time.time() + PROBE_SECONDS
+            while time.time() < end:
+                line = s.readline().decode('utf-8', errors='replace').strip()
+                if line.startswith(TELEM_PREFIX):
+                    return True
+    except (serial.SerialException, OSError):
+        pass
+    return False
+
+
+def find_port():
+    """Return the port to use, or None if nothing suitable is found."""
+    if PORT:
+        return PORT
+    candidates = list_candidate_ports()
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    for dev in candidates:
+        if probe_port(dev):
+            return dev
+    return None
 
 def main():
     global recording, show_prints, running, csv_header_written
@@ -191,15 +230,19 @@ def main():
     csv_header_written = os.path.isfile(csv_filepath) and os.path.getsize(csv_filepath) > 0
 
     t0 = time.perf_counter()
-    print(f"Waiting for device on {PORT}...")
+    print("Searching for device...")
 
     while running:
         # ── Connection ────────────────────────────────────────────────────────
         if ser_container['ser'] is None or not ser_container['ser'].is_open:
+            port = find_port()
+            if port is None:
+                time.sleep(1)
+                continue
             try:
-                ser_container['ser'] = serial.Serial(PORT, BAUD, timeout=0.1)
-                print(f"\n[CONNECTED] Device found on {PORT}")
-            except (serial.SerialException, FileNotFoundError):
+                ser_container['ser'] = serial.Serial(port, BAUD, timeout=0.1)
+                print(f"\n[CONNECTED] Device found on {port}")
+            except (serial.SerialException, FileNotFoundError, OSError):
                 time.sleep(1)
                 continue
 

@@ -1,6 +1,3 @@
-#ifndef CONTROL_H
-#define CONTROL_H
+#pragma once
 
 void control_task(void *arg);
-
-#endif

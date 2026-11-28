@@ -46,3 +46,85 @@ void kf_predict_states(float x_pred[], float x_dot_pred[], const float x_val[], 
         kf_predict_scalar(&x_pred[i], &x_dot_pred[i], &p11[i], &p12[i], &p22[i], x_val[i], x_dot[i], q_val[i], q_dot[i], Ts);
     }
 }
+
+#define ID_TS (1.0f / CONTROL_RATE_HZ)
+#define ADAM_EPS 1e-8f
+
+#if PLANT_ID == PLANT_ID_ON
+static const float alpha_sys[PARAMS_SYS_COUNT] = {0.08f * ID_TS, 0.1f * ID_TS};
+static const float beta1_sys = 0.94f;
+static const float beta2_sys = 0.999f;
+static const float theta_sys_min[PARAMS_SYS_COUNT] = {RL_MIN, VD_MIN};
+static const float theta_sys_max[PARAMS_SYS_COUNT] = {RL_MAX, VD_MAX};
+
+void plant_id_update(plant_id_state_t *state,
+                     float theta_sys[PHASES_COUNT][PARAMS_SYS_COUNT],
+                     const float x_hat[],
+                     const float duty_bot[],
+                     const float L[],
+                     const float x_dot_model[])
+{
+    state->step++;
+    float bias_corr1 = 1.0f - powf(beta1_sys, state->step * ID_TS);
+    float bias_corr2 = 1.0f - powf(beta2_sys, state->step * ID_TS);
+
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        // Residual
+        float phi_IL[PARAMS_SYS_COUNT] = {x_hat[i], (1.0f - duty_bot[i])};
+        float y_IL = x_hat[SIG_V_IN] - x_hat[SIG_V_OUT] * (1.0f - duty_bot[i]) - L[i] * x_dot_model[i];
+
+        // Gradient
+        float grad[PARAMS_SYS_COUNT];
+        compute_gradient_scalar(grad, phi_IL, y_IL, theta_sys[i], PARAMS_SYS_COUNT);
+
+        // Adam update
+        adam_update(theta_sys[i], state->m[i], state->v[i], grad,
+                    alpha_sys, beta1_sys, beta2_sys, ADAM_EPS,
+                    bias_corr1, bias_corr2, PARAMS_SYS_COUNT);
+
+        // Clamp
+        clamp_array(theta_sys[i], theta_sys_min, theta_sys_max, PARAMS_SYS_COUNT);
+    }
+}
+#endif
+
+#if LOAD_ID == LOAD_ID_ON
+static const float alpha_load[PARAMS_LOAD_COUNT] = {1.0f * ID_TS, 100.0f * ID_TS};
+static const float beta1_load = 0.94f;
+static const float beta2_load = 0.99f;
+static const float theta_load_min[PARAMS_LOAD_COUNT] = {0.0f, 0.0f};
+static const float theta_load_max[PARAMS_LOAD_COUNT] = {G_LOAD_MAX, IDC_LOAD_MAX};
+static const float w_load[PARAMS_LOAD_COUNT] = {1.0f, 0.0003f};
+
+void load_id_update(load_id_state_t *state,
+                    float theta_load[PARAMS_LOAD_COUNT],
+                    const float x_hat[],
+                    const float x_dot_hat[])
+{
+    state->step++;
+    float bias_corr1 = 1.0f - powf(beta1_load, state->step * ID_TS);
+    float bias_corr2 = 1.0f - powf(beta2_load, state->step * ID_TS);
+
+    // Residual
+    float phi_load[2][PARAMS_LOAD_COUNT] = {
+        {x_hat[SIG_V_OUT], 1.0f},
+        {x_dot_hat[SIG_V_OUT], 0.0f}};
+
+    float y_load[2] = {
+        x_hat[SIG_I_OUT],
+        x_dot_hat[SIG_I_OUT]};
+
+    // Gradient
+    float grad[PARAMS_LOAD_COUNT];
+    compute_gradient(grad, (const float *)phi_load, y_load, theta_load, w_load, 2, PARAMS_LOAD_COUNT);
+
+    // Adam update
+    adam_update(theta_load, state->m, state->v, grad,
+                alpha_load, beta1_load, beta2_load, ADAM_EPS,
+                bias_corr1, bias_corr2, PARAMS_LOAD_COUNT);
+
+    // Clamp
+    clamp_array(theta_load, theta_load_min, theta_load_max, PARAMS_LOAD_COUNT);
+}
+#endif

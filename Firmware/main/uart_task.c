@@ -1,6 +1,6 @@
 #include "uart_task.h"
 #include "communication.h" // frame_cmd_t, cmd_id_t, frame_type_t
-#include "config.h"        // control_mode_t, pwm_mode_t
+#include "types.h"         // control_mode_t, pwm_mode_t
 
 #include <string.h>
 #include <strings.h>
@@ -30,7 +30,7 @@ static void make_cmd(frame_cmd_t *f, cmd_id_t id, uint8_t idx, uint8_t idx2, flo
 
 // ─── Command parsers ──────────────────────────────────────────────────────────
 
-/** "M open|cascade|idapbc" → CMD_CTRL_MODE */
+/** "M open|cascade|ipi|idapbc" → CMD_CTRL_MODE */
 static bool parse_m_command(const char *line, frame_cmd_t *out)
 {
     while (*line && isspace((unsigned char)*line))
@@ -48,43 +48,17 @@ static bool parse_m_command(const char *line, frame_cmd_t *out)
         mode = CTRL_OPEN;
     else if (strncasecmp(line, "cascade", 7) == 0)
         mode = CTRL_CASCADE;
+    else if (strncasecmp(line, "ipi", 3) == 0)
+        mode = CTRL_FBLIN;
     else if (strncasecmp(line, "idapbc", 6) == 0)
-        mode = CTRL_IDA_PBC;
+        mode = CTRL_FBLIN;
     else
     {
-        printf("CMD_ERR: Unknown mode. Use open|cascade|idapbc\n");
+        printf("CMD_ERR: Unknown mode. Use open|cascade|ipi|idapbc\n");
         return false;
     }
 
     make_cmd(out, CMD_CTRL_MODE, 0, 0, (float)mode);
-    return true;
-}
-
-/** "P boost|buck" → CMD_PWM_MODE */
-static bool parse_p_command(const char *line, frame_cmd_t *out)
-{
-    while (*line && isspace((unsigned char)*line))
-        line++;
-    if (*line != 'P' && *line != 'p')
-        return false;
-    line++;
-    while (*line && isspace((unsigned char)*line))
-        line++;
-    if (!*line)
-        return false;
-
-    pwm_mode_t mode;
-    if (strncasecmp(line, "boost", 5) == 0)
-        mode = PWM_MODE_BOOST;
-    else if (strncasecmp(line, "buck", 4) == 0)
-        mode = PWM_MODE_BUCK;
-    else
-    {
-        printf("CMD_ERR: Unknown PWM mode. Use boost|buck\n");
-        return false;
-    }
-
-    make_cmd(out, CMD_PWM_MODE, 0, 0, (float)mode);
     return true;
 }
 
@@ -170,6 +144,16 @@ static int parse_d_command(const char *line, frame_cmd_t out[3])
             p++;
     }
 
+    for (int i = 0; i < n; i++)
+    {
+        float d = vals[i] / 1000.0f; // permille -> fraction
+        if (d < DUTY_MIN)
+            d = DUTY_MIN;
+        if (d > DUTY_MAX)
+            d = DUTY_MAX;
+        vals[i] = d;
+    }
+
     if (n == 1)
     {
         make_cmd(&out[0], CMD_DUTY, 0xFF, 0, vals[0]);
@@ -182,7 +166,7 @@ static int parse_d_command(const char *line, frame_cmd_t out[3])
         return 3;
     }
 
-    printf("CMD_ERR: D requires 1 or 3 float values\n");
+    printf("CMD_ERR: D requires 1 or 3 values\n");
     return 0;
 }
 
@@ -207,8 +191,7 @@ void uart_task(void *arg)
     ESP_ERROR_CHECK(uart_driver_install(U, 1024, 0, 0, NULL, 0));
 
     ESP_LOGI(TAG, "Console ready. Commands:");
-    ESP_LOGI(TAG, "  M open|cascade|idapbc  — control mode");
-    ESP_LOGI(TAG, "  P boost|buck           — PWM mode");
+    ESP_LOGI(TAG, "  M open|cascade|ipi|idapbc — control mode");
     ESP_LOGI(TAG, "  V <float>              — Vout reference");
     ESP_LOGI(TAG, "  I <float>              — IL reference");
     ESP_LOGI(TAG, "  D <float>              — all phases duty (permille)");
@@ -230,24 +213,30 @@ void uart_task(void *arg)
             line[idx] = '\0';
             idx = 0;
 
-            frame_cmd_t cmd;
-            bool ok = false;
+            frame_cmd_t cmds[3];
+            int count = 0;
 
-            if (parse_m_command(line, &cmd))
-                ok = true;
-            else if (parse_p_command(line, &cmd))
-                ok = true;
-            else if (parse_v_command(line, &cmd))
-                ok = true;
-            else if (parse_i_command(line, &cmd))
-                ok = true;
-            else
-                ESP_LOGW(TAG, "CMD_ERR: Use M|P|V|I — type ? for help");
-
-            if (ok)
+            if (parse_m_command(line, &cmds[0]))
+                count = 1;
+            else if (parse_v_command(line, &cmds[0]))
+                count = 1;
+            else if (parse_i_command(line, &cmds[0]))
+                count = 1;
+            else if ((count = parse_d_command(line, cmds)) > 0)
+                ;
+            else if (line[0] == '?')
             {
-                spi_set_pending_cmd(&cmd);
-                ESP_LOGI(TAG, "CMD_OK: id=0x%02X val=%.4f", cmd.cmd_id, cmd.value);
+                printf("Commands: M open|cascade|ipi|idapbc, P boost|buck, V <f>, I <f>, "
+                       "D <permille> | D <u> <v> <w>\n");
+            }
+            else
+                ESP_LOGW(TAG, "CMD_ERR: Use M|P|V|I|D — type ? for help");
+
+            for (int i = 0; i < count; i++)
+            {
+                spi_set_pending_cmd(&cmds[i]);
+                ESP_LOGI(TAG, "CMD_OK: id=0x%02X idx=%u val=%.4f",
+                         cmds[i].cmd_id, cmds[i].index, cmds[i].value);
             }
             continue;
         }

@@ -1,0 +1,146 @@
+#include "pwm.h"
+#include "driver/mcpwm.h"
+#include "driver/gpio.h"
+#include "driver/uart.h"
+
+typedef struct
+{
+    int gpio_lo;  // A output (bottom switch)
+    int gpio_hi;  // B output (top switch)
+    int gpio_err; // fault input
+    mcpwm_io_signals_t sig_lo;
+    mcpwm_io_signals_t sig_hi;
+    mcpwm_io_signals_t sig_fault;
+    mcpwm_fault_signal_t fault_sel;
+} pwm_phase_hw_t;
+
+static const pwm_phase_hw_t phase_hw[3] = {
+    {U_L_GPIO, U_U_GPIO, U_ERR_GPIO, MCPWM0A, MCPWM0B, MCPWM_FAULT_0, MCPWM_SELECT_F0},
+    {V_L_GPIO, V_U_GPIO, V_ERR_GPIO, MCPWM1A, MCPWM1B, MCPWM_FAULT_1, MCPWM_SELECT_F1},
+    {W_L_GPIO, W_U_GPIO, W_ERR_GPIO, MCPWM2A, MCPWM2B, MCPWM_FAULT_2, MCPWM_SELECT_F2},
+};
+
+_Static_assert(PHASES_COUNT >= 1 && PHASES_COUNT <= 3,
+               "PHASES_COUNT must be between 1 and 3 (one MCPWM timer per phase)");
+
+static void pwm_release_uart0_pins(void)
+{
+    if (uart_is_driver_installed(UART_NUM_0))
+    {
+        ESP_ERROR_CHECK(uart_driver_delete(UART_NUM_0));
+    }
+
+    ESP_ERROR_CHECK(gpio_reset_pin(GPIO_NUM_1)); // U0TXD
+    ESP_ERROR_CHECK(gpio_reset_pin(GPIO_NUM_3)); // U0RXD
+}
+
+esp_err_t pwm_setup(void)
+{
+    pwm_release_uart0_pins();
+
+    // GPIO init: PWM outputs and fault inputs
+    uint64_t fault_mask = 0;
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        ESP_ERROR_CHECK(mcpwm_gpio_init(PWM_UNIT, phase_hw[i].sig_lo, phase_hw[i].gpio_lo));
+        ESP_ERROR_CHECK(mcpwm_gpio_init(PWM_UNIT, phase_hw[i].sig_hi, phase_hw[i].gpio_hi));
+        fault_mask |= 1ULL << phase_hw[i].gpio_err;
+    }
+
+    gpio_config_t fault_gpio_conf = {
+        .pin_bit_mask = fault_mask,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+        .pull_down_en = GPIO_PULLDOWN_ENABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&fault_gpio_conf));
+
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        ESP_ERROR_CHECK(mcpwm_gpio_init(PWM_UNIT, phase_hw[i].sig_fault, phase_hw[i].gpio_err));
+    }
+
+    // Frequency and initial value
+    mcpwm_config_t pwm_cfg = {
+        .frequency = PWM_FREQUENCY_HZ,
+        .cmpr_a = PWM_INIT_DUTY_PC,
+        .cmpr_b = PWM_INIT_DUTY_PC,
+        .duty_mode = MCPWM_DUTY_MODE_0,
+        .counter_mode = MCPWM_UP_COUNTER,
+    };
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        ESP_ERROR_CHECK(mcpwm_init(PWM_UNIT, (mcpwm_timer_t)i, &pwm_cfg));
+    }
+
+    // Interleaving: phase i is shifted by i/PHASES_COUNT of the period.
+    // timer_val is in per-mille of the period (0..1000): 3 phases -> 0, 333, 667
+    mcpwm_set_timer_sync_output(PWM_UNIT, MCPWM_TIMER_0, MCPWM_SWSYNC_SOURCE_TEZ);
+
+    mcpwm_sync_config_t sync_cfg = {
+        .sync_sig = MCPWM_SELECT_TIMER0_SYNC,
+        .count_direction = MCPWM_TIMER_COUNT_MODE_UP,
+    };
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        sync_cfg.timer_val = (1000 * i + PHASES_COUNT / 2) / PHASES_COUNT;
+        ESP_ERROR_CHECK(mcpwm_sync_configure(PWM_UNIT, (mcpwm_timer_t)i, &sync_cfg));
+    }
+
+    // Dead time (resolution of 100 ns with the default clock)
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+#if PWM_MODE == PWM_MODE_COMPLEMENTARY
+        ESP_ERROR_CHECK(mcpwm_deadtime_enable(PWM_UNIT, (mcpwm_timer_t)i,
+                                              MCPWM_ACTIVE_HIGH_COMPLIMENT_MODE,
+                                              PWM_DEADTIME_RED,   // rising edge delay
+                                              PWM_DEADTIME_FED)); // falling edge delay
+#else
+        ESP_ERROR_CHECK(mcpwm_deadtime_disable(PWM_UNIT, (mcpwm_timer_t)i));
+#endif
+    }
+
+    // Fault handling: force both outputs low on a low-level fault
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+        ESP_ERROR_CHECK(mcpwm_fault_init(PWM_UNIT, MCPWM_LOW_LEVEL_TGR, phase_hw[i].fault_sel));
+        ESP_ERROR_CHECK(mcpwm_fault_set_cyc_mode(PWM_UNIT, (mcpwm_timer_t)i, phase_hw[i].fault_sel,
+                                                 MCPWM_ACTION_FORCE_LOW, MCPWM_ACTION_FORCE_LOW));
+    }
+
+    return ESP_OK;
+}
+
+void pwm_update_duty(const float duty_bot[PHASES_COUNT], const float duty_top[PHASES_COUNT])
+{
+#if PWM_MODE == PWM_MODE_BUCK
+    (void)duty_bot;
+    for (int i = 0; i < PHASES_COUNT; i++)
+        mcpwm_set_duty(PWM_UNIT, (mcpwm_timer_t)i, MCPWM_OPR_B, duty_top[i] * 100.0f);
+#else // PWM_MODE_BOOST or PWM_MODE_COMPLEMENTARY
+    (void)duty_top;
+    for (int i = 0; i < PHASES_COUNT; i++)
+        mcpwm_set_duty(PWM_UNIT, (mcpwm_timer_t)i, MCPWM_OPR_A, duty_bot[i] * 100.0f);
+#endif
+}
+
+void pwm_get_duty(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT])
+{
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
+#if PWM_MODE == PWM_MODE_BOOST
+        // Only A (bottom) is driven
+        duty_bot[i] = mcpwm_get_duty(PWM_UNIT, (mcpwm_timer_t)i, MCPWM_OPR_A) / 100.0f;
+        duty_top[i] = 0.0f;
+#elif PWM_MODE == PWM_MODE_BUCK
+        // Only B (top) is driven
+        duty_bot[i] = 0.0f;
+        duty_top[i] = mcpwm_get_duty(PWM_UNIT, (mcpwm_timer_t)i, MCPWM_OPR_B) / 100.0f;
+#elif PWM_MODE == PWM_MODE_COMPLEMENTARY
+        // Only A is written. B is generated by hardware as the complement of A.
+        duty_bot[i] = mcpwm_get_duty(PWM_UNIT, (mcpwm_timer_t)i, MCPWM_OPR_A) / 100.0f;
+        duty_top[i] = 1.0f - duty_bot[i];
+#endif
+    }
+}

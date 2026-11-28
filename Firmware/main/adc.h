@@ -1,6 +1,6 @@
-#ifndef ADC_H
-#define ADC_H
+#pragma once
 
+#include "esp_err.h"
+
+esp_err_t adc_setup(void);
 void adc_read_states(float z[], int count);
-
-#endif
