@@ -235,7 +235,7 @@
 			(pintype "passive")
 			(uuid "cf2b61d3-6616-4bb9-8865-8d9111716a74")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
+		(model "${KIPRJMOD}/../Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
 			(offset
 				(xyz 2.54 6.35 0)
 			)
@@ -3086,7 +3086,7 @@
 			(pintype "power_in")
 			(uuid "891b98c9-6d74-4748-a344-b450d7321742")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Módulos Buck-Boost/3d Models/XL6009.stp"
+		(model "${KIPRJMOD}/../Módulos Buck-Boost/3d Models/XL6009.stp"
 			(offset
 				(xyz 21.6 10.5 2.54)
 			)
@@ -5546,7 +5546,7 @@
 			(pintype "passive")
 			(uuid "b0d43332-9263-4bd5-8912-fbdd51a2b5c6")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
+		(model "${KIPRJMOD}/../Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
 			(offset
 				(xyz 2.54 6.35 0)
 			)
@@ -5689,7 +5689,7 @@
 			(pintype "passive")
 			(uuid "8a60f607-a7fe-4cb2-9334-fe67cd2ca740")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
+		(model "${KIPRJMOD}/../Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
 			(offset
 				(xyz 2.54 6.35 0)
 			)
@@ -7256,7 +7256,7 @@
 			(pintype "passive")
 			(uuid "025bf211-70ee-4982-b9af-41df6ecac685")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281043.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281043.stp"
 			(offset
 				(xyz 2.1 -2.54 0)
 			)
@@ -9134,7 +9134,7 @@
 			(pintype "power_out")
 			(uuid "14f92dcf-7080-4b2c-9f82-e70392c2dfd4")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Módulos Buck-Boost/3d Models/YAAJ_DCDC_StepDown_LM2596_cp.step"
+		(model "${KIPRJMOD}/../Módulos Buck-Boost/3d Models/YAAJ_DCDC_StepDown_LM2596_cp.step"
 			(offset
 				(xyz 0 0 2.54)
 			)
@@ -10904,7 +10904,7 @@
 			(pintype "passive")
 			(uuid "2c95475a-66cd-4555-adfb-ffe5d84102c4")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281043.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281043.stp"
 			(offset
 				(xyz 2.1 -2.54 0)
 			)
@@ -11047,7 +11047,7 @@
 			(pintype "passive")
 			(uuid "4acce7c5-12ec-40e3-b978-4ed178120efd")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
+		(model "${KIPRJMOD}/../Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
 			(offset
 				(xyz 2.54 6.35 0)
 			)
@@ -12941,7 +12941,7 @@
 			(pintype "passive")
 			(uuid "9fe281e8-583a-4f18-b710-779d23b10937")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281063.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281063.stp"
 			(offset
 				(xyz 4.2 -2.54 0)
 			)
@@ -17775,7 +17775,7 @@
 			(pintype "passive")
 			(uuid "1c2a0822-224c-4cf3-8a13-3fe3be2185c6")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281023.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281023.stp"
 			(offset
 				(xyz 0 -2.54 0)
 			)

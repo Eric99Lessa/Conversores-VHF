@@ -114,7 +114,7 @@
 		(layers "F.Cu" "F.Paste" "F.Mask")
 		(uuid "0e8ae0af-dcc9-4eca-aac9-dbb128ca6db8")
 	)
-	(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
+	(model "${KIPRJMOD}/../Indutores Acoplados/Coupled_inductors.pretty/3d Models/Coilcraft-MSD1260T.STEP"
 		(offset
 			(xyz 2.54 6.35 0)
 		)

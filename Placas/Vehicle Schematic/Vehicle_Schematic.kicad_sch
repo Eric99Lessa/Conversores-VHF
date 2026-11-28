@@ -2884,7 +2884,7 @@
 			(uuid "0c4777d3-88ff-4e92-a4c1-459679d7257b")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "C3")
 					(unit 1)
@@ -2954,7 +2954,7 @@
 			(uuid "29e5300a-65a0-4e96-bc89-41aada4734d7")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "R1")
 					(unit 1)
@@ -3106,7 +3106,7 @@
 			(uuid "b70542dc-9fb2-4ea6-9db3-93eefa10c3ef")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "Q6")
 					(unit 1)
@@ -3182,7 +3182,7 @@
 			(uuid "6e1ab8ab-e857-4d61-a5c9-e06275934053")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "Q5")
 					(unit 1)
@@ -3252,7 +3252,7 @@
 			(uuid "03f719c4-cbbf-443e-b565-b1876337aa95")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "MES2")
 					(unit 1)
@@ -3322,7 +3322,7 @@
 			(uuid "38d8e5b3-9611-4c46-bc91-e6202de8b022")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "MES3")
 					(unit 1)
@@ -3392,7 +3392,7 @@
 			(uuid "b7db6b35-5511-478d-add7-97171422ac2e")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "R2")
 					(unit 1)
@@ -3461,7 +3461,7 @@
 			(uuid "5c76e0ab-ded2-41f4-ae5f-99cbe044754c")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "C2")
 					(unit 1)
@@ -3607,7 +3607,7 @@
 			(uuid "b3ec520b-ffbc-46f9-bc2e-eb5c10eacfe4")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "L3")
 					(unit 1)
@@ -3684,7 +3684,7 @@
 			(uuid "7fe2b413-3bc6-4d7d-a35d-df69e77fa7f6")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "D2")
 					(unit 1)
@@ -3760,7 +3760,7 @@
 			(uuid "f5280b9f-d329-4e0b-9d4c-dfd425d17517")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "Q4")
 					(unit 1)
@@ -3977,7 +3977,7 @@
 			(uuid "576fece9-ab6e-4769-87cc-e89545d6a47f")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "L2")
 					(unit 1)
@@ -4053,7 +4053,7 @@
 			(uuid "18fb16b8-7fa8-4df9-8d93-1fcf551e3a38")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "Q3")
 					(unit 1)
@@ -4191,7 +4191,7 @@
 			(uuid "8879219a-d934-4c05-9de2-0ddef95459cb")
 		)
 		(instances
-			(project "VHF"
+			(project "Vehicle_Schematic"
 				(path "/b44dcfb8-0ac4-462e-98ea-ce26d9f40ce1"
 					(reference "C4")
 					(unit 1)

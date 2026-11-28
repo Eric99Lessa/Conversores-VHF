@@ -1216,7 +1216,7 @@
 			(xyz -90 0 0)
 		)
 	)
-	(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
+	(model "${KIPRJMOD}/../espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
 		(offset
 			(xyz 9 -0.635 -5.08)
 		)

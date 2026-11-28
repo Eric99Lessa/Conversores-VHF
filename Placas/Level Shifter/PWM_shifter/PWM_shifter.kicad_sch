@@ -2102,7 +2102,7 @@
 				(hide yes)
 			)
 		)
-		(property "Sim.Library" "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Level Shifter/slcj016b/lm393.lib"
+		(property "Sim.Library" "${KIPRJMOD}/../../Level Shifter/slcj016b/lm393.lib"
 			(at 138.43 96.52 0)
 			(effects
 				(font
@@ -3506,7 +3506,7 @@
 				(hide yes)
 			)
 		)
-		(property "Sim.Library" "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Level Shifter/slcj016b/lm393.lib"
+		(property "Sim.Library" "${KIPRJMOD}/../../Level Shifter/slcj016b/lm393.lib"
 			(at 105.41 85.09 0)
 			(effects
 				(font
@@ -3628,7 +3628,7 @@
 				(hide yes)
 			)
 		)
-		(property "Sim.Library" "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Level Shifter/slcj016b/lm393.lib"
+		(property "Sim.Library" "${KIPRJMOD}/../../Level Shifter/slcj016b/lm393.lib"
 			(at 105.41 121.92 0)
 			(effects
 				(font

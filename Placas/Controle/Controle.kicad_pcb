@@ -4350,7 +4350,7 @@
 				(xyz 0 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/CAN Modules/3D Models/TJA1050.STEP"
+		(model "${KIPRJMOD}/../CAN Modules/3D Models/TJA1050.STEP"
 			(offset
 				(xyz 11.295 -5.715 2.54)
 			)
@@ -14989,7 +14989,7 @@
 				(xyz -90 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
+		(model "${KIPRJMOD}/../espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
 			(offset
 				(xyz 9 -0.635 -5.08)
 			)
@@ -19826,7 +19826,7 @@
 				(xyz -90 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
+		(model "${KIPRJMOD}/../espressif-kicad-addon/3dmodels/espressif.3dshapes/ESP32-WROOM-32.step"
 			(offset
 				(xyz 9 -0.635 -5.08)
 			)
@@ -22959,7 +22959,7 @@
 				(xyz 0 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
+		(model "${KIPRJMOD}/../Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
 			(offset
 				(xyz 1.27 -19.05 13.97)
 			)
@@ -25739,7 +25739,7 @@
 				(xyz 0 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
+		(model "${KIPRJMOD}/../Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
 			(offset
 				(xyz 1.27 -19.05 13.97)
 			)
@@ -27671,7 +27671,7 @@
 			(pintype "passive")
 			(uuid "71f1895a-fbd2-46e4-a90f-15cab7f5baf8")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281063.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281063.stp"
 			(offset
 				(xyz 4.2 -2.54 0)
 			)
@@ -29484,7 +29484,7 @@
 			(pintype "passive")
 			(uuid "09c9a2a3-b52b-4f8e-b7f0-0921a6eb6d97")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281023.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281023.stp"
 			(offset
 				(xyz 0 -2.54 0)
 			)
@@ -31585,7 +31585,7 @@
 			(pintype "passive")
 			(uuid "9354a7ca-dd34-4cff-871e-743e154d6c0f")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281043.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281043.stp"
 			(offset
 				(xyz 2.1 -2.54 0)
 			)
@@ -41716,7 +41716,7 @@
 			(pintype "passive")
 			(uuid "909c394f-8274-4009-8f6e-5ea9bc60427b")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281023.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281023.stp"
 			(offset
 				(xyz 0 -2.54 0)
 			)
@@ -45237,7 +45237,7 @@
 				(xyz 0 0 0)
 			)
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
+		(model "${KIPRJMOD}/../Conectores/Ribbon.pretty/3d Models/HIF3BA-14PA-2.54DSA(63).STEP"
 			(offset
 				(xyz 1.27 -19.05 13.97)
 			)
@@ -47915,7 +47915,7 @@
 			(pintype "passive")
 			(uuid "ead721ef-af5c-4123-8389-742e9d84da94")
 		)
-		(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281043.stp"
+		(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281043.stp"
 			(offset
 				(xyz 2.1 -2.54 0)
 			)

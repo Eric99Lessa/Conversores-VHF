@@ -415,7 +415,7 @@
 		(remove_unused_layers no)
 		(uuid "70ca9ba7-0468-45e7-96db-8a1f49e360b1")
 	)
-	(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Módulos Buck-Boost/3d Models/YAAJ_DCDC_StepDown_LM2596_cp.step"
+	(model "${KIPRJMOD}/../Módulos Buck-Boost/3d Models/YAAJ_DCDC_StepDown_LM2596_cp.step"
 		(offset
 			(xyz 0 0 2.54)
 		)

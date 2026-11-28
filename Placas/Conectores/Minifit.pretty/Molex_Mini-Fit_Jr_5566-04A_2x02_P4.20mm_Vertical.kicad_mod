@@ -561,7 +561,7 @@
 		(remove_unused_layers no)
 		(uuid "c6a6aa3c-894c-4f52-b873-d8ae39043b59")
 	)
-	(model "/home/eric/Documents/Poli/VHF/Instrumentação e Controle de Conversores/Placas/Conectores/Minifit.pretty/3d Models/0039281043.stp"
+	(model "${KIPRJMOD}/../Conectores/Minifit.pretty/3d Models/0039281043.stp"
 		(offset
 			(xyz 2.1 -2.54 0)
 		)
