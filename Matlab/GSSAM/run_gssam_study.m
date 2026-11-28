@@ -1,0 +1,149 @@
+%% GSSAM study: how many harmonics does the averaged model need?
+% Builds the GSSAM of the interleaved converter for the chosen approximation
+% orders, simulates it, simulates the same converter with Simscape switching
+% components (simulink/interleaved_<boost|buck>_switching.slx) and compares them.
+% The duty is updated at p.f_ctrl in every model.
+%
+% GSSAM model (A(d), B(d) from gssam_ss), chosen by `method` below:
+%   simulink/GSSAM_expint.slx: exact discrete step (exponential integrator), or
+%   simulink/GSSAM_sim.slx:    continuous, integrated by ode45.
+% Switching model: loaded from GSSAM/reference/ when a run with the same
+% parameters was saved (switching_reference), simulated otherwise.
+%
+% Edit gssam_params.m to change the converter or the test.
+% Results (data and figures) are saved to GSSAM/results/studies/<config>/<date_time>/
+% (config = converter, _bidir, _iload, inductor, _R<R_load>, method if not expint).
+
+clear; clc; close all;
+setup_paths;
+
+converter = "Buck";     % "Boost" or "Buck"
+load_model = "current"; % GSSAM load: "resistor" (p.R_load inside A(d)) or "current" (R_load
+                        % removed; the load current measured in the switching model is an
+                        % input of the GSSAM). The switching model always has the resistor.
+bidirectional = true;   % synchronous converter (current in both directions, VD = 0)
+inductor_dict = "inductor_80uH"; % component data dictionary (simulink/dictionaries): "inductor_80mH"
+                        % (80 mH, 10 mOhm) or "inductor_80uH" (80 uH, 0.1 Ohm)
+p = gssam_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
+if load_model == "current"
+    p.gssam_load = "current";   % only then, so saved resistor runs still match
+end
+orders = [1 3 6 9 12];  % approximation orders to compare
+method = "expint";      % "expint": exact discrete step T/p.expint_spp (simulink/GSSAM_expint.slx)
+                        % "ode45":  continuous model integrated by ode45 (simulink/GSSAM_sim.slx)
+rebuild = false;        % true: derive the symbolic models again even if they exist
+reuse_runs = true;      % true: load an order already simulated with the same parameters from
+                        % results/runs/ instead of simulating it again (set false after
+                        % changing the Simulink model)
+save_raw = true;        % save the simulated signals too, so replot_gssam_study can redo the
+                        % figures without simulating
+
+results_dir = fullfile(fileparts(mfilename('fullpath')), "results");
+if ~isfolder(results_dir)
+    mkdir(results_dir);
+end
+
+t_study = tic;
+n_steps = 4;
+
+%% 1. Build the GSSAM of each order (symbolic -> generated/<circuit>/order_<k>/gssam_ss.m)
+fprintf("[1/%d] Building GSSAM models, orders %s\n", n_steps, mat2str(orders));
+for N = orders
+    build_gssam(N, p, Force=rebuild);
+end
+
+%% 2. Simulate
+n_runs = 1 + numel(orders);
+fprintf("[2/%d] Simulating (%d runs)\n", n_steps, n_runs);
+fprintf(" run 1/%d:", n_runs);
+sw = switching_reference(p);
+if load_model == "current" && ~isfield(sw, 'I_load')
+    fprintf("  saved switching run has no I_load: simulating again\n");
+    sw = switching_reference(p, Force=true);
+end
+gssam_options = {};
+if load_model == "current"
+    gssam_options = {'LoadCurrent', struct('t', sw.t, 'I', sw.I_load)};
+end
+
+% Each finished run is saved to results/runs/ at once, so a crash only loses the
+% run in progress, and a new study reuses the saved ones (reuse_runs).
+% A run longer than p.max_run_time is stopped and left out of the comparison.
+runs_dir = fullfile(results_dir, "runs");
+not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol"];  % parameters that don't change a finished run
+                                    % (sw_*: switching-model solver only)
+if method == "ode45"
+    not_in_result = [not_in_result, "expint_spp", "expint_dense_pts"];
+end
+gssam = cell(numel(orders), 1);
+for k = 1:numel(orders)
+    fprintf(" run %d/%d:", k + 1, n_runs);
+    prefix = "gssam_order" + orders(k);
+    if method ~= "ode45"
+        prefix = "gssam_" + method + "_order" + orders(k);
+    end
+    if reuse_runs
+        [gssam{k}, file] = saved_runs("load", runs_dir, prefix, p, Ignore=not_in_result);
+        if ~isempty(gssam{k})
+            [~, name] = fileparts(file);
+            fprintf("  GSSAM order %d: loading saved run %s\n", orders(k), name);
+            continue
+        end
+    end
+    try
+        gssam{k} = simulate_gssam(orders(k), p, gssam_options{:}, Method=method);
+    catch err
+        if err.identifier ~= "simulate_gssam:timeout"
+            rethrow(err);
+        end
+        fprintf("    SKIPPED: %s\n", err.message);
+        continue
+    end
+    file = saved_runs("save", runs_dir, prefix, p, gssam{k});
+    fprintf("    saved to %s\n", file);
+end
+gssam = gssam(~cellfun(@isempty, gssam));
+if isempty(gssam)
+    fprintf("No GSSAM run finished: nothing to compare.\n");
+    return
+end
+
+%% 3. Compare
+fprintf("[3/%d] Comparing with the switching model\n", n_steps);
+metrics = compare_gssam(gssam, sw, p);
+fprintf("\nSwitching ripple (p-p, final steady state): IL1 = %.3g A, Vout = %.3g V\n", ...
+        metrics.Properties.UserData.ripple_IL, metrics.Properties.UserData.ripple_Vout);
+disp(metrics);
+fprintf("Switching model: %.1f s\n", metrics.Properties.UserData.switching_time);
+
+%% 4. Save, then plot
+fprintf("[4/%d] Saving data and plotting\n", n_steps);
+config = lower(p.converter);    % study folder: results/studies/<config>/<date_time>/
+if bidirectional, config = config + "_bidir"; end
+if load_model == "current", config = config + "_iload"; end
+config = config + "_" + extractAfter(inductor_dict, "inductor_") + "_R" + string(sprintf("%g", p.R_load));
+if method ~= "expint", config = config + "_" + method; end
+study_dir = fullfile(results_dir, "studies", config, string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
+mkdir(study_dir);
+writetable(metrics, fullfile(study_dir, "metrics.csv"));
+data_file = fullfile(study_dir, "study.mat");
+if save_raw
+    save(data_file, 'p', 'orders', 'method', 'metrics', 'gssam', 'sw', '-v7.3');
+else
+    save(data_file, 'p', 'orders', 'method', 'metrics');
+end
+fprintf("  data saved to %s\n", data_file);
+
+bdclose('all');                % free the compiled models (Simscape) before plotting
+if save_raw
+    replot_gssam_study(study_dir, struct('gssam', {gssam}, 'sw', sw, 'p', p, 'metrics', metrics));
+else
+    figs = plot_gssam_errors(metrics);
+    [figs(2), figs(3)] = plot_gssam_timing(metrics);
+    names = ["error_vs_order", "time_total", "time_by_part"];
+    for i = 1:numel(figs)
+        save_figure_fullscreen(figs(i), fullfile(study_dir, names(i) + ".png"));
+    end
+    fprintf("  (waveform figures need save_raw = true)\n");
+end
+fprintf("Results saved to %s\nTotal time: %.1f min\n", study_dir, toc(t_study)/60);

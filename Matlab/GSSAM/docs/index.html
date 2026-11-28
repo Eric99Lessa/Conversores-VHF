@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSSAM – Generalized State-Space Averaged Model</title>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --text: #1d2430; --muted: #5b6575; --line: #e2e6ec;
+    --accent: #2f6fdb; --accent-soft: #e8f0fd; --green: #1f8a5b; --green-soft: #e4f5ec;
+    --amber: #b26a00; --amber-soft: #fdf2e1; --red: #c0392b; --code: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1a2029; --text: #e4e8ee; --muted: #9aa5b5; --line: #2b3340;
+      --accent: #6ea2ff; --accent-soft: #1d2b44; --green: #4cc38a; --green-soft: #17302a;
+      --amber: #f0a944; --amber-soft: #332714; --red: #ff7b6b; --code: #222a35;
+    }
+    figure img { background: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: linear-gradient(135deg, #1e3c72, #2f6fdb 60%, #3fa7d6); color: #fff;
+           padding: 48px 24px 40px; }
+  header .wrap { max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0 0 8px; font-size: 2.1rem; letter-spacing: -0.5px; }
+  header p { margin: 0; max-width: 760px; opacity: 0.92; font-size: 1.05rem; }
+  .pills { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
+          border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
+  nav { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  nav .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; display: flex; gap: 22px; overflow-x: auto; }
+  nav a { color: var(--muted); text-decoration: none; padding: 12px 0; white-space: nowrap; font-size: 0.93rem;
+          border-bottom: 2px solid transparent; }
+  nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 24px 64px; }
+  section { margin-top: 40px; }
+  h2 { font-size: 1.5rem; margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 22px 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .figs { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .stat { text-align: left; }
+  .stat .v { font-size: 1.7rem; font-weight: 700; color: var(--accent); }
+  .stat .l { color: var(--muted); font-size: 0.9rem; }
+  code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 0.88em;
+         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.4px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.best td { background: var(--green-soft); }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px;
+             border-radius: 0 10px 10px 0; margin: 14px 0; }
+  .callout.ok { border-color: var(--green); background: var(--green-soft); }
+  .callout.warn { border-color: var(--amber); background: var(--amber-soft); }
+  .callout b { display: block; margin-bottom: 2px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; cursor: zoom-in; }
+  figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+         background: var(--accent-soft); color: var(--accent); margin-left: 6px; vertical-align: middle; }
+  .tag.green { background: var(--green-soft); color: var(--green); }
+  .tag.amber { background: var(--amber-soft); color: var(--amber); }
+  svg text { font-family: system-ui, sans-serif; }
+  .diagram { width: 100%; height: auto; }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center;
+              justify-content: center; z-index: 20; cursor: zoom-out; padding: 20px; }
+  .lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 8px; }
+  .lightbox.on { display: flex; }
+  footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>GSSAM – Generalized State-Space Averaged Model</h1>
+    <p>A harmonic model of the 3-phase interleaved converter, checked against a switching Simscape
+       simulation, to find how many harmonics the model needs.</p>
+    <div class="pills">
+      <span class="pill">3-phase interleaved</span><span class="pill">Boost · Buck · Synchronous buck</span>
+      <span class="pill">Exponential integrator</span><span class="pill">Simulink data dictionaries</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#run">Run</a><a href="#how">How it works</a><a href="#results">Results</a>
+  <a href="#models">Simulink models</a><a href="#components">Components</a>
+  <a href="#files">Files</a><a href="#notes">Notes</a>
+</div></nav>
+
+<main>
+
+<section id="run">
+  <h2>Run a study</h2>
+  <div class="grid g2">
+    <div class="card">
+      <pre><code>setup_paths
+run_gssam_study</code></pre>
+      <p style="margin:0">Settings at the top of <code>run_gssam_study.m</code>; circuit and test in <code>gssam_params.m</code>.</p>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Setting</th><th>Values</th></tr>
+        <tr><td><code>converter</code></td><td><code>"Boost"</code>, <code>"Buck"</code></td></tr>
+        <tr><td><code>bidirectional</code></td><td>synchronous converter (buck only)</td></tr>
+        <tr><td><code>load_model</code></td><td><code>"resistor"</code> (R_load in A(d)) or <code>"current"</code> (measured I_load as input)</td></tr>
+        <tr><td><code>inductor_dict</code></td><td><code>"inductor_80mH"</code>, <code>"inductor_80uH"</code></td></tr>
+        <tr><td><code>orders</code></td><td>harmonic orders to compare, e.g. <code>[1 3 6 9 12]</code></td></tr>
+        <tr><td><code>method</code></td><td><code>"expint"</code> (exact step) or <code>"ode45"</code></td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="callout">
+    <b>Where results go</b>
+    <code>results/studies/&lt;config&gt;/&lt;yyyyMMdd_HHmmss&gt;/</code>: <code>study.mat</code>, <code>metrics.csv</code> and the figures.
+    <code>&lt;config&gt;</code> = <code>&lt;converter&gt;[_bidir][_iload]_&lt;inductor&gt;_R&lt;R_load&gt;[_ode45]</code>, e.g.
+    <code>buck_bidir_iload_80uH_R1</code>. <code>replot_gssam_study("&lt;config&gt;/&lt;date_time&gt;")</code> redraws a saved study.
+  </div>
+  <div class="callout">
+    <b>Test length follows the inductor</b>
+    80 mH: duty step at 0.2 s, end at 1.5 s. 80 µH (resonance ≈ 280 Hz, settled ≈ 10 ms after the step): step at 20 ms, end at 0.1 s.
+  </div>
+</section>
+
+<section id="how">
+  <h2>How it works</h2>
+  <svg class="diagram" viewBox="0 0 1050 190" role="img" aria-label="Study pipeline">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0,0 L10,5 L0,10 z" fill="#8a94a6"/></marker>
+    </defs>
+    <g font-size="14">
+      <rect x="10" y="20" width="190" height="64" rx="10" fill="#e8f0fd" stroke="#2f6fdb"/>
+      <text x="105" y="47" text-anchor="middle" font-weight="700" fill="#1e3c72">gssam_params</text>
+      <text x="105" y="68" text-anchor="middle" fill="#41506a">+ component dictionaries</text>
+
+      <rect x="250" y="20" width="190" height="64" rx="10" fill="#e8f0fd" stroke="#2f6fdb"/>
+      <text x="345" y="47" text-anchor="middle" font-weight="700" fill="#1e3c72">build_gssam</text>
+      <text x="345" y="68" text-anchor="middle" fill="#41506a">A(d), B(d) per order</text>
+
+      <rect x="490" y="20" width="200" height="64" rx="10" fill="#e4f5ec" stroke="#1f8a5b"/>
+      <text x="590" y="47" text-anchor="middle" font-weight="700" fill="#145c3c">simulate_gssam</text>
+      <text x="590" y="68" text-anchor="middle" fill="#2f5d48">GSSAM_expint.slx</text>
+
+      <rect x="490" y="110" width="200" height="64" rx="10" fill="#fdf2e1" stroke="#b26a00"/>
+      <text x="590" y="137" text-anchor="middle" font-weight="700" fill="#7a4800">switching_reference</text>
+      <text x="590" y="158" text-anchor="middle" fill="#7a5a2a">Simscape, cached</text>
+
+      <rect x="740" y="64" width="140" height="64" rx="10" fill="#e8f0fd" stroke="#2f6fdb"/>
+      <text x="810" y="91" text-anchor="middle" font-weight="700" fill="#1e3c72">compare</text>
+      <text x="810" y="112" text-anchor="middle" fill="#41506a">metrics</text>
+
+      <rect x="920" y="64" width="120" height="64" rx="10" fill="#e8f0fd" stroke="#2f6fdb"/>
+      <text x="980" y="91" text-anchor="middle" font-weight="700" fill="#1e3c72">plot</text>
+      <text x="980" y="112" text-anchor="middle" fill="#41506a">+ save</text>
+    </g>
+    <g stroke="#8a94a6" stroke-width="2" fill="none" marker-end="url(#ar)">
+      <path d="M200 52 H246"/><path d="M440 52 H486"/>
+      <path d="M200 70 C 300 140, 380 142, 486 142"/>
+      <path d="M590 110 V 88" stroke-dasharray="4 4"/>
+      <path d="M690 52 C 715 52, 715 90, 736 92"/><path d="M690 142 C 715 142, 715 104, 736 102"/>
+      <path d="M880 96 H916"/>
+    </g>
+    <text x="604" y="102" font-size="12" fill="#8a94a6">I_load</text>
+  </svg>
+
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">State vector</h3>
+      <p>Each inductor current and V<sub>out</sub> is written as a truncated Fourier series of the PWM frequency;
+         the slowly varying coefficients are the states:</p>
+      <pre><code>x(t) = X₀ + Σₖ Xcₖ·cos(kωt) + Xsₖ·sin(kωt),   k = 1..N
+ẋ = A(d)·x + B(d)·[Vin; VD; I_load]</code></pre>
+      <p style="margin:0">Order 0 is the classic averaged model; order N has <b>4·(2N+1)</b> states (3 phases + V<sub>out</sub>).
+         <code>gssam_matrices</code> builds A(d), B(d) numerically (harmonic balance with Toeplitz products) at any order.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Exact discrete step <span class="tag green">expint</span></h3>
+      <pre><code>x[k+1] = Φ·x[k] + G₀·u[k] + G₁·(u[k] − u[k−1])
+Φ = expm(A·h),  h = T / p.expint_spp  (multiple of 3)</code></pre>
+      <p style="margin:0">Φ, G₀, G₁ come from one <code>expm</code> (Van Loan) and are recomputed only when the latched duty changes.
+         Each phase takes a new duty at <code>(i−1)·T/3</code>, which always falls on a step boundary.</p>
+    </div>
+  </div>
+</section>
+
+<section id="results">
+  <h2>Latest results <span class="tag">80 µH · R_load 1 Ω · measured load current</span></h2>
+
+  <div class="grid g3">
+    <div class="card stat"><div class="v">0.34 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
+    <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>out</sub> ripple error at order 12</div></div>
+    <div class="card stat"><div class="v">≈ 0.5 s</div><div class="l">GSSAM execution for 0.1 s at order 12 (switching model: ≈ 9 s + compile)</div></div>
+  </div>
+
+  <h3>Final steady-state ripple error vs order</h3>
+  <div class="card">
+    <table>
+      <tr><th class="num">Order</th><th class="num">States</th>
+          <th class="num">Sync buck V<sub>out</sub></th><th class="num">Sync buck I<sub>L</sub></th>
+          <th class="num">Diode buck V<sub>out</sub></th><th class="num">Boost V<sub>out</sub></th><th class="num">Boost I<sub>L</sub></th></tr>
+      <tr><td class="num">1</td><td class="num">12</td><td class="num">34.1 %</td><td class="num">5.23 %</td><td class="num">34.1 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
+      <tr><td class="num">3</td><td class="num">28</td><td class="num">6.73 %</td><td class="num">2.07 %</td><td class="num">6.72 %</td><td class="num">12.0 %</td><td class="num">2.07 %</td></tr>
+      <tr><td class="num">6</td><td class="num">52</td><td class="num">2.05 %</td><td class="num">0.72 %</td><td class="num">2.06 %</td><td class="num">5.29 %</td><td class="num">0.72 %</td></tr>
+      <tr><td class="num">9</td><td class="num">76</td><td class="num">1.15 %</td><td class="num">0.43 %</td><td class="num">1.15 %</td><td class="num">2.33 %</td><td class="num">0.43 %</td></tr>
+      <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>1.10 %</b></td><td class="num"><b>0.34 %</b></td><td class="num">1.10 %</td><td class="num">1.66 %</td><td class="num">0.34 %</td></tr>
+      <tr><td class="num">15</td><td class="num">124</td><td class="num">1.10 %</td><td class="num">0.29 %</td><td class="num">1.10 %</td><td class="num">1.66 %</td><td class="num">0.29 %</td></tr>
+    </table>
+    <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y − y<sub>dc</sub>) over the last periods, in % of the switching ripple.
+      Switching ripple: I<sub>L</sub> 1.8 A p-p (buck), 3.7 A (boost); V<sub>out</sub> 68 µV (buck), 4.5 mV (boost).</p>
+  </div>
+
+  <div class="grid figs" style="margin-top:16px">
+    <figure><img src="img/buck_sync_IL.png" alt="Synchronous buck inductor current"><figcaption>Synchronous buck, phase-1 inductor current over one PWM period: before, at and after the duty step.</figcaption></figure>
+    <figure><img src="img/buck_sync_Vout.png" alt="Synchronous buck output voltage"><figcaption>Synchronous buck, V<sub>out</sub>: same ripple shape and phase, no steady-state offset (device on-resistance included).</figcaption></figure>
+    <figure><img src="img/buck_sync_averaged.png" alt="Averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L</sub>, all orders on top of the switching model.</figcaption></figure>
+    <figure><img src="img/buck_sync_errors.png" alt="Error vs order, buck"><figcaption>Synchronous buck: ripple and DC error vs order.</figcaption></figure>
+    <figure><img src="img/boost_Vout.png" alt="Boost output voltage"><figcaption>Boost, V<sub>out</sub>: sawtooth from the diode current pulses.</figcaption></figure>
+    <figure><img src="img/boost_errors.png" alt="Error vs order, boost"><figcaption>Boost: V<sub>out</sub> ripple error stops at ≈ 1.66 % from order 12.</figcaption></figure>
+  </div>
+
+  <div class="callout ok"><b>Takeaways</b>
+    Order 12 is the working choice: beyond it nothing improves visibly. The averaged (DC) values are the same at every order,
+    and with the device on-resistance in the GSSAM the steady-state DC error is below 1 µV.
+    V<sub>out</sub> only gets ripple from harmonics that are multiples of 3 (interleaving), so its error drops at orders 3, 6, 9, 12.</div>
+  <div class="callout warn"><b>Open points</b>
+    Boost V<sub>out</sub> ripple plateau at 1.66 % · large step-window ripple error in the buck (also in the full model) ·
+    the diode buck leaves CCM for one oscillation after the duty step (the GSSAM is CCM-only).</div>
+</section>
+
+<section id="models">
+  <h2>Simulink models <span class="tag">../simulink/</span></h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">GSSAM_expint.slx <span class="tag green">default</span></h3>
+      <p>Exact discrete step (above). Inside the comparison windows it also saves <code>x</code>, <code>d</code>, <code>u</code>, <code>du</code>
+         at every step, and <code>expint_dense_output</code> rebuilds the waveforms between steps exactly.
+         Created from <code>GSSAM_sim.slx</code> by <code>build_expint_model.m</code>.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">GSSAM_sim.slx <span class="tag">ode45</span></h3>
+      <p>Same model integrated by ode45. <i>GSSAM matrices</i> calls <code>gssam_ss</code> at each duty update;
+         <i>Per-phase PWM latch</i> gives phase i its duty <code>(i−1)·T/3</code> after the update;
+         <i>GSSAM outputs</i> gives <code>y = C(t)·x</code> and the DC states. Order 10, 1.5 s: 135 s against ≈ 5 s with expint.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">interleaved_boost_switching.slx</h3>
+      <p>Simscape switching model with near-ideal devices (IGBT + diode), so differences come from the approximation, not the device models.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">interleaved_buck_switching.slx · _sync_switching.slx</h3>
+      <p>Built from the boost model by <code>build_buck_switching_model.m</code>. The synchronous version has two ideal MOSFETs per phase,
+         the lower one driven by <code>1 − pwm</code> without dead time: phase currents can go negative (no DCM); the GSSAM uses VD = 0.</p>
+    </div>
+  </div>
+  <div class="callout"><b>Switching-model solver</b>
+    ode23t with <code>p.sw_rel_tol = 1e-8</code>, <code>p.sw_abs_tol = 1e-10</code>. The V<sub>out</sub> ripple is ≈ 1e-5 of V<sub>out</sub>:
+    with the default RelTol 1e-4 the 60 kHz ripple came out 13 % low and 17° shifted from what the model's own currents imply.</div>
+</section>
+
+<section id="components">
+  <h2>Component data dictionaries <span class="tag">../simulink/dictionaries/</span></h2>
+  <div class="card">
+    <table>
+      <tr><th>Dictionary</th><th>Entry</th><th>Used by</th></tr>
+      <tr><td><code>inductor_80mH.sldd</code></td><td><code>inductor.L</code> = 80 mH, <code>inductor.R</code> = 10 mΩ</td><td>Inductor blocks</td></tr>
+      <tr><td><code>inductor_80uH.sldd</code></td><td><code>inductor.L</code> = 80 µH, <code>inductor.R</code> = 0.1 Ω</td><td>Inductor blocks</td></tr>
+      <tr><td><code>capacitor.sldd</code></td><td><code>capacitor.C</code> = 12 mF</td><td>Output capacitor</td></tr>
+      <tr><td><code>diode.sldd</code></td><td><code>diode.Vf</code>, <code>diode.R_on</code></td><td>Diodes</td></tr>
+      <tr><td><code>igbt.sldd</code></td><td><code>igbt.R_on</code></td><td>IGBTs</td></tr>
+      <tr><td><code>mosfet.sldd</code></td><td><code>mosfet.R_ds</code>, <code>.Vth</code>, <code>.G_off</code>, <code>.body_Vf</code>, <code>.body_R_on</code></td><td>MOSFETs (synchronous buck)</td></tr>
+    </table>
+  </div>
+  <p>Every switching model links to <code>components.sldd</code>, which references one dictionary per component type.
+     <code>gssam_params(..., Inductor=..., Capacitor=..., ...)</code> reads the same dictionaries for the GSSAM, and
+     <code>simulate_switching</code> calls <code>use_components(p)</code>, so both models always use the same values.
+     To add a variant, add a line to <code>build_component_dictionaries.m</code> and run it.</p>
+  <div class="callout warn"><b>Name clash</b>
+    The models also see the base workspace: a script variable named like a dictionary entry (<code>inductor</code>, <code>diode</code>, …) makes the simulation fail.</div>
+</section>
+
+<section id="files">
+  <h2>Files</h2>
+  <div class="card">
+    <table>
+      <tr><th>File</th><th>What it does</th></tr>
+      <tr><td><code>run_gssam_study.m</code></td><td>Entry point: build → simulate → compare → plot → save</td></tr>
+      <tr><td><code>gssam_params.m</code></td><td>Converter and test parameters; component values from the dictionaries</td></tr>
+      <tr><td><code>gssam_matrices.m</code></td><td>A(d), B(d) by numerical harmonic balance, any order / converter / phases</td></tr>
+      <tr><td><code>build_gssam.m</code></td><td>Writes <code>gssam_ss.m</code> for one order (numeric by default; <code>Source="symbolic"</code> derives it)</td></tr>
+      <tr><td><code>use_gssam_order.m</code>, <code>gssam_order_dir.m</code></td><td>Put exactly one generated order on the path</td></tr>
+      <tr><td><code>simulate_gssam.m</code></td><td>One GSSAM run from periodic steady state (<code>Method="expint"</code> or <code>"ode45"</code>, optional <code>LoadCurrent</code>)</td></tr>
+      <tr><td><code>build_expint_model.m</code></td><td>Creates <code>GSSAM_expint.slx</code> from <code>GSSAM_sim.slx</code></td></tr>
+      <tr><td><code>expint_dense_output.m</code></td><td>Exact waveforms between the expint steps</td></tr>
+      <tr><td><code>simulate_switching.m</code>, <code>switching_reference.m</code></td><td>Switching model run, cached in <code>reference/</code> by parameters</td></tr>
+      <tr><td><code>build_buck_switching_model.m</code></td><td>Buck and synchronous-buck switching models from the boost model</td></tr>
+      <tr><td><code>compare_gssam.m</code></td><td>Error metrics per order</td></tr>
+      <tr><td><code>plot_gssam_comparison.m</code>, <code>plot_gssam_errors.m</code>, <code>plot_gssam_timing.m</code></td><td>Figures</td></tr>
+      <tr><td><code>gssam_windows.m</code>, <code>gssam_waveforms.m</code>, <code>saved_runs.m</code></td><td>Comparison windows, waveform reconstruction, run cache</td></tr>
+      <tr><td><code>model/</code></td><td>Symbolic GSSAM (<code>interleavedConverterModel</code>, <code>approxPWM</code>, <code>approxSystemFourier</code>); also used by <code>02_control_design</code></td></tr>
+      <tr><td><code>test_gssam_matrices.m</code></td><td>Checks <code>gssam_matrices</code> against the symbolic model</td></tr>
+      <tr><td><code>generated/</code>, <code>results/</code>, <code>reference/</code></td><td>Generated models, studies and switching runs – not tracked by git</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="notes">
+  <h2>Notes</h2>
+  <div class="card">
+    <ul style="margin:0;padding-left:20px">
+      <li>Device on-resistance: the phase series resistance is R<sub>L</sub> + R<sub>closed</sub> while the switch is closed (IGBT / high MOSFET)
+          and R<sub>L</sub> + R<sub>open</sub> while open (diode / low MOSFET), from the component dictionaries (<code>gssam_resistance</code>).
+          It removed a 0.15 mV (buck) and 1.6 mV (boost) steady-state V<sub>out</sub> offset.</li>
+      <li>The duty is updated at <code>p.f_ctrl</code> = 1 kHz in every model; <code>p.t_step</code> is deliberately not on an update instant.</li>
+      <li>With interleaving, the V<sub>out</sub> ripple is at <code>n_phases × f_sw</code>, so it only appears from order 3 on.</li>
+      <li>The harmonic states have poles at <code>±j·k·ω_sw</code>, damped only by R<sub>L</sub>/L: ode45 must follow the PWM frequency (<code>MaxStep = T/10</code>); expint is exact at any step.</li>
+      <li>A reduced-V<sub>out</sub> variant (only multiples-of-3 harmonics) was tested and removed: ≤ 25 % fewer states, worse right after duty updates.</li>
+      <li>Archived in <code>../_archive/</code>: the discrete per-update model, the lookup-table variant and the solver tests.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261125_*</code> (copied to <code>docs/img/</code>)</footer>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script>
+  const lb = document.getElementById('lb'), lbImg = lb.querySelector('img');
+  document.querySelectorAll('figure img').forEach(img => img.addEventListener('click', () => {
+    lbImg.src = img.src; lbImg.alt = img.alt; lb.classList.add('on');
+  }));
+  lb.addEventListener('click', () => lb.classList.remove('on'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+</script>
+</body>
+</html>
