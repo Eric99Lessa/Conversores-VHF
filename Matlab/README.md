@@ -1,19 +1,37 @@
-# MATLAB – Interleaved converter
+# MATLAB – Conversores
 
-Start MATLAB in this folder (so `startup.m` runs), or run `setup_paths` once per session.
-Every script assumes the project path is set up.
+Open the MATLAB Project **`Conversores.prj`** (double-click it, or `openProject("Conversores.prj")`).
+It puts every folder below on the path (except `archive/`, `external/` and generated outputs),
+and sends the Simulink cache and generated code to `work/` (not tracked by git).
+Add new files to the project (right-click → Add to Project) so they are tracked for
+dependencies and renames.
+
+## Shared
 
 | Folder | Contents |
 |---|---|
-| `simulink/` | **All Simulink models.** Projects call them from here. |
-| `utils/` | Shared helpers: `dictionaries.m`, `symbolic/` (symbolic-math helpers), `signal/` (e.g. `period_average`), `plot/` (e.g. `save_figure_fullscreen`). |
-| `GSSAM/` | **Project:** generalized state-space averaged model of the interleaved converter and its comparison with the switching model. See `GSSAM/README.md`. |
-| `02_control_design/` | Control-law derivation (IDA-PBC, Krasovskii, cascade, model-free). `generated/` is written by `matlabFunction`. Uses `GSSAM/model/interleavedConverterModel` (order 0). |
-| `03_observers_filters/` | State observer and filter experiments (Kalman, WyNDA, adaptive, derivative filters). Load `data/boost_data.mat`. |
-| `04_simulation/` | Controller MATLAB Function code and `script_converter_control.m` (runs `simulink/boost_control.slx`, writes `data/boost_data.mat`). |
-| `05_experiments/` | Bench test tools: sensor calibration, test plots, test planning. |
-| `06_engine_generator/` | Separate project: parametric model of the combustion engine and engine + generator simulation. |
-| `data/` | Data shared between scripts (`boost_data.mat`). |
-| `figures/` | Exported figures. |
+| `simulink/` | Shared Simulink models: switching converter models (`interleaved_*_switching`), `boost_control`, `load_model`, `controller`, `PWM_Shifter`, `generator`, `Plataforma_IGBT`, ... |
+| `components/` | Component data dictionaries, one `.sldd` per part (inductors, capacitor, diode, IGBT, MOSFET). `build_component_dictionaries.m` creates them; models link to `components.sldd`, which `use_components(p)` points at the chosen parts. |
+| `common/` | Shared helpers: `enums.m` (maps `map_conv`, `map_control`, `map_switch`), `symbolic/`, `signal/`, `plot/`, `control/`. |
+
+## Projects
+
+Each project keeps its Simulink models in its own `models/` when nobody else uses them.
+
+| Folder | Contents |
+|---|---|
+| `gssam/` | Generalized state-space averaged model of the interleaved converter vs the switching model. See `gssam/README.md`. |
+| `generation_system/` | Internal combustion engine + generator. `ice/` engine model (efficiency maps, dynamics, data), `scripts/`, `models/simulacao_gerador.slx`. |
+| `control_design/` | Control-law derivation (IDA-PBC, Krasovskii, cascade, model-free). `generated/` is written by `matlabFunction`. Uses `gssam/symbolic/interleavedConverterModel` (order 0). |
+| `converter_control/` | Closed-loop simulation: `script_converter_control.m` runs `simulink/boost_control.slx`, writes `data/boost_data.mat`; `controller/` holds the MATLAB Function controller code. |
+| `observers/` | Observer and filter experiments (Kalman, WyNDA, adaptive, derivative filters). Load `converter_control/data/boost_data.mat`. |
+| `bench_tests/` | Bench test tools: sensor calibration, test plots, test planning. |
+
+## Other
+
+| Folder | Contents |
+|---|---|
+| `figures/` | Old exported figures. |
 | `external/` | Code from collaborators, kept as received. Not on the path. |
-| `_archive/` | Old files kept for reference. Not on the path. |
+| `archive/` | Old files kept for reference. Not on the path. |
+| `work/` | Simulink cache / codegen (regenerated, not tracked). |
