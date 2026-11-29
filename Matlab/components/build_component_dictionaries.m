@@ -4,17 +4,25 @@ function build_component_dictionaries(options)
 %   one struct entry named after the component type, read by the blocks of the
 %   switching models (e.g. the Inductor block: l = inductor.L, r = inductor.R):
 %
-%     inductor_80mH.sldd  inductor.L = 80 mH, inductor.R = 10 mOhm (series resistance)
-%     inductor_80uH.sldd  inductor.L = 80 uH, inductor.R = 0.1 Ohm
-%     capacitor.sldd      capacitor.C
-%     diode.sldd          diode.Vf, diode.R_on
-%     igbt.sldd           igbt.R_on
-%     mosfet.sldd         mosfet.R_ds, .Vth, .G_off, .body_Vf, .body_R_on
+%     inductor_80uH.sldd     inductor.L = 80 uH, inductor.R = 0.1 Ohm (GSSAM test inductor)
+%     inductor_IT80_75.sldd  Magmattec IT 80-75: 80 uH +-10 %, R estimated from the
+%                            datasheet (estimation/estimate_inductor_IT80_75.m)
+%     capacitor.sldd         capacitor.C
+%     diode.sldd             diode.Vf, diode.R_on
+%     igbt.sldd              igbt.R_on
+%     mosfet.sldd            mosfet.R_ds, .Vth, .G_off, .body_Vf, .body_R_on
+%
+%   Every entry also has a field tol: the relative tolerance of each value
+%   (tol.L = 0.10 means +-10 %), 0 where no data exists yet. The nominal values are
+%   what the blocks and the GSSAM use; component_deviation draws values inside the
+%   tolerance for the switching models.
 %
 %   plus components.sldd, the dictionary every switching model is linked to: it
-%   only references one dictionary per component type, chosen by use_components(p)
-%   before each simulation. Two dictionaries of the same type (inductor_80mH,
-%   inductor_80uH) define the same entry, so only one of them is referenced at a time.
+%   references one dictionary per component type, chosen by use_components(p)
+%   before each simulation, and holds the entry 'deviation' (component_deviation):
+%   per-phase deviations in [-1, 1] as a fraction of the tolerance, 0 = nominal.
+%   Two dictionaries of the same type (inductor_80uH, inductor_IT80_75) define the
+%   same entry, so only one of them is referenced at a time.
 %
 %   gssam_params reads the same dictionaries, so the GSSAM always uses the values of
 %   the components the switching model simulates. To add a variant (another inductor,
@@ -29,15 +37,16 @@ function build_component_dictionaries(options)
 
     % Units: L [H], R [Ohm] series resistance, C [F], Vf [V] forward voltage,
     % R_on / R_ds [Ohm] on-resistance, Vth [V] gate threshold, G_off [S] off conductance,
-    % body_Vf [V] / body_R_on [Ohm] MOSFET body diode
+    % body_Vf [V] / body_R_on [Ohm] MOSFET body diode.
+    % Tolerances not given here are 0 (with_tol).
     comps = {
-        "inductor_80mH", "inductor",  struct('L', 80e-3, 'R', 10e-3)
-        "inductor_80uH", "inductor",  struct('L', 80e-6, 'R', 0.1)
-        "capacitor",     "capacitor", struct('C', 12e-3)
-        "diode",         "diode",     struct('Vf', 0.8, 'R_on', 1e-4)
-        "igbt",          "igbt",      struct('R_on', 1e-4)
-        "mosfet",        "mosfet",    struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...
-                                             'body_Vf', 0.8, 'body_R_on', 1e-4)
+        "inductor_80uH",    "inductor",  with_tol(struct('L', 80e-6, 'R', 0.1))
+        "inductor_IT80_75", "inductor",  estimate_inductor_IT80_75()
+        "capacitor",        "capacitor", with_tol(struct('C', 12e-3))
+        "diode",            "diode",     with_tol(struct('Vf', 0.8, 'R_on', 1e-4))
+        "igbt",             "igbt",      with_tol(struct('R_on', 1e-4))
+        "mosfet",           "mosfet",    with_tol(struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...
+                                                         'body_Vf', 0.8, 'body_R_on', 1e-4))
     };
     folder = fileparts(mfilename('fullpath'));
     Simulink.data.dictionary.closeAll('-discard');
@@ -63,11 +72,25 @@ function build_component_dictionaries(options)
         if isfile(file), delete(file); end
         dd = Simulink.data.dictionary.create(file);
         dd.EnableAccessToBaseWorkspace = true;   % the models also read p, IL0, ... from the workspace
-        for name = ["inductor_80mH", "capacitor", "diode", "igbt"]
+        for name = ["inductor_80uH", "capacitor", "diode", "igbt"]
             addDataSource(dd, name + ".sldd");
         end
+        addEntry(getSection(dd, 'Design Data'), 'deviation', component_deviation("nominal", Apply=false));
         saveChanges(dd);
         close(dd);
         fprintf("Created %s\n", file);
     end
+end
+
+function s = with_tol(s, tol)
+%WITH_TOL Add s.tol with one relative tolerance per field of s (0 unless given in tol).
+    if nargin < 2
+        tol = struct();
+    end
+    for f = string(fieldnames(s)).'
+        if ~isfield(tol, f)
+            tol.(f) = 0;
+        end
+    end
+    s.tol = tol;
 end

@@ -37,6 +37,7 @@ function res = simulate_switching(p, options)
     [IL0, Vout0] = gssam_waveforms(ss, p, 0);
 
     use_components(p);       % components.sldd -> the component dictionaries of p
+    component_deviation("nominal");   % every phase at the nominal values, as in the GSSAM
     simIn = Simulink.SimulationInput(model);
     simIn = simIn.setVariable("p", p);
     if isfield(p, 'sw_rel_tol')                       % runs saved before: the model's own RelTol 1e-4

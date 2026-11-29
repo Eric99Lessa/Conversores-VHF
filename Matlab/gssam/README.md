@@ -1,6 +1,6 @@
 # GSSAM – Generalized State-Space Averaged Model
 
-> Illustrated version with figures: [`docs/index.html`](docs/index.html) (open in a browser).
+> Derivation of the GSSAM for each converter and comparison figures: [`docs/index.html`](docs/index.html) (open in a browser).
 
 Derives the GSSAM of the interleaved converter for several harmonic
 (approximation) orders and compares it with a switching Simscape simulation,
@@ -16,9 +16,8 @@ measured in the switching model fed to the GSSAM as input), `orders` and `method
 figures), with `<config>` = `<converter>[_bidir][_iload]_<inductor>_R<R_load>[_ode45]`,
 e.g. `buck_bidir_iload_80uH_R1`; reruns of the same configuration sit side by side.
 `replot_gssam_study("<config>/<date_time>")` redoes the figures of a saved study.
-The test length follows the inductor (`gssam_params`): 80 mH steps at 0.2 s and ends at
-1.5 s; 80 µH (resonance ~280 Hz, settled ~10 ms after the step) steps at 20 ms and ends
-at 0.1 s.
+The test (`gssam_params`): duty step at 20 ms, end at 0.1 s (80 µH / 0.1 Ω inductor:
+resonance ~280 Hz, settled ~10 ms after the step).
 
 ## Latest results
 
@@ -148,8 +147,8 @@ struct from a Simulink data dictionary, one dictionary per component
 
 | Dictionary | Entry | Used by |
 |---|---|---|
-| `inductor_80mH.sldd` | `inductor.L = 80 mH`, `inductor.R = 10 mΩ` | Inductor blocks (`l`, `r`) |
-| `inductor_80uH.sldd` | `inductor.L = 80 µH`, `inductor.R = 0.1 Ω` | |
+| `inductor_80uH.sldd` | `inductor.L = 80 µH`, `inductor.R = 0.1 Ω` | Inductor blocks (`l`, `r`): GSSAM test inductor |
+| `inductor_IT80_75.sldd` | Magmattec IT 80-75: `inductor.L = 80 µH ±10 %`, `inductor.R = 3.82 mΩ` (estimated, `components/estimation/`) | real inductor, not used by the GSSAM study |
 | `capacitor.sldd` | `capacitor.C = 12 mF` | output capacitor |
 | `diode.sldd` | `diode.Vf`, `diode.R_on` | diodes (diode boost/buck) |
 | `igbt.sldd` | `igbt.R_on` | IGBTs (diode boost/buck) |
@@ -162,6 +161,11 @@ copies `p.L`, `p.R_L`, `p.C`, `p.VD`, `p.R_on` used by the GSSAM) and
 `simulate_switching` calls `use_components(p)` to make `components.sldd` reference
 the same ones, so the GSSAM and the switching model always use the same values.
 To add a variant, add a line to `build_component_dictionaries.m` and run it.
+Every entry also has `tol` (relative tolerance per value, 0 where unknown). The switching
+models compute each inductor / the capacitor as `nominal*(1 + tol*deviation)`, with the
+per-phase `deviation` stored in `components.sldd` (`component_deviation("random")` for
+Monte Carlo runs). The GSSAM always uses the nominal values: `gssam_params` drops `tol`
+and `simulate_switching` calls `component_deviation("nominal")` before each run.
 `run_gssam_study` selects the inductor with `inductor_dict = ...` (a script variable must not have the name of a dictionary entry: the models also see the base workspace); the inductor is part of the study folder name.
 
 ## Notes

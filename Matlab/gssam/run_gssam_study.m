@@ -21,8 +21,8 @@ load_model = "current"; % GSSAM load: "resistor" (p.R_load inside A(d)) or "curr
                         % removed; the load current measured in the switching model is an
                         % input of the GSSAM). The switching model always has the resistor.
 bidirectional = true;   % synchronous converter (current in both directions, VD = 0)
-inductor_dict = "inductor_80uH"; % component data dictionary (components/): "inductor_80mH"
-                        % (80 mH, 10 mOhm) or "inductor_80uH" (80 uH, 0.1 Ohm)
+inductor_dict = "inductor_80uH"; % component data dictionary (components/): "inductor_80uH"
+                        % (80 uH, 0.1 Ohm: the test inductor)
 p = gssam_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
 if load_model == "current"
     p.gssam_load = "current";   % only then, so saved resistor runs still match

@@ -11,7 +11,7 @@ function p = gssam_params(converter, options)
 %   Component values are not set here: they are read from the Simulink data
 %   dictionaries of the components (components/, see
 %   build_component_dictionaries), chosen by name:
-%     GSSAM_PARAMS(..., Inductor="inductor_80uH")   (default "inductor_80mH")
+%     GSSAM_PARAMS(..., Inductor="inductor_IT80_75")   (default "inductor_80uH")
 %     Capacitor="capacitor", Diode="diode", IGBT="igbt", MOSFET="mosfet"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
@@ -21,7 +21,7 @@ function p = gssam_params(converter, options)
     arguments
         converter (1,1) string {mustBeMember(converter, ["Boost", "Buck"])} = "Boost"
         options.Bidirectional (1,1) logical = false
-        options.Inductor (1,1) string = "inductor_80mH"
+        options.Inductor (1,1) string = "inductor_80uH"
         options.Capacitor (1,1) string = "capacitor"
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
@@ -73,15 +73,10 @@ function p = gssam_params(converter, options)
                                 %   inductor that load put every phase in DCM)
     p.d0     = 0.40;            % duty before the step (all phases)
     p.d1     = 0.60;            % duty after the step
-    % Test length follows the plant speed. 80 mH: LC resonance ~16 Hz and L/R_L = 8 s.
-    % 80 uH: resonance ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step.
-    if p.L >= 1e-3
-        t_before = 0.2;         % [s] steady state before the step
-        p.t_end  = 1.5;         % [s]
-    else
-        t_before = 0.02;
-        p.t_end  = 0.1;
-    end
+    % Test length follows the plant speed: with the 80 uH / 0.1 Ohm inductor the LC resonance
+    % is ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step.
+    t_before = 0.02;            % [s] steady state before the step
+    p.t_end  = 0.1;             % [s]
     p.t_step = t_before + p.T/2;% [s] not on a sample instant on purpose: every model applies
                                 %     the new duty at the next duty update (k*T_ctrl). A step
                                 %     exactly on a sample instant is ambiguous in floating point.
@@ -131,5 +126,8 @@ function c = read_component(name, type)
         error("gssam_params:noEntry", "%s.sldd has no entry '%s'.", name, type);
     end
     c = getValue(getEntry(sec, type));
+    if isfield(c, 'tol')
+        c = rmfield(c, 'tol');   % the GSSAM uses the nominal values (simulate_switching too)
+    end
     c.dictionary = name;
 end
