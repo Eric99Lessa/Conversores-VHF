@@ -159,7 +159,10 @@ run_gssam_study</code></pre>
       u_i(t) = \begin{cases} 1, & t \in [\,t_i + kT,\; t_i + kT + d_i T\,) \\ 0, & \text{otherwise} \end{cases}
       \qquad t_i = \frac{(i-1)\,T}{n}.
     \]</div>
-    <p>With normally-open switches (<code>p.switch_mode = 0</code>) \(u_i = 1\) means the switch is closed. The device that carries the
+    <p>With normally-open switches (<code>p.switch_mode = 0</code>) \(u_i = 1\) means the switch is closed; with
+       <code>p.switch_mode = 1</code> (NC) \(u_i = 1\) means it is open, so \(u_i\) is the other switch of the leg (used by the
+       bidirectional mode). <code>p.d0</code>, <code>p.d1</code> are always the main switch's duty; the GSSAM gives \(u_i\) the duty
+       \(d\) (NO) or \(1-d\) (NC). The device that carries the
        phase current adds its on-resistance: \(R_{\text{closed}}\) (IGBT) while the switch is closed,
        \(R_{\text{open}}\) (diode) while it is open (passed to <code>gssam_ss</code> as <code>[R_L, R_closed, R_open]</code>). The phase resistance is therefore</p>
     <div class="math">\[
@@ -237,6 +240,16 @@ run_gssam_study</code></pre>
        for \(i_i &lt; 0\)): no DCM. The GSSAM keeps the \(i_i &gt; 0\) equations (constant \(V_D\) input), so it does not
        model the drop changing sign when the ripple makes a phase current cross zero (light load).
        \(V_D\) is a fixed value (<code>diode.Vf</code>) until IGBT datasheet data is available.</p>
+    <p><b>Which switch is \(u_i\).</b> The ESP32 MCPWM (<code>MCPWM_ACTIVE_HIGH_COMPLIMENT_MODE</code>) builds both gates from
+       output A, the low IGBT, whose pulse starts the period; the high gate is its complement. The GSSAM therefore describes the
+       bidirectional mode by the low IGBT: buck equations with <code>p.switch_mode = 1</code> (NC), \(u_i\) with duty
+       \(1-d\). With the high IGBT as \(u_i\) the comparison was a pure time shift (54.9 % I<sub>L</sub> ripple error).</p>
+    <p style="margin-bottom:0"><b>Dead time</b> (2 µs, firmware <code>PWM_DEADTIME_RED/FED = 20</code>). In the dead time the diode
+       set by the current sign conducts, so the high state is \(t_{dead}\) shorter (current toward the output) or longer (current
+       into the leg): 0.04 of duty, ≈ 0.5 V on \(v_o\). The simulated controller compensates it,
+       \(d_{top} = d - \operatorname{sign}(i_{L})\,t_{dead}/T\) (\(i_L\) from LV to the switch node; simulation only, not in
+       the firmware yet), so the effective duty is \(d\) and the GSSAM needs no dead-time model. Not exact when a phase current
+       crosses zero within a period.</p>
   </div></div>
 
 </section>
@@ -330,7 +343,8 @@ run_gssam_study</code></pre>
 
   <div class="pane" id="hb-sync"><div class="card">
     <p style="margin:0">With IGBT + diode legs the bidirectional buck has, for \(i_i &gt; 0\), the same equations as the buck
-       (same \(V_D\), \(R_c\), \(R_o\)), so the GSSAM uses the <b>Buck</b> matrices. The difference, current reversal without
+       (same \(V_D\), \(R_c\), \(R_o\)), so the GSSAM uses the <b>Buck</b> matrices, with <code>p.switch_mode = 1</code> (\(u_i\) =
+       low IGBT, duty \(1-d\)). The difference, current reversal without
        DCM, is in the switching model only; the GSSAM keeps the \(i_i &gt; 0\) drop (see step 1).</p>
   </div></div>
 
@@ -410,68 +424,73 @@ run_gssam_study</code></pre>
 
   <div class="grid g3">
     <div class="card stat"><div class="v">0.34 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
-    <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>out</sub> ripple error at order 12 (1.66 % boost)</div></div>
-    <div class="card stat"><div class="v">≈ 0.5 s</div><div class="l">GSSAM execution for 0.1 s at order 12 (switching model: 9.2 s + compile)</div></div>
+    <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>out</sub> ripple error at order 12 (bidirectional 0.75 %, boost 1.64 %)</div></div>
+    <div class="card stat"><div class="v">≈ 0.5 s</div><div class="l">GSSAM execution for 0.1 s at order 12 (switching model: 9–19 s + compile)</div></div>
   </div>
 
   <h3>Final steady-state ripple error vs order</h3>
   <div class="card">
     <table>
       <tr><th class="num">Order</th><th class="num">States</th>
-          <th class="num">Sync buck V<sub>out</sub></th><th class="num">Buck V<sub>out</sub></th>
+          <th class="num">Bidirectional V<sub>out</sub></th><th class="num">Buck V<sub>out</sub></th>
           <th class="num">Boost V<sub>out</sub></th><th class="num">I<sub>L</sub> (all three)</th></tr>
-      <tr><td class="num">1</td><td class="num">12</td><td class="num">34.1 %</td><td class="num">34.1 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
-      <tr><td class="num">3</td><td class="num">28</td><td class="num">6.73 %</td><td class="num">6.72 %</td><td class="num">12.0 %</td><td class="num">2.07 %</td></tr>
-      <tr><td class="num">6</td><td class="num">52</td><td class="num">2.05 %</td><td class="num">2.06 %</td><td class="num">5.29 %</td><td class="num">0.72 %</td></tr>
-      <tr><td class="num">9</td><td class="num">76</td><td class="num">1.15 %</td><td class="num">1.15 %</td><td class="num">2.33 %</td><td class="num">0.43 %</td></tr>
-      <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>1.10 %</b></td><td class="num">1.10 %</td><td class="num">1.66 %</td><td class="num">0.34 %</td></tr>
+      <tr><td class="num">1</td><td class="num">12</td><td class="num">34.0 %</td><td class="num">33.8 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
+      <tr><td class="num">3</td><td class="num">28</td><td class="num">6.97 %</td><td class="num">6.66 %</td><td class="num">12.0 %</td><td class="num">2.07 %</td></tr>
+      <tr><td class="num">6</td><td class="num">52</td><td class="num">2.14 %</td><td class="num">2.03 %</td><td class="num">5.29 %</td><td class="num">0.72 %</td></tr>
+      <tr><td class="num">9</td><td class="num">76</td><td class="num">0.92 %</td><td class="num">1.14 %</td><td class="num">2.33 %</td><td class="num">0.43 %</td></tr>
+      <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>0.75 %</b></td><td class="num">1.10 %</td><td class="num">1.64 %</td><td class="num">0.34 %</td></tr>
     </table>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y − y<sub>dc</sub>) over the last periods, in % of the
-      switching ripple. Switching ripple: I<sub>L</sub> 1.8 A p-p (buck), 3.7 A (boost); V<sub>out</sub> 68 µV (buck), 4.5 mV (boost).
-      Order 15 gave no further gain. Studies of 2026-11-25 (<code>results/studies/*/20261125_09*</code>).</p>
-    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">"Sync buck" was run with the previous synchronous model (ideal MOSFETs,
-      \(V_D = 0\)). The bidirectional mode now uses IGBT + diode legs (\(V_D\) = <code>diode.Vf</code>) and has not been re-run. The boost
-      and buck results stand: the <code>half_bridge_3ph</code> models reproduce the previous ones within 5·10<sup>−5</sup> A and 8·10<sup>−6</sup> V.</p>
+      switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, bidirectional), 3.7 A (boost); V<sub>out</sub> 74 µV (buck),
+      4.5 mV (boost). Order 15 gave no further gain. Studies of 2026-11-29 with <code>interleaved_switching</code>
+      (<code>buck_iload_80uH_R1/20261129_151906</code>, <code>boost_iload_80uH_R1/20261129_151949</code>,
+      <code>buck_bidir_iload_80uH_R1/20261129_155431</code>).</p>
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Bidirectional: IGBT + diode legs, GSSAM by the low IGBT
+      (NC), dead time compensated in the simulated controller; DC error before the step 0.4 µV, as the buck. Boost and buck reproduce
+      the studies of 2026-11-25 made with the previous separate switching models.</p>
   </div>
 
   <h3>Comparison figures</h3>
   <div class="tabs" data-group="res">
-    <button class="on" data-pane="res-sync">Sync buck (MOSFET, previous model)</button><button data-pane="res-buck">Buck</button>
+    <button class="on" data-pane="res-sync">Bidirectional</button><button data-pane="res-buck">Buck</button>
     <button data-pane="res-boost">Boost</button><button data-pane="res-time">Run time</button>
   </div>
 
   <div class="pane on" id="res-sync"><div class="grid figs">
-    <figure><img src="img/buck_sync_averaged.png" alt="Synchronous buck averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L1</sub>, every order on top of the switching model (period average).</figcaption></figure>
-    <figure><img src="img/buck_sync_IL.png" alt="Synchronous buck inductor current"><figcaption>Phase-1 inductor current over one PWM period: initial steady state, duty step, final steady state.</figcaption></figure>
-    <figure><img src="img/buck_sync_Vout.png" alt="Synchronous buck output voltage"><figcaption>V<sub>out</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
-    <figure><img src="img/buck_sync_errors.png" alt="Synchronous buck error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
+    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L1</sub>. Right after the step the phase currents cross zero within the period: the dead time then acts with the current sign (the compensation is not exact there).</figcaption></figure>
+    <figure><img src="img/bidir_IL.png" alt="Bidirectional inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM described by the low IGBT and the dead time compensated, the triangles line up.</figcaption></figure>
+    <figure><img src="img/bidir_Vout.png" alt="Bidirectional output voltage"><figcaption>V<sub>out</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
+    <figure><img src="img/bidir_errors.png" alt="Bidirectional error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-buck"><div class="grid figs">
     <figure><img src="img/buck_averaged.png" alt="Buck averaged response"><figcaption>After the step the phase current of the switching model is clamped at zero by the diode (DCM, ≈ 23 ms) while the CCM-only GSSAM swings negative; the two rejoin once the oscillation decays.</figcaption></figure>
     <figure><img src="img/buck_IL.png" alt="Buck inductor current"><figcaption>Phase-1 inductor current over one PWM period.</figcaption></figure>
     <figure><img src="img/buck_Vout.png" alt="Buck output voltage"><figcaption>V<sub>out</sub> over one period.</figcaption></figure>
-    <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the (MOSFET) synchronous buck.</figcaption></figure>
+    <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the bidirectional mode.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-boost"><div class="grid figs">
     <figure><img src="img/boost_averaged.png" alt="Boost averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L1</sub>.</figcaption></figure>
     <figure><img src="img/boost_IL.png" alt="Boost inductor current"><figcaption>Phase-1 inductor current over one PWM period: order 1 is a sinusoid, from order 6 the triangle is followed closely.</figcaption></figure>
     <figure><img src="img/boost_Vout.png" alt="Boost output voltage"><figcaption>V<sub>out</sub>: sawtooth from the diode current pulses.</figcaption></figure>
-    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>V<sub>out</sub> ripple error stops at ≈ 1.66 % from order 12.</figcaption></figure>
+    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>V<sub>out</sub> ripple error stops at ≈ 1.64 % from order 12.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
-    <figure><img src="img/buck_sync_timing.png" alt="Run time by part"><figcaption>Time of one run by part (synchronous buck, previous MOSFET model). Execution: 0.3–0.9 s for the GSSAM against 9.2 s for the switching model; compile dominates both (order 1 includes the first compile).</figcaption></figure>
+    <figure><img src="img/bidir_timing.png" alt="Run time by part"><figcaption>Time of one run by part (bidirectional). Execution: 0.3–0.6 s for the GSSAM against 18.5 s for the switching model (9–10 s in boost and buck, without dead time); compile dominates the GSSAM runs.</figcaption></figure>
   </div></div>
 
   <div class="callout ok"><b>Takeaways</b>
     Order 12 is the working choice: beyond it nothing improves visibly. The averaged (DC) values are the same at every order, and with
     the device on-resistance in the GSSAM the steady-state DC error is below 1 µV.</div>
   <div class="callout warn"><b>Open points</b>
-    Boost V<sub>out</sub> ripple plateau at 1.66 % (not the solver tolerance, not the on-resistance) ·
+    Boost V<sub>out</sub> ripple plateau at 1.64 % (not the solver tolerance, not the on-resistance) ·
     buck step-window V<sub>out</sub> ripple error reads ≈ 195 % although the curves overlap (probably how the metric separates ripple
-    from a fast-moving average, not verified) · the buck leaves CCM for one oscillation after the step.</div>
+    from a fast-moving average, not verified) · the buck leaves CCM for one oscillation after the step · in bidirectional mode the
+    dead-time compensation is not exact while a phase current crosses zero within a period · with a measured load current the
+    GSSAM run cache does not see a change of the switching model (run once with <code>rerun_switching</code> and without
+    <code>reuse_runs</code>).</div>
 </section>
 
 <!-- ===================================================================== COMPONENTS -->
@@ -540,7 +559,7 @@ run_gssam_study</code></pre>
 
 </main>
 
-<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261125_09*</code> (copied to <code>docs/img/</code>)</footer>
+<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261129_15*</code> (copied to <code>docs/img/</code>)</footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
 <script>

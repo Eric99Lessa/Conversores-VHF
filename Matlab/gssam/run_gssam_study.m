@@ -31,6 +31,8 @@ orders = [1 3 6 9 12];  % approximation orders to compare
 method = "expint";      % "expint": exact discrete step T/p.expint_spp (simulink/GSSAM_expint.slx)
                         % "ode45":  continuous model integrated by ode45 (simulink/GSSAM_sim.slx)
 rebuild = false;        % true: derive the symbolic models again even if they exist
+rerun_switching = false;% true: simulate the switching model again even if a run with the same
+                        % parameters is saved in reference/ (e.g. after changing the Simulink model)
 reuse_runs = true;      % true: load an order already simulated with the same parameters from
                         % results/runs/ instead of simulating it again (set false after
                         % changing the Simulink model)
@@ -55,7 +57,7 @@ end
 n_runs = 1 + numel(orders);
 fprintf("[2/%d] Simulating (%d runs)\n", n_steps, n_runs);
 fprintf(" run 1/%d:", n_runs);
-sw = switching_reference(p);
+sw = switching_reference(p, Force=rerun_switching);
 if load_model == "current" && ~isfield(sw, 'I_load')
     fprintf("  saved switching run has no I_load: simulating again\n");
     sw = switching_reference(p, Force=true);

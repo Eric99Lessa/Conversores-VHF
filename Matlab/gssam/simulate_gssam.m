@@ -93,7 +93,8 @@ function res = simulate_gssam(order, p, options)
     end
 
     % Start in the periodic steady state of the initial duty
-    [A, B] = gssam_ss(p.d0*ones(p.n_phases, 1), p.L, p.C, gssam_p.R_L, gssam_p.R_load, p.T);
+    d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of u (NC: 1 - d)
+    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, p.C, gssam_p.R_L, gssam_p.R_load, p.T);
     if any(~isfinite(A), 'all') || any(~isfinite(B), 'all')
         error("simulate_gssam:nonfinite", "gssam_ss of order %d is not finite with R_load = %g " + ...
               "(rebuild it with build_gssam(%d, p, Force=true)).", order, gssam_p.R_load, order);

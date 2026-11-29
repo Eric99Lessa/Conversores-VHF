@@ -22,29 +22,30 @@ resonance ~280 Hz, settled ~10 ms after the step).
 ## Latest results
 
 80 µH / 0.1 Ω inductor, C = 12 mF, R_load = 1 Ω, measured load current as GSSAM input,
-duty step 0.4 → 0.6, 0.1 s, `method = "expint"`, device on-resistance included
-(`results/studies/*/20261125_0917*` – `0922*`).
-These results come from the switching models before `half_bridge_3ph` (2026-11-29). The
-boost/buck models it replaced give the same waveforms (see *Simulink models used*), but
-the "Sync buck" column used ideal MOSFETs (`VD = 0`); the bidirectional mode now uses
-IGBTs + diodes (`VD = diode.Vf`) and has not been re-run.
+duty step 0.4 → 0.6, 0.1 s, `method = "expint"`, device on-resistance included. Studies of
+2026-11-29 with `interleaved_switching` (`results/studies/buck_iload_80uH_R1/20261129_151906`,
+`boost_iload_80uH_R1/20261129_151949`, `buck_bidir_iload_80uH_R1/20261129_155431`). Boost and buck
+reproduce the studies of 2026-11-25 made with the previous separate switching models.
+Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
+compensated in the simulated controller (see *Simulink models used*).
 
 Final steady-state ripple error (RMS, % of the switching ripple):
 
-| Order | States | Sync buck Vout | Buck Vout | Boost Vout | IL (all three) |
+| Order | States | Bidirectional Vout | Buck Vout | Boost Vout | IL (all three) |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 12 | 34.1 % | 34.1 % | 29.0 % | 5.23 % |
-| 3 | 28 | 6.73 % | 6.72 % | 12.0 % | 2.07 % |
-| 6 | 52 | 2.05 % | 2.06 % | 5.29 % | 0.72 % |
-| 9 | 76 | 1.15 % | 1.15 % | 2.33 % | 0.43 % |
-| **12** | 100 | **1.10 %** | **1.10 %** | **1.66 %** | **0.34 %** |
+| 1 | 12 | 34.0 % | 33.8 % | 29.0 % | 5.23 % |
+| 3 | 28 | 6.97 % | 6.66 % | 12.0 % | 2.07 % |
+| 6 | 52 | 2.14 % | 2.03 % | 5.29 % | 0.72 % |
+| 9 | 76 | 0.92 % | 1.14 % | 2.33 % | 0.43 % |
+| **12** | 100 | **0.75 %** | **1.10 %** | **1.64 %** | **0.34 %** |
 
 Order 12 is the working choice (order 15 gave no further gain). The DC (averaged) values
 are the same at every order.
 
-Device on-resistance in the GSSAM (`p.R_closed`, `p.R_open`, order 12, DC error of Vout):
+Device on-resistance in the GSSAM (`p.R_closed`, `p.R_open`, order 12, DC error of Vout; studies of
+2026-11-25):
 
-| | Sync buck | Buck | Boost |
+| | Sync buck (previous MOSFET model) | Buck | Boost |
 |---|---:|---:|---:|
 | Before the step, without → with | 0.155 → 0.000 mV | 0.140 → 0.0004 mV | 1.63 → 0.0002 mV |
 | Around the step, without → with | 0.32 → 0.17 mV | 0.32 → 0.18 mV | 1.79 → 0.17 mV |
@@ -54,7 +55,7 @@ The ripple errors are unchanged by it. The remaining whole-run error comes from 
 transient; in the buck it is the brief DCM (current clamped at zero by the diode)
 in the first oscillation after the step, which the CCM-only GSSAM does not model.
 
-Open points: the boost Vout ripple error stops at 1.66 % from order 12 (not the solver
+Open points: the boost Vout ripple error stops at 1.64 % from order 12 (not the solver
 tolerance, not the on-resistance); the buck step-window Vout ripple error reads ≈ 195 %
 although the curves overlap in the figure (probably how the metric separates ripple from
 a fast-moving average – not verified).
@@ -133,7 +134,8 @@ All in `../simulink/`: `GSSAM_sim.slx`, `GSSAM_expint.slx`, the switching model
     Boost: source on LV; Buck and Bidirectional: source on HV.
   - *Controller* (atomic, `p.T_ctrl` = 1 kHz like the firmware): the MATLAB Function *Duty logic*
     decides which IGBT is driven, as the firmware `duty_open` (Boost: `D_bot = d`; Buck: `D_top = d`;
-    Bidirectional: `D_top = d`, `D_bot = 1 - d`; duty clamped to [0, 0.7]). Output: bus `duty`.
+    Bidirectional: `D_top = d - sign(IL)*t_dead/T`, `D_bot = 1 - D_top`, dead-time compensation;
+    duty clamped to [0, 0.7]). Output: bus `duty`.
   - *MCPWM* (variant subsystem, one choice per firmware `PWM_MODE`): Boost: PWM(`D_bot`) on the low
     gates, high gates off; Buck: PWM(`D_top`) on the high gates; Complementary: as the ESP32 MCPWM in
     `MCPWM_ACTIVE_HIGH_COMPLIMENT_MODE` with the firmware writing `duty_bot = 1 - d` to output A:
@@ -163,6 +165,22 @@ All in `../simulink/`: `GSSAM_sim.slx`, `GSSAM_expint.slx`, the switching model
   (no DCM). When the ripple makes a phase current cross zero, the drop flips sign within the
   period, which the GSSAM (constant `VD` input) does not model. The diode drop is a fixed
   value (`diode.Vf = 0.8 V`) until IGBT datasheet data is available.
+- Bidirectional GSSAM: `gssam_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
+  the GSSAM switching function u is the low IGBT, whose pulse starts the period like the MCPWM
+  output A; u has duty `1 - d` (`p.d0`/`p.d1` are always the main switch's duty, d_top here; the
+  GSSAM models and the initial steady state convert it). With the high IGBT as u the comparison
+  was a pure time shift (IL ripple error 54.9 %).
+- Dead time: in `interleaved_switching` the *Duty logic* compensates it (simulation only, not in
+  the firmware): `D_top = d - sign(IL)*t_dead/T`. In the dead time the diode set by the current
+  sign conducts, so without it the high state is `t_dead` shorter (current toward LV) or longer
+  (current into the leg): 0.04 of duty, ~0.5 V on Vout. With it the effective duty is d and the
+  GSSAM needs no dead-time model; it is not exact when a phase current crosses zero within a
+  period (the undershoot after the step). Study 2026-11-29 (`buck_bidir_iload_80uH_R1/
+  20261129_155431`), order 12: IL ripple error 0.34 %, Vout ripple 0.75 %, DC error before the step
+  0.4 µV, whole run 37 mV (as the buck: same transient).
+- Run cache: with `load_model = "current"` a GSSAM run uses the load current of the switching run,
+  but saved runs are matched by `p` only. After the switching model changes, run once with
+  `rerun_switching = true` and `reuse_runs = false`.
 - Device on-resistance in the GSSAM: `gssam_params` sets `p.R_closed` / `p.R_open`, the
   on-resistance of the device that carries the phase current while the switch is closed
   (IGBT) / open (diode), from the component dictionaries.

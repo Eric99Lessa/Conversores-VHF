@@ -62,8 +62,10 @@ function p = gssam_params(converter, options)
     p.Vin    = 12;              % [V]   input voltage
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
-    p.d0     = 0.40;            % duty before the step (all phases)
-    p.d1     = 0.60;            % duty after the step
+    p.d0     = 0.40;            % duty before the step (all phases), of the main switch (low IGBT
+    p.d1     = 0.60;            %   in the boost, high IGBT in the buck); duty after the step.
+                                %   The GSSAM switching function u has duty d (switch_mode 0,
+                                %   NO) or 1 - d (switch_mode 1, NC: u is the other switch)
     % Test length follows the plant speed: with the 80 uH / 0.1 Ohm inductor the LC resonance
     % is ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step.
     t_before = 0.02;            % [s] steady state before the step
@@ -99,6 +101,9 @@ function p = gssam_params(converter, options)
     %% Bidirectional: complementary gate signals
     if options.Bidirectional
         p.bidirectional = true;     % only then, so runs saved before still match
+        p.switch_mode = 1;          % NC: the GSSAM switching function u is the low IGBT (u = 1 ->
+                                    %   high IGBT open), whose pulse starts the period as the
+                                    %   MCPWM output A; u has duty 1 - d (p.d0/p.d1 stay d_top)
         p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (switching model
                                     %   only; firmware PWM_DEADTIME_RED/FED = 20). The GSSAM has none
     end

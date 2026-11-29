@@ -21,14 +21,16 @@ function res = simulate_switching(p, options)
         options.ICOrder (1,1) double {mustBeInteger, mustBeNonnegative} = 3
     end
 
-    if ~ismember(p.converter, ["Boost", "Buck"]) || p.n_phases ~= 3 || p.switch_mode ~= 0
+    bidirectional = isfield(p, 'bidirectional') && p.bidirectional;
+    if ~ismember(p.converter, ["Boost", "Buck"]) || p.n_phases ~= 3 || p.switch_mode ~= double(bidirectional)
         error("simulate_switching:unsupported", ...
-              "The switching models are 3-phase boost or buck with NO switches only.");
+              "The switching model is 3-phase boost or buck, with switch_mode 0 (NO), or 1 (NC) " + ...
+              "in bidirectional mode (GSSAM described by the low IGBT).");
     end
     model = "interleaved_switching";
     converter = p.converter;
     t_dead = 1e-6;                                    % not used outside complementary mode
-    if isfield(p, 'bidirectional') && p.bidirectional
+    if bidirectional
         converter = "Bidirectional";
         t_dead = p.t_dead;
     end
@@ -36,7 +38,8 @@ function res = simulate_switching(p, options)
     % Initial conditions: periodic steady state at d0, evaluated at t = 0
     info = build_gssam(options.ICOrder, p, Verbose=false);
     use_gssam_order(options.ICOrder, p);
-    [A, B] = gssam_ss(p.d0*ones(p.n_phases, 1), p.L, p.C, [p.R_L, p.R_closed, p.R_open], p.R_load, p.T);
+    d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of the GSSAM u (NC: 1 - d)
+    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, p.C, [p.R_L, p.R_closed, p.R_open], p.R_load, p.T);
     x0 = -A\(B*[p.Vin; p.VD; 0]);
     [IL0, Vout0] = waveforms_at_t0(x0, info.n_basis, p.n_phases);
 
