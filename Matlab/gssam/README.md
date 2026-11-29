@@ -233,9 +233,9 @@ and `simulate_switching` calls `component_deviation("nominal")` before each run.
   `p.t_step` is deliberately not on an update instant.
 - Measured (order 3): `GSSAM_sim` ≈ 12 s per simulated second.
   Accelerator / rapid accelerator gave no real gain.
-- The discrete model (`GSSAM_sim_discrete.slx`, one exact step per duty update) was
-  moved to `../archive/GSSAM_discrete/`: it needs constant Vin and I_load and only
-  gives the states at the update instants, so it can't be used inside a bigger model.
+- A discrete model (`GSSAM_sim_discrete.slx`, one exact step per duty update) was dropped
+  (in git history before 2026-11-29): it needs constant Vin and I_load and only gives the
+  states at the update instants, so it can't be used inside a bigger model.
 - Progress is printed in the Command Window: study stage, run number, and the
   simulated-time percentage of each simulation (every 10 %).
 - Order 0 is the classic averaged model. Orders ≥ 1 add the cos/sin
@@ -244,7 +244,6 @@ and `simulate_switching` calls `component_deviation("nominal")` before each run.
   appears in the GSSAM from order `n_phases` on.
 - The harmonic states have poles at `±j·n·ω_sw` damped only by `R_L/L`; the
   solver therefore has to follow the PWM frequency (`MaxStep = T/10`).
-- Archived (in `../archive/`, off the path): the lookup-table variant of
-  `GSSAM_sim` (`GSSAM_lut/`: approximate, slow to compile, and not applicable to the
-  planned model) and the finished solver/mode test with its exact-solution reference
-  (`GSSAM_tests/`: `test_sim_performance`, `gssam_exact_response`).
+- Also dropped (in git history): a lookup-table variant of `GSSAM_sim` (approximate, slow
+  to compile) and the finished solver/mode tests (`test_sim_performance`,
+  `gssam_exact_response`).

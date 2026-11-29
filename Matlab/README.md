@@ -1,7 +1,7 @@
 # MATLAB – Conversores
 
 Open the MATLAB Project **`Conversores.prj`** (double-click it, or `openProject("Conversores.prj")`).
-It puts every folder below on the path (except `archive/`, `external/` and generated outputs),
+It puts every folder below on the path (except `external/` and generated outputs),
 and sends the Simulink cache and generated code to `work/` (not tracked by git).
 Add new files to the project (right-click → Add to Project) so they are tracked for
 dependencies and renames.
@@ -33,5 +33,4 @@ Each project keeps its Simulink models in its own `models/` when nobody else use
 |---|---|
 | `figures/` | Old exported figures. |
 | `external/` | Code from collaborators, kept as received. Not on the path. |
-| `archive/` | Old files kept for reference. Not on the path. |
 | `work/` | Simulink cache / codegen (regenerated, not tracked). |
