@@ -178,9 +178,11 @@ All in `../simulink/`: `GSSAM_sim.slx`, `GSSAM_expint.slx`, the switching model
   period (the undershoot after the step). Study 2026-11-29 (`buck_bidir_iload_80uH_R1/
   20261129_155431`), order 12: IL ripple error 0.34 %, Vout ripple 0.75 %, DC error before the step
   0.4 µV, whole run 37 mV (as the buck: same transient).
-- Run cache: with `load_model = "current"` a GSSAM run uses the load current of the switching run,
-  but saved runs are matched by `p` only. After the switching model changes, run once with
-  `rerun_switching = true` and `reuse_runs = false`.
+- Run cache: a GSSAM run fed with the measured load current depends on the switching run, not
+  only on `p`, so it is saved and looked up with `p` plus `switching_reference` (the name of the
+  switching run, `sw.reference`). After the switching model changes (`p` unchanged), run once with
+  `rerun_switching = true`: the new switching run gets a new name and the GSSAM orders are
+  simulated again for it.
 - Device on-resistance in the GSSAM: `gssam_params` sets `p.R_closed` / `p.R_open`, the
   on-resistance of the device that carries the phase current while the switch is closed
   (IGBT) / open (diode), from the component dictionaries.

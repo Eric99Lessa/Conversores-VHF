@@ -76,6 +76,14 @@ not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "t_dead"];  % param
 if method == "ode45"
     not_in_result = [not_in_result, "expint_spp", "expint_dense_pts"];
 end
+% With the measured load current as input, a GSSAM run depends on the switching run it was
+% fed from, not only on p: it is saved and looked up with the name of that switching run too,
+% so a new switching run (e.g. after changing the Simulink model) never reuses GSSAM runs
+% driven by another one's load current.
+p_runs = p;
+if load_model == "current"
+    p_runs.switching_reference = sw.reference;
+end
 gssam = cell(numel(orders), 1);
 for k = 1:numel(orders)
     fprintf(" run %d/%d:", k + 1, n_runs);
@@ -84,7 +92,7 @@ for k = 1:numel(orders)
         prefix = "gssam_" + method + "_order" + orders(k);
     end
     if reuse_runs
-        [gssam{k}, file] = saved_runs("load", runs_dir, prefix, p, Ignore=not_in_result);
+        [gssam{k}, file] = saved_runs("load", runs_dir, prefix, p_runs, Ignore=not_in_result);
         if ~isempty(gssam{k})
             [~, name] = fileparts(file);
             fprintf("  GSSAM order %d: loading saved run %s\n", orders(k), name);
@@ -100,7 +108,7 @@ for k = 1:numel(orders)
         fprintf("    SKIPPED: %s\n", err.message);
         continue
     end
-    file = saved_runs("save", runs_dir, prefix, p, gssam{k});
+    file = saved_runs("save", runs_dir, prefix, p_runs, gssam{k});
     fprintf("    saved to %s\n", file);
 end
 gssam = gssam(~cellfun(@isempty, gssam));

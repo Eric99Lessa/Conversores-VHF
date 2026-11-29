@@ -8,6 +8,8 @@ function sw = switching_reference(p, options)
 %   and the result saved.
 %
 %   sw = SWITCHING_REFERENCE(p, Force=true) simulates even if a matching file exists.
+%   sw.reference is the name of the saved run (switching_<stamp>): GSSAM runs fed with its
+%   measured load current are cached under it (run_gssam_study).
 %   A run matches when every field of p that affects the switching model is equal
 %   (fields used only by the GSSAM, listed in gssam_only below, are ignored).
 
@@ -29,6 +31,7 @@ function sw = switching_reference(p, options)
                 fprintf("  Switching model: loading %s\n", f.name);
                 data = load(fullfile(f.folder, f.name), 'sw');
                 sw = data.sw;
+                [~, sw.reference] = fileparts(f.name);   % which saved run (older files lack it)
                 return
             end
         end
@@ -36,7 +39,8 @@ function sw = switching_reference(p, options)
     end
 
     sw = simulate_switching(p);
-    file = fullfile(ref_dir, "switching_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')) + ".mat");
+    sw.reference = "switching_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss'));
+    file = fullfile(ref_dir, sw.reference + ".mat");
     save(file, 'sw', 'p');
     fprintf("  Switching model: saved to %s\n", file);
 end
