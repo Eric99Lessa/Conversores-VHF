@@ -11,6 +11,7 @@
 #include "driver/uart.h"
 #include "communication.h"
 #include "string.h"
+#include <stdbool.h>
 
 _Static_assert(IL_OUT_MEAS == 0 || IL_OUT_MEAS == 1,
                "IL_OUT_MEAS must be 0 or 1.");
@@ -30,6 +31,18 @@ void clamp_array(float theta[], const float theta_min[], const float theta_max[]
     }
 }
 
+// Anti-windup: integrate the current error only while the duty of the switch that is actually
+// driven is inside its limits (the integrator stops while that duty is saturated).
+static bool duty_in_range(const float duty_bot[PHASES_COUNT], const float duty_top[PHASES_COUNT], int i)
+{
+#if PWM_MODE == PWM_MODE_BOOST
+    const float d = duty_bot[i]; // only the bottom switch is driven
+#else // PWM_MODE_BUCK or PWM_MODE_COMPLEMENTARY: the top switch carries d (d_bot = 1 - d)
+    const float d = duty_top[i];
+#endif
+    return d > DUTY_MIN && d < DUTY_MAX;
+}
+
 static void duty_open(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT], const float duty_cmd[PHASES_COUNT])
 {
     for (int i = 0; i < PHASES_COUNT; i++)
@@ -38,15 +51,15 @@ static void duty_open(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT]
         duty_bot[i] = duty_cmd[i];
         duty_top[i] = 0.0f;
 
-        clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
 #elif PWM_MODE == PWM_MODE_BUCK
         duty_bot[i] = 0.0f;
         duty_top[i] = duty_cmd[i];
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
         duty_top[i] = duty_cmd[i];
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
-        duty_bot[i] 1.0f - duty_top[i];
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_bot[i] = 1.0f - duty_top[i];
 #endif
     }
 }
@@ -63,13 +76,13 @@ static void duty_cascade(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COU
         float u_I = Kp_I * (err_I[i] + int_err_I[i] / Ti_I);
 #if PWM_MODE == PWM_MODE_BOOST
         duty_bot[i] = u_I;
-        clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
 #elif PWM_MODE == PWM_MODE_BUCK
         duty_top[i] = u_I;
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
         duty_top[i] = u_I;
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
         duty_bot[i] = 1.0f - duty_top[i];
 #endif
     }
@@ -97,17 +110,17 @@ static void duty_fb_lin(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUN
         float num = V_Low - IL * theta_sys[i][IDX_RL];
         float den = theta_sys[i][IDX_VD] + V_High;
         duty_bot[i] = 1 - (num + L[i] * u_IL) / den;
-        clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
 #elif PWM_MODE == PWM_MODE_BUCK
         float num = theta_sys[i][IDX_VD] + V_Low + IL * theta_sys[i][IDX_RL];
         float den = theta_sys[i][IDX_VD] + V_High;
         duty_top[i] = (num + L[i] * u_IL) / den;
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
         float num = V_Low - IL * theta_sys[i][IDX_RL];
         float den = V_High;
         duty_top[i] = (num + L[i] * u_IL) / den;
-        clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
         duty_bot[i] = 1 - duty_top[i];
 #endif
     }
@@ -256,7 +269,8 @@ void control_task(void *arg)
 #if LOAD_ID == LOAD_ID_ON
         I_load_ref = theta_load[IDX_G] * Vout_ref + theta_load[IDX_IDC];
 #elif PWM_MODE == PWM_MODE_BUCK
-        for (i = 0; i < PHASES_COUNT; i++)
+        I_load_ref = 0.0f;
+        for (int i = 0; i < PHASES_COUNT; i++)
         {
             I_load_ref += x_hat[SIG_IL1 + i];
         }
@@ -282,7 +296,7 @@ void control_task(void *arg)
             err_I[i] = get_error(x_hat[SIG_IL1 + i], IL_ref);
             if (params->ctrl_mode != CTRL_OPEN)
             {
-                if (duty_bot[i] > DUTY_MIN && duty_bot[i] < DUTY_MAX)
+                if (duty_in_range(duty_bot, duty_top, i))
                 {
                     integrate_error_signal(&int_err_I[i], err_I[i], err_I_ant[i], Ts);
                 }

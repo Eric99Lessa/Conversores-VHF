@@ -14,12 +14,12 @@ tol = 1e-10;
 %% 1. Against the generated gssam_ss files
 p = gssam_params();
 fprintf("[1/2] Boost, %d phases, NO: numeric vs generated gssam_ss\n", p.n_phases);
-gen_dir = fileparts(gssam_order_dir(0, p));
+gen_dir = fileparts(use_gssam_order(0, p, AddToPath=false));
 listing = dir(fullfile(gen_dir, "order_*"));
 orders = sort(cellfun(@(s) sscanf(s, 'order_%d'), {listing.name}));
 res1 = table();
 for N = orders
-    if ~isfile(fullfile(gssam_order_dir(N, p), "gssam_ss.m")), continue; end
+    if ~isfile(fullfile(use_gssam_order(N, p, AddToPath=false), "gssam_ss.m")), continue; end
     use_gssam_order(N, p);
     errA = 0; errB = 0;
     for r = 1:n_duties

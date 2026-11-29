@@ -74,8 +74,11 @@ esp_err_t pwm_setup(void)
         ESP_ERROR_CHECK(mcpwm_init(PWM_UNIT, (mcpwm_timer_t)i, &pwm_cfg));
     }
 
-    // Interleaving: phase i is shifted by i/PHASES_COUNT of the period.
-    // timer_val is in per-mille of the period (0..1000): 3 phases -> 0, 333, 667
+    // Interleaving: phase i starts its period i/PHASES_COUNT of a period after phase 0 (same
+    // order as the simulation and the GSSAM: U at 0, V at T/3, W at 2T/3).
+    // timer_val is the counter value (per-mille of the period, 0..999) loaded when timer 0 reaches
+    // zero; a timer loaded with 1000 - x reaches zero x/1000 of a period later, so timer i gets
+    // (1000*(PHASES_COUNT - i)/PHASES_COUNT) mod 1000: 3 phases -> 0, 667, 333
     mcpwm_set_timer_sync_output(PWM_UNIT, MCPWM_TIMER_0, MCPWM_SWSYNC_SOURCE_TEZ);
 
     mcpwm_sync_config_t sync_cfg = {
@@ -84,7 +87,7 @@ esp_err_t pwm_setup(void)
     };
     for (int i = 0; i < PHASES_COUNT; i++)
     {
-        sync_cfg.timer_val = (1000 * i + PHASES_COUNT / 2) / PHASES_COUNT;
+        sync_cfg.timer_val = (1000 * ((PHASES_COUNT - i) % PHASES_COUNT) + PHASES_COUNT / 2) / PHASES_COUNT;
         ESP_ERROR_CHECK(mcpwm_sync_configure(PWM_UNIT, (mcpwm_timer_t)i, &sync_cfg));
     }
 

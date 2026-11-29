@@ -48,8 +48,8 @@
 #define PWM_INIT_DUTY_PC 0.0f
 #define PWM_UNIT MCPWM_UNIT_0
 // Dead time in units of 100 ns (the dead-time resolution is 100 ns with the default clock).
-#define PWM_DEADTIME_RED 50 // 50 * 100 ns = 5 us, tune
-#define PWM_DEADTIME_FED 50
+#define PWM_DEADTIME_RED 20 // 20 * 100 ns = 2 us (same as the simulation, p.t_dead)
+#define PWM_DEADTIME_FED 20
 #define PHASES_COUNT 3
 #define DUTY_MIN 0.0f
 #define DUTY_MAX 0.7f

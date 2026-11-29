@@ -1,5 +1,5 @@
 function build_expint_model()
-%BUILD_EXPINT_MODEL Create models/GSSAM_expint.slx from models/GSSAM_sim.slx.
+%BUILD_EXPINT_MODEL Create simulink/GSSAM_expint.slx from simulink/GSSAM_sim.slx.
 %   Same model (duty step, per-phase PWM latch, outputs, logging), but the
 %   continuous integration of x_dot = A(d)*x + B(d)*u (Integrator + ode45) is
 %   replaced by the exact discrete update over a fixed step h = T/p.expint_spp:
@@ -26,7 +26,7 @@ function build_expint_model()
 
     src = "GSSAM_sim";
     dst = "GSSAM_expint";
-    sim_dir = fullfile(fileparts(mfilename('fullpath')), "models");
+    sim_dir = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), "simulink");   % gssam/tools -> simulink
     dst_file = fullfile(sim_dir, dst + ".slx");
 
     if bdIsLoaded(dst), close_system(dst, 0); end
