@@ -108,7 +108,7 @@ function build_expint_model()
     set_param(m, 'SolverType', 'Fixed-step', 'Solver', 'FixedStepDiscrete', ...
               'FixedStep', 'p.T/p.expint_spp');
     set_param(m, 'Description', ['GSSAM with an exact discrete step (exponential integrator), ' ...
-              'built from GSSAM_sim.slx by gssam/build_expint_model.m']);
+              'built from GSSAM_sim.slx by gssam/tools/build_expint_model.m']);
     save_system(m);
     fprintf("Saved %s\n", dst_file);
 end

@@ -75,13 +75,6 @@ function [X_dot] = interleavedConverterModel(n_phases, order_approx, converter_s
                 % se transistor fechado
                 VLi_closed = Vin - R_L*IL(i) - Vout;
                 IC_closed = IL(i);
-            elseif converter == 2 % Buck-Boost
-                % se transistor aberto
-                VLi_open = Vout - R_L*IL(i) - VD;
-                IC_open = IL(i);
-                % se transistor fechado
-                VLi_closed = Vin - R_L*IL(i);
-                IC_closed = 0;
             end
     
             if switch_mode == 0 %% NO

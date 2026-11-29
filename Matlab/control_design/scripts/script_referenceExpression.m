@@ -14,7 +14,7 @@ IL_ref = piecewise(sym(1) == sym(1), 0);
 d_ref = piecewise(sym(1) == sym(1), 0);
 
 ns_phases = 1:3;
-convs = ["Boost" "Buck" "BuckBoost"];
+convs = ["Boost" "Buck"];
 
 for conv = convs
     for n = ns_phases

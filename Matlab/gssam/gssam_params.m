@@ -1,18 +1,22 @@
 function p = gssam_params(converter, options)
 %GSSAM_PARAMS Converter and test parameters shared by the GSSAM and switching simulations.
 %   p = GSSAM_PARAMS() for the boost, GSSAM_PARAMS("Buck") for the buck.
-%   GSSAM_PARAMS(..., Bidirectional=true): synchronous converter (two switches
-%   per phase, current in both directions, interleaved_<...>_sync_switching.slx);
-%   no diode conducts, so p.VD = 0 and p.bidirectional = true.
+%   GSSAM_PARAMS(..., Bidirectional=true): complementary gate signals (both
+%   switches of each leg driven), so the phase current can reverse and the
+%   converter never enters DCM; p.bidirectional = true. The legs are IGBTs with
+%   antiparallel diodes (as the hardware): an IGBT conducts only collector ->
+%   emitter, so while the current keeps its sign the circuit is the same as with
+%   one switch driven (same VD, R_closed, R_open). The GSSAM does not model the
+%   sign change of the drop when a phase current crosses zero (light load).
 %   Every value used by the GSSAM models and by the switching model
-%   (interleaved_<boost|buck>_switching.slx) comes from this struct, so both
-%   always describe the same circuit.
+%   (simulink/interleaved_switching.slx, built on half_bridge_3ph.slx)
+%   comes from this struct, so both always describe the same circuit.
 %
 %   Component values are not set here: they are read from the Simulink data
 %   dictionaries of the components (components/, see
 %   build_component_dictionaries), chosen by name:
 %     GSSAM_PARAMS(..., Inductor="inductor_IT80_75")   (default "inductor_80uH")
-%     Capacitor="capacitor", Diode="diode", IGBT="igbt", MOSFET="mosfet"
+%     Capacitor="capacitor", Diode="diode", IGBT="igbt"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
 %   dictionary name and its values; p.L, p.R_L, p.C, p.VD, p.R_on are copies used by
@@ -25,43 +29,30 @@ function p = gssam_params(converter, options)
         options.Capacitor (1,1) string = "capacitor"
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
-        options.MOSFET (1,1) string = "mosfet"
     end
 
     %% Converter
-    p.converter = converter;    % "Boost" or "Buck" (switching models exist for both; the GSSAM
-                                %   also supports "BuckBoost")
+    p.converter = converter;    % "Boost" or "Buck"
     p.switch_mode = 0;          % 0 = NO, 1 = NC (see common/enums.m)
     p.n_phases = 3;
 
-    % Components (Simulink data dictionaries). Diode boost/buck: IGBT + diode;
-    % bidirectional: two MOSFETs per phase.
-    if options.Bidirectional
-        names = struct('inductor', options.Inductor, 'capacitor', options.Capacitor, ...
-                       'mosfet', options.MOSFET);
-    else
-        names = struct('inductor', options.Inductor, 'capacitor', options.Capacitor, ...
-                       'diode', options.Diode, 'igbt', options.IGBT);
-    end
+    % Components (Simulink data dictionaries): IGBT + antiparallel diode per switch
+    names = struct('inductor', options.Inductor, 'capacitor', options.Capacitor, ...
+                   'diode', options.Diode, 'igbt', options.IGBT);
     for type = string(fieldnames(names)).'
         p.components.(type) = read_component(names.(type), type);
     end
     p.L      = p.components.inductor.L;     % [H]   inductance per phase
     p.R_L    = p.components.inductor.R;     % [Ohm] inductor series resistance
     p.C      = p.components.capacitor.C;    % [F]   output capacitance
+    p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (fixed value: no IGBT
+                                            %       datasheet data yet, see diode.sldd)
+    p.R_on   = p.components.igbt.R_on;      % [Ohm] switch on-resistance
     % On-resistance of the device that carries the phase current while the switch is
-    % closed / open (added to R_L by the GSSAM, gssam_resistance)
-    if options.Bidirectional
-        p.VD   = 0;                         % [V]   the channel conducts in both directions
-        p.R_on = p.components.mosfet.R_ds;  % [Ohm] switch on-resistance
-        p.R_closed = p.components.mosfet.R_ds;  % high MOSFET
-        p.R_open   = p.components.mosfet.R_ds;  % low MOSFET
-    else
-        p.VD   = p.components.diode.Vf;     % [V]   diode forward voltage
-        p.R_on = p.components.igbt.R_on;    % [Ohm] switch on-resistance
-        p.R_closed = p.components.igbt.R_on;    % IGBT
-        p.R_open   = p.components.diode.R_on;   % diode
-    end
+    % closed / open (the GSSAM gets R_L argument [p.R_L, p.R_closed, p.R_open])
+    p.R_closed = p.components.igbt.R_on;    % IGBT
+    p.R_open   = p.components.diode.R_on;   % diode
+
     p.f_sw   = 20e3;            % [Hz]  PWM frequency (firmware: PWM_FREQUENCY_HZ)
     p.T      = 1/p.f_sw;        % [s]   PWM period
     p.f_ctrl = 1e3;             % [Hz]  duty update rate (controller). Must divide f_sw.
@@ -105,11 +96,11 @@ function p = gssam_params(converter, options)
     p.expint_dense_pts = 400;   % points per period when rebuilding the waveforms between
                                 %   steps inside the comparison windows (expint_dense_output)
 
-    %% Bidirectional (synchronous) converter: no diode drop
+    %% Bidirectional: complementary gate signals
     if options.Bidirectional
         p.bidirectional = true;     % only then, so runs saved before still match
-        p.VD_body = p.components.mosfet.body_Vf;   % MOSFET body diodes: conduct only while both
-                                    %   gates of a phase are low (t = 0, gate edges)
+        p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (switching model
+                                    %   only; firmware PWM_DEADTIME_RED/FED = 20). The GSSAM has none
     end
 end
 

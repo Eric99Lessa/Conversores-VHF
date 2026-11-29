@@ -1,6 +1,11 @@
 function res = simulate_switching(p, options)
-%SIMULATE_SWITCHING Simulate the Simscape switching reference of p.converter:
-%   simulink/interleaved_boost_switching.slx or interleaved_buck_switching.slx.
+%SIMULATE_SWITCHING Simulate the Simscape switching reference simulink/interleaved_switching.slx.
+%   One model for every mode, chosen by the workspace string converter:
+%     "Boost"          source on LV, load on HV, low IGBTs switched
+%     "Buck"           source on HV, load on LV, high IGBTs switched
+%     "Bidirectional"  as Buck, both IGBTs of each leg switched (d_top = d, complementary
+%                      gates with dead time p.t_dead), from gssam_params(..., Bidirectional=true)
+%   The power stage is simulink/half_bridge_3ph.slx (IGBT + antiparallel diode legs).
 %   res = SIMULATE_SWITCHING(p) starts the converter in the periodic steady
 %   state of duty p.d0, applies the duty step and returns
 %   res.t, res.IL (n_t x n_phases), res.Vout, res.I_load (current in the load
@@ -20,26 +25,28 @@ function res = simulate_switching(p, options)
         error("simulate_switching:unsupported", ...
               "The switching models are 3-phase boost or buck with NO switches only.");
     end
-    model = "interleaved_" + lower(p.converter) + "_switching";
+    model = "interleaved_switching";
+    converter = p.converter;
+    t_dead = 1e-6;                                    % not used outside complementary mode
     if isfield(p, 'bidirectional') && p.bidirectional
-        model = "interleaved_" + lower(p.converter) + "_sync_switching";   % synchronous (build_buck_switching_model)
-        if ~isfile(which(model + ".slx"))
-            error("simulate_switching:noSync", "%s.slx does not exist.", model);
-        end
+        converter = "Bidirectional";
+        t_dead = p.t_dead;
     end
 
     % Initial conditions: periodic steady state at d0, evaluated at t = 0
     info = build_gssam(options.ICOrder, p, Verbose=false);
     use_gssam_order(options.ICOrder, p);
-    [A, B] = gssam_ss(p.d0*ones(p.n_phases, 1), p.L, p.C, gssam_resistance(p), p.R_load, p.T);
+    [A, B] = gssam_ss(p.d0*ones(p.n_phases, 1), p.L, p.C, [p.R_L, p.R_closed, p.R_open], p.R_load, p.T);
     x0 = -A\(B*[p.Vin; p.VD; 0]);
-    ss = struct('t', [0; 1], 'X', [x0.'; x0.'], 'n_basis', info.n_basis);
-    [IL0, Vout0] = gssam_waveforms(ss, p, 0);
+    [IL0, Vout0] = waveforms_at_t0(x0, info.n_basis, p.n_phases);
 
     use_components(p);       % components.sldd -> the component dictionaries of p
     component_deviation("nominal");   % every phase at the nominal values, as in the GSSAM
     simIn = Simulink.SimulationInput(model);
     simIn = simIn.setVariable("p", p);
+    simIn = simIn.setVariable("converter", converter);
+    simIn = simIn.setVariable("t_dead", t_dead);
+    simIn = simIn.setVariable("T_pwm", p.T);          % PWM_Shifter period
     if isfield(p, 'sw_rel_tol')                       % runs saved before: the model's own RelTol 1e-4
         simIn = simIn.setModelParameter("RelTol", num2str(p.sw_rel_tol), "AbsTol", num2str(p.sw_abs_tol));
     end
@@ -47,7 +54,7 @@ function res = simulate_switching(p, options)
     simIn = simIn.setVariable("Vout0", Vout0);
 
     fprintf("  Switching model (Simscape, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
-            p.converter, p.t_end, p.f_sw/1e3);
+            converter, p.t_end, p.f_sw/1e3);
     tic;
     out = sim(simIn);
     res.sim_time = toc;
@@ -63,4 +70,14 @@ function res = simulate_switching(p, options)
     end
     res.Vout = interp1(out.Vout.Time, squeeze(out.Vout.Data), res.t);
     res.I_load = interp1(out.I_load.Time, squeeze(out.I_load.Data), res.t);
+end
+
+function [IL, Vout] = waveforms_at_t0(x, n_basis, n_phases)
+%WAVEFORMS_AT_T0 Instantaneous IL (1 x n_phases) and Vout at t = 0 from the GSSAM state x.
+%   Each signal is X_0 + sum_n X_cn cos(0) + X_sn sin(0): the DC coefficient plus every
+%   cosine coefficient (states ordered [X_0, X_c1, X_s1, X_c2, ...] per signal).
+    X = reshape(x, n_basis, n_phases + 1);
+    signals = X(1, :) + sum(X(2:2:end, :), 1);
+    IL = signals(1:n_phases);
+    Vout = signals(end);
 end

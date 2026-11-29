@@ -10,7 +10,7 @@ dependencies and renames.
 
 | Folder | Contents |
 |---|---|
-| `simulink/` | Shared Simulink models: switching converter models (`interleaved_*_switching`), `boost_control`, `load_model`, `controller`, `PWM_Shifter`, `generator`, `Plataforma_IGBT`, ... |
+| `simulink/` | Shared Simulink models: switching test model `interleaved_switching` (boost / buck / bidirectional chosen by `converter`), `boost_control`, `load_model`, `controller`, `PWM_Shifter`, `generator`, `half_bridge_3ph` (3-phase IGBT bridge: boost/buck/bidirectional power stage), `sensor_noise` (measurement noise + RC filter), the GSSAM models `GSSAM_sim` / `GSSAM_expint`, ... |
 | `components/` | Component data dictionaries, one `.sldd` per part (inductors, capacitor, diode, IGBT, MOSFET): nominal values + relative tolerance `tol`. `build_component_dictionaries.m` creates them; models link to `components.sldd`, which `use_components(p)` points at the chosen parts and which holds the per-phase `deviation` drawn by `component_deviation` (switching models only; the GSSAM uses nominal values). `estimation/`: parameter estimation from datasheets (e.g. `estimate_inductor_IT80_75`: winding resistance of the 80 µH inductor, sources in `../Documentação/Indutor/`). |
 | `common/` | Shared helpers: `enums.m` (maps `map_conv`, `map_control`, `map_switch`), `symbolic/`, `signal/`, `plot/`, `control/`. |
 

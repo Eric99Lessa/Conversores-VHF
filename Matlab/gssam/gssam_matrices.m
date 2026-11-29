@@ -7,7 +7,7 @@ function [A, B] = gssam_matrices(d, order, p)
 %   with x the Fourier coefficients [DC, cos(w t), sin(w t), ..., cos(N w t),
 %   sin(N w t)] of each inductor current and then of Vout (N = order).
 %   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.C, p.R_L, p.R_load, p.T.
-%   p.R_L is the inductor resistance, or [R_L, R_closed, R_open] (gssam_resistance):
+%   p.R_L is the inductor resistance, or [R_L, R_closed, R_open]:
 %   the series resistance of a phase is R_L + R_closed while its switch is closed and
 %   R_L + R_open while it is open (on-resistance of the device that conducts: switch /
 %   diode, or high / low MOSFET). The difference enters as u*(R_closed - R_open)*IL,
@@ -50,9 +50,6 @@ function [A, B] = gssam_matrices(d, order, p)
         case "Buck"
             VL_open = [-R_open, -1, 0, -1];  VL_closed = [-R_closed, -1, 1, 0];
             IC_open = 1;                IC_closed = 1;
-        case "BuckBoost"
-            VL_open = [-R_open, 1, 0, -1];   VL_closed = [-R_closed, 0, 1, 0];
-            IC_open = 1;                IC_closed = 0;
         otherwise
             error("gssam_matrices:converter", "Converter not defined: %s", p.converter);
     end

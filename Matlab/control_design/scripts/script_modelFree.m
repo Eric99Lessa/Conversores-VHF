@@ -12,7 +12,7 @@ enums;
 
 alpha_IL = piecewise(sym(1) == sym(1), 0);
 
-convs = ["Boost" "Buck" "BuckBoost"];
+convs = ["Boost" "Buck"];
 for conv = convs
     X_dot = interleavedConverterModel(n_phases, order_approx, conv);
     

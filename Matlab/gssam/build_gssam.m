@@ -5,7 +5,7 @@ function info = build_gssam(order, p, options)
 %
 %       [A, B] = gssam_ss(d, L, C, R_L, R_load, T)      x_dot = A*x + B*[Vin; VD; I_load]
 %
-%   R_L may be [R_L, R_closed, R_open] (gssam_resistance; numeric files only).
+%   R_L may be [R_L, R_closed, R_open] (inductor + device on-resistances, numeric files only).
 %
 %   to gssam/generated/<circuit>/order_<order>/gssam_ss.m. The file is reused
 %   if it already exists (Force=true rebuilds it; Verbose=false hides the
@@ -28,7 +28,7 @@ function info = build_gssam(order, p, options)
         options.Source (1,1) string {mustBeMember(options.Source, ["numeric", "symbolic"])} = "numeric"
     end
 
-    out_dir = gssam_order_dir(order, p);
+    out_dir = use_gssam_order(order, p, AddToPath=false);
     file = fullfile(out_dir, "gssam_ss.m");
 
     info.order = order;

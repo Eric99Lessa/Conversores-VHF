@@ -100,7 +100,7 @@
     <p>A harmonic model of the 3-phase interleaved converter: derivation for each converter, and its check against a
        switching Simscape simulation to find how many harmonics the model needs.</p>
     <div class="pills">
-      <span class="pill">3-phase interleaved</span><span class="pill">Boost · Buck · Synchronous buck</span>
+      <span class="pill">3-phase interleaved</span><span class="pill">Boost · Buck · Bidirectional</span>
       <span class="pill">Harmonic balance</span><span class="pill">Exponential integrator</span>
     </div>
   </div>
@@ -130,7 +130,7 @@ run_gssam_study</code></pre>
       <table>
         <tr><th>Setting</th><th>Values</th></tr>
         <tr><td><code>converter</code></td><td><code>"Boost"</code>, <code>"Buck"</code></td></tr>
-        <tr><td><code>bidirectional</code></td><td>synchronous converter (buck only)</td></tr>
+        <tr><td><code>bidirectional</code></td><td>complementary gates: the phase current can reverse, no DCM (IGBT + diode legs)</td></tr>
         <tr><td><code>load_model</code></td><td><code>"resistor"</code> (R<sub>load</sub> in A(d)) or <code>"current"</code> (measured I<sub>load</sub> as input)</td></tr>
         <tr><td><code>inductor_dict</code></td><td><code>"inductor_80uH"</code> (80 µH, 0.1 Ω: the test inductor)</td></tr>
         <tr><td><code>orders</code></td><td>harmonic orders to compare, e.g. <code>[1 3 6 9 12]</code></td></tr>
@@ -160,8 +160,8 @@ run_gssam_study</code></pre>
       \qquad t_i = \frac{(i-1)\,T}{n}.
     \]</div>
     <p>With normally-open switches (<code>p.switch_mode = 0</code>) \(u_i = 1\) means the switch is closed. The device that carries the
-       phase current adds its on-resistance: \(R_{\text{closed}}\) (IGBT / high MOSFET) while the switch is closed,
-       \(R_{\text{open}}\) (diode / low MOSFET) while it is open (<code>gssam_resistance</code>). The phase resistance is therefore</p>
+       phase current adds its on-resistance: \(R_{\text{closed}}\) (IGBT) while the switch is closed,
+       \(R_{\text{open}}\) (diode) while it is open (passed to <code>gssam_ss</code> as <code>[R_L, R_closed, R_open]</code>). The phase resistance is therefore</p>
     <div class="math">\[
       R_c = R_L + R_{\text{closed}},\qquad R_o = R_L + R_{\text{open}},\qquad
       R_i(u_i) = R_o + u_i\,(R_c - R_o).
@@ -177,8 +177,8 @@ run_gssam_study</code></pre>
   </div>
 
   <div class="tabs" data-group="conv1">
-    <button class="on" data-pane="sw-boost">Boost</button><button data-pane="sw-buck">Buck (diode)</button>
-    <button data-pane="sw-sync">Synchronous buck</button><button data-pane="sw-bb">Buck-boost</button>
+    <button class="on" data-pane="sw-boost">Boost</button><button data-pane="sw-buck">Buck</button>
+    <button data-pane="sw-sync">Bidirectional</button>
   </div>
 
   <div class="pane on" id="sw-boost"><div class="card">
@@ -225,31 +225,20 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="sw-sync"><div class="card">
-    <p>Two MOSFETs per phase; the low one is driven by \(1-u_i\), so a channel always conducts, in both directions:
-       \(V_D = 0\) and \(R_{\text{closed}} = R_{\text{open}} = R_{ds}\), hence \(R_c = R_o = R_L + R_{ds}\) is constant.</p>
+    <p>Both switches of each leg are driven: the low one by \(1-u_i\) (complementary). The legs are IGBTs with antiparallel
+       diodes, as the hardware. An IGBT conducts only collector &rarr; emitter (the p<sup>+</sup> collector layer forms a junction
+       that blocks reverse current, whatever the gate), so the current that flows against a switch goes through its diode,
+       even with the gate on. For \(i_i &gt; 0\) it is therefore the same circuit as the buck:</p>
     <div class="math">\[
-      L\dot i_i = u_i\, V_{in} - v_o - (R_L + R_{ds})\, i_i,\qquad
+      L\dot i_i = u_i\, V_{in} - (1-u_i)\, V_D - v_o - R_i(u_i)\, i_i,\qquad
       C\dot v_o = \sum_i i_i - \frac{v_o}{R} - I_{\text{load}}
     \]</div>
-    <p style="margin-bottom:0">The switching function now only multiplies an <b>input</b>: the state matrix does not depend on the duty
-       (only \(B(d)\) does), and the model holds for negative currents too (no DCM).
-       Averaged: \(V_o = d\,V_{in}\) (lossless).</p>
+    <p style="margin-bottom:0">What the complementary gates change is that the current can reverse (high diode, low IGBT
+       for \(i_i &lt; 0\)): no DCM. The GSSAM keeps the \(i_i &gt; 0\) equations (constant \(V_D\) input), so it does not
+       model the drop changing sign when the ripple makes a phase current cross zero (light load).
+       \(V_D\) is a fixed value (<code>diode.Vf</code>) until IGBT datasheet data is available.</p>
   </div></div>
 
-  <div class="pane" id="sw-bb"><div class="card">
-    <p>Inverting buck-boost (supported by the GSSAM code, no switching model yet). Physically, with \(v_o &lt; 0\):</p>
-    <div class="math">\[
-      \text{closed: } L\dot i_i = V_{in} - R_c\, i_i \qquad
-      \text{open: } L\dot i_i = v_o - V_D - R_o\, i_i,\qquad
-      C\dot v_o = -\sum_i (1-u_i)\, i_i - \frac{v_o}{R} - I_{\text{load}}
-    \]</div>
-    <p>Averaged, lossless: \(V_o = -\dfrac{d}{1-d}\,V_{in}\) (ignoring \(V_D\)).</p>
-    <div class="callout bad" style="margin-bottom:0"><b>Sign error in the code</b>
-      <code>gssam_matrices.m</code> (and the symbolic <code>interleavedConverterModel</code>, which it matches) use
-      \(+\sum_i(1-u_i)\,i_i\) for the capacitor (<code>IC_open = 1</code>). The equilibrium voltage is still right
-      (−7.9 V at d = 0.4) but the inductor current comes out negative and the averaged model is unstable
-      (eigenvalue +544 s⁻¹, checked 2026-11-28). With <code>IC_open = -1</code> the model matches the equations above. Not used by any study.</div>
-  </div></div>
 </section>
 
 <!-- ===================================================================== 2 FOURIER -->
@@ -315,8 +304,8 @@ run_gssam_study</code></pre>
      \(\mathbf D_R^{(i)} = R_o\mathbf 1 + (R_c - R_o)\,\mathbf T_i\) (resistance switched with the phase).</p>
 
   <div class="tabs" data-group="conv2">
-    <button class="on" data-pane="hb-boost">Boost</button><button data-pane="hb-buck">Buck (diode)</button>
-    <button data-pane="hb-sync">Synchronous buck</button><button data-pane="hb-bb">Buck-boost</button>
+    <button class="on" data-pane="hb-boost">Boost</button><button data-pane="hb-buck">Buck</button>
+    <button data-pane="hb-sync">Bidirectional</button>
   </div>
 
   <div class="pane on" id="hb-boost"><div class="card math">\[
@@ -339,23 +328,12 @@ run_gssam_study</code></pre>
        otherwise it acts through the inputs \(V_{in}\mathbf U_i\) and \(V_D\mathbf U_i\).</p>
   </div></div>
 
-  <div class="pane" id="hb-sync"><div class="card math">\[
-    \begin{aligned}
-      L\,(\dot{\mathbf I}_i + j\boldsymbol\Omega\mathbf I_i) &= -(R_L + R_{ds})\,\mathbf I_i - \mathbf V + V_{in}\,\mathbf U_i \\
-      C\,(\dot{\mathbf V} + j\boldsymbol\Omega\mathbf V) &= \sum_i \mathbf I_i - \frac{\mathbf V}{R} - \mathbf e_0\,I_{\text{load}}
-    \end{aligned}\]
-    <p style="margin:0">A is constant (linear time-invariant in the coefficients); the duty is only in \(B(d)\,V_{in}\).
-       Each harmonic is a forced, lightly damped resonator at \(m\omega\).</p>
+  <div class="pane" id="hb-sync"><div class="card">
+    <p style="margin:0">With IGBT + diode legs the bidirectional buck has, for \(i_i &gt; 0\), the same equations as the buck
+       (same \(V_D\), \(R_c\), \(R_o\)), so the GSSAM uses the <b>Buck</b> matrices. The difference, current reversal without
+       DCM, is in the switching model only; the GSSAM keeps the \(i_i &gt; 0\) drop (see step 1).</p>
   </div></div>
 
-  <div class="pane" id="hb-bb"><div class="card math">\[
-    \begin{aligned}
-      L\,(\dot{\mathbf I}_i + j\boldsymbol\Omega\mathbf I_i) &= -\mathbf D_R^{(i)}\,\mathbf I_i + (\mathbf 1 - \mathbf T_i)\,\mathbf V
-          + V_{in}\,\mathbf U_i - V_D\,(\mathbf e_0 - \mathbf U_i) \\
-      C\,(\dot{\mathbf V} + j\boldsymbol\Omega\mathbf V) &= -\sum_i (\mathbf 1 - \mathbf T_i)\,\mathbf I_i - \frac{\mathbf V}{R} - \mathbf e_0\,I_{\text{load}}
-    \end{aligned}\]
-    <p style="margin:0">Correct sign shown; the code currently has \(+\sum_i(\mathbf 1 - \mathbf T_i)\mathbf I_i\) (see step 1).</p>
-  </div></div>
 </section>
 
 <!-- ===================================================================== 5 REAL -->
@@ -378,7 +356,7 @@ run_gssam_study</code></pre>
        \((n+1)(2N+1)\) states, 100 at order 12. The instantaneous outputs are \(\mathbf y = C(t)\,\mathbf x\) (the sums above); the
        DC states \(a_0\) are the averaged model.</p>
     <p style="margin-bottom:0"><code>gssam_matrices</code> builds A, B exactly like this, numerically (a few small matrix products, any order);
-       <code>symbolic/interleavedConverterModel</code> derives the same matrices symbolically, and <code>test_gssam_matrices</code>
+       <code>symbolic/interleavedConverterModel</code> derives the same matrices symbolically, and <code>tools/test_gssam_matrices</code>
        checks both agree to rounding error.</p>
   </div>
 </section>
@@ -410,7 +388,18 @@ run_gssam_study</code></pre>
     <div class="card">
       <h3 style="margin-top:0">Initial state</h3>
       <p style="margin:0">Periodic steady state at \(d_0\): \(\mathbf x_0 = -A^{-1}B\,\mathbf u\). The switching model starts from the GSSAM
-        waveforms at \(t = 0\) (<code>gssam_waveforms</code>), otherwise each phase keeps a DC offset that decays only with \(L/R_L\).</p>
+        waveforms at \(t = 0\) (in <code>simulate_switching</code>), otherwise each phase keeps a DC offset that decays only with \(L/R_L\).</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Switching reference</h3>
+      <p style="margin:0"><code>simulink/interleaved_switching.slx</code>, one model for every mode, chosen by the workspace string
+        <code>converter</code>: duty step → <b>Controller</b> (MATLAB Function, 1 kHz, which IGBT is driven as in the firmware) →
+        <b>MCPWM</b> (variant per firmware PWM mode; complementary gates with 2 µs dead time) → <code>half_bridge_3ph</code> (the hardware
+        power stage: three IGBT + antiparallel-diode legs, phase inductors, LV and HV bus capacitors, per-phase enable switches),
+        with <b>LV side</b> / <b>HV side</b> variants: DC source or load resistor. Boost: source on LV, low IGBTs switched; buck: source on
+        HV, high IGBTs; bidirectional: as buck with both IGBTs, \(d_{top} = d\). Near-ideal devices (fixed \(V_D\) = <code>diode.Vf</code>,
+        on-resistances, IGBT drop ≈ 0), so the differences come from the approximation. The controller sees the measurements through
+        noise + RC filter + ADC (ZOH); the comparison uses the ideal continuous signals.</p>
     </div>
   </div>
 </section>
@@ -429,7 +418,7 @@ run_gssam_study</code></pre>
   <div class="card">
     <table>
       <tr><th class="num">Order</th><th class="num">States</th>
-          <th class="num">Sync buck V<sub>out</sub></th><th class="num">Diode buck V<sub>out</sub></th>
+          <th class="num">Sync buck V<sub>out</sub></th><th class="num">Buck V<sub>out</sub></th>
           <th class="num">Boost V<sub>out</sub></th><th class="num">I<sub>L</sub> (all three)</th></tr>
       <tr><td class="num">1</td><td class="num">12</td><td class="num">34.1 %</td><td class="num">34.1 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
       <tr><td class="num">3</td><td class="num">28</td><td class="num">6.73 %</td><td class="num">6.72 %</td><td class="num">12.0 %</td><td class="num">2.07 %</td></tr>
@@ -440,11 +429,14 @@ run_gssam_study</code></pre>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y − y<sub>dc</sub>) over the last periods, in % of the
       switching ripple. Switching ripple: I<sub>L</sub> 1.8 A p-p (buck), 3.7 A (boost); V<sub>out</sub> 68 µV (buck), 4.5 mV (boost).
       Order 15 gave no further gain. Studies of 2026-11-25 (<code>results/studies/*/20261125_09*</code>).</p>
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">"Sync buck" was run with the previous synchronous model (ideal MOSFETs,
+      \(V_D = 0\)). The bidirectional mode now uses IGBT + diode legs (\(V_D\) = <code>diode.Vf</code>) and has not been re-run. The boost
+      and buck results stand: the <code>half_bridge_3ph</code> models reproduce the previous ones within 5·10<sup>−5</sup> A and 8·10<sup>−6</sup> V.</p>
   </div>
 
   <h3>Comparison figures</h3>
   <div class="tabs" data-group="res">
-    <button class="on" data-pane="res-sync">Synchronous buck</button><button data-pane="res-buck">Buck (diode)</button>
+    <button class="on" data-pane="res-sync">Sync buck (MOSFET, previous model)</button><button data-pane="res-buck">Buck</button>
     <button data-pane="res-boost">Boost</button><button data-pane="res-time">Run time</button>
   </div>
 
@@ -456,10 +448,10 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="res-buck"><div class="grid figs">
-    <figure><img src="img/buck_averaged.png" alt="Diode buck averaged response"><figcaption>After the step the phase current of the switching model is clamped at zero by the diode (DCM, ≈ 23 ms) while the CCM-only GSSAM swings negative; the two rejoin once the oscillation decays.</figcaption></figure>
-    <figure><img src="img/buck_IL.png" alt="Diode buck inductor current"><figcaption>Phase-1 inductor current over one PWM period.</figcaption></figure>
-    <figure><img src="img/buck_Vout.png" alt="Diode buck output voltage"><figcaption>V<sub>out</sub> over one period.</figcaption></figure>
-    <figure><img src="img/buck_errors.png" alt="Diode buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the synchronous buck.</figcaption></figure>
+    <figure><img src="img/buck_averaged.png" alt="Buck averaged response"><figcaption>After the step the phase current of the switching model is clamped at zero by the diode (DCM, ≈ 23 ms) while the CCM-only GSSAM swings negative; the two rejoin once the oscillation decays.</figcaption></figure>
+    <figure><img src="img/buck_IL.png" alt="Buck inductor current"><figcaption>Phase-1 inductor current over one PWM period.</figcaption></figure>
+    <figure><img src="img/buck_Vout.png" alt="Buck output voltage"><figcaption>V<sub>out</sub> over one period.</figcaption></figure>
+    <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the (MOSFET) synchronous buck.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-boost"><div class="grid figs">
@@ -470,7 +462,7 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
-    <figure><img src="img/buck_sync_timing.png" alt="Run time by part"><figcaption>Time of one run by part (synchronous buck). Execution: 0.3–0.9 s for the GSSAM against 9.2 s for the switching model; compile dominates both (order 1 includes the first compile).</figcaption></figure>
+    <figure><img src="img/buck_sync_timing.png" alt="Run time by part"><figcaption>Time of one run by part (synchronous buck, previous MOSFET model). Execution: 0.3–0.9 s for the GSSAM against 9.2 s for the switching model; compile dominates both (order 1 includes the first compile).</figcaption></figure>
   </div></div>
 
   <div class="callout ok"><b>Takeaways</b>
@@ -479,8 +471,7 @@ run_gssam_study</code></pre>
   <div class="callout warn"><b>Open points</b>
     Boost V<sub>out</sub> ripple plateau at 1.66 % (not the solver tolerance, not the on-resistance) ·
     buck step-window V<sub>out</sub> ripple error reads ≈ 195 % although the curves overlap (probably how the metric separates ripple
-    from a fast-moving average, not verified) · the diode buck leaves CCM for one oscillation after the step ·
-    buck-boost sign error (step 1).</div>
+    from a fast-moving average, not verified) · the buck leaves CCM for one oscillation after the step.</div>
 </section>
 
 <!-- ===================================================================== COMPONENTS -->
@@ -491,10 +482,10 @@ run_gssam_study</code></pre>
       <tr><th>Dictionary</th><th>Entry</th><th>Use</th></tr>
       <tr><td><code>inductor_80uH.sldd</code></td><td><code>inductor.L</code> = 80 µH, <code>inductor.R</code> = 0.1 Ω</td><td>GSSAM test inductor</td></tr>
       <tr><td><code>inductor_IT80_75.sldd</code></td><td>Magmattec IT 80-75: 80 µH ±10 %, R = 3.82 mΩ (estimated, <code>components/estimation/</code>)</td><td>Real inductor (not used by the study)</td></tr>
-      <tr><td><code>capacitor.sldd</code></td><td><code>capacitor.C</code> = 12 mF</td><td>Output capacitor</td></tr>
-      <tr><td><code>diode.sldd</code></td><td><code>diode.Vf</code>, <code>diode.R_on</code></td><td>Diodes (diode boost/buck)</td></tr>
-      <tr><td><code>igbt.sldd</code></td><td><code>igbt.R_on</code></td><td>IGBTs (diode boost/buck)</td></tr>
-      <tr><td><code>mosfet.sldd</code></td><td><code>mosfet.R_ds</code>, <code>.Vth</code>, <code>.G_off</code>, <code>.body_Vf</code>, <code>.body_R_on</code></td><td>MOSFETs (synchronous buck)</td></tr>
+      <tr><td><code>capacitor.sldd</code></td><td><code>capacitor.C</code> = 12 mF</td><td>Bus capacitors of <code>half_bridge_3ph</code> (output side with <code>deviation</code>)</td></tr>
+      <tr><td><code>diode.sldd</code></td><td><code>diode.Vf</code>, <code>diode.R_on</code></td><td>Antiparallel diodes of <code>half_bridge_3ph</code></td></tr>
+      <tr><td><code>igbt.sldd</code></td><td><code>igbt.R_on</code></td><td>IGBTs of <code>half_bridge_3ph</code></td></tr>
+      <tr><td><code>mosfet.sldd</code></td><td><code>mosfet.R_ds</code>, <code>.Vth</code>, <code>.G_off</code>, <code>.body_Vf</code>, <code>.body_R_on</code></td><td>not used (the switching models use IGBTs)</td></tr>
     </table>
   </div>
   <p>Every switching model links to <code>components.sldd</code>, which references one dictionary per component type.
@@ -517,15 +508,14 @@ run_gssam_study</code></pre>
       <tr><td><code>gssam_matrices.m</code></td><td>A(d), B(d) by numerical harmonic balance (steps 3–5), any order / converter / phases</td></tr>
       <tr><td><code>symbolic/</code></td><td>Symbolic derivation: <code>interleavedConverterModel</code>, <code>approxPWM</code> (step 2), <code>approxSystemFourier</code> (step 3); also used by <code>control_design</code></td></tr>
       <tr><td><code>build_gssam.m</code></td><td>Writes <code>gssam_ss.m</code> for one order (numeric by default; <code>Source="symbolic"</code> derives it)</td></tr>
-      <tr><td><code>use_gssam_order.m</code>, <code>gssam_order_dir.m</code></td><td>Put exactly one generated order on the path</td></tr>
+      <tr><td><code>use_gssam_order.m</code></td><td>Put exactly one generated order on the path (and its folder)</td></tr>
       <tr><td><code>simulate_gssam.m</code></td><td>One GSSAM run from periodic steady state (<code>Method="expint"</code> or <code>"ode45"</code>, optional <code>LoadCurrent</code>)</td></tr>
-      <tr><td><code>build_expint_model.m</code>, <code>expint_dense_output.m</code></td><td>Creates <code>models/GSSAM_expint.slx</code>; exact waveforms between its steps</td></tr>
+      <tr><td><code>tools/build_expint_model.m</code></td><td>Creates <code>simulink/GSSAM_expint.slx</code> from <code>GSSAM_sim.slx</code></td></tr>
       <tr><td><code>simulate_switching.m</code>, <code>switching_reference.m</code></td><td>Switching model run (nominal components), cached in <code>reference/</code></td></tr>
-      <tr><td><code>build_buck_switching_model.m</code></td><td>Buck and synchronous-buck switching models from the boost model</td></tr>
-      <tr><td><code>compare_gssam.m</code>, <code>plot_gssam_*.m</code></td><td>Error metrics and figures</td></tr>
-      <tr><td><code>gssam_windows.m</code>, <code>gssam_waveforms.m</code>, <code>saved_runs.m</code></td><td>Comparison windows, waveform reconstruction, run cache</td></tr>
-      <tr><td><code>test_gssam_matrices.m</code></td><td>Checks <code>gssam_matrices</code> against the symbolic model</td></tr>
-      <tr><td><code>models/</code></td><td><code>GSSAM_sim.slx</code> (ode45), <code>GSSAM_expint.slx</code> (exact step)</td></tr>
+      <tr><td><code>compare_gssam.m</code>, <code>plot_gssam_comparison.m</code>, <code>replot_gssam_study.m</code></td><td>Error metrics and figures</td></tr>
+      <tr><td><code>gssam_windows.m</code>, <code>saved_runs.m</code></td><td>Comparison windows, run cache</td></tr>
+      <tr><td><code>tools/test_gssam_matrices.m</code></td><td>Checks <code>gssam_matrices</code> against the symbolic model</td></tr>
+      <tr><td><code>../simulink/</code></td><td><code>GSSAM_sim.slx</code> (ode45), <code>GSSAM_expint.slx</code> (exact step), the two switching models, <code>half_bridge_3ph.slx</code>, <code>PWM_Shifter.slx</code></td></tr>
       <tr><td><code>generated/</code>, <code>results/</code>, <code>reference/</code></td><td>Generated models, studies and switching runs – not tracked by git</td></tr>
     </table>
   </div>

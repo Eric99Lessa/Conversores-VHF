@@ -6,10 +6,18 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 %     2. Vout over one PWM period: initial steady state, duty step, final steady state
 %     3. IL1, same windows (gssam_windows; 2 and 3: instantaneous outputs computed
 %        in the GSSAM model, dense log res.win)
-%     4. Error metrics versus approximation order (plot_gssam_errors)
-%     5. Total wall time of each run vs the switching model (plot_gssam_timing)
+%     4. Error metrics versus approximation order
+%     5. Total wall time of each run vs the switching model
 %     6. Wall time split into execution, compile, other
 %   Line color: order. Switching model: thick black line.
+%   figs = PLOT_GSSAM_COMPARISON([], [], p, metrics) creates only 4-6 (study saved
+%   without the simulated signals).
+
+    if isempty(gssam)
+        figs = plot_errors(metrics);
+        [figs(2), figs(3)] = plot_timing(metrics);
+        return
+    end
 
     n = numel(gssam);
     orders_all = cellfun(@(g) g.order, gssam);
@@ -87,8 +95,117 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
     end
 
     %% 4. Metrics vs order
-    figs(4) = plot_gssam_errors(metrics);
+    figs(4) = plot_errors(metrics);
 
     %% 5-6. Simulation time
-    [figs(5), figs(6)] = plot_gssam_timing(metrics);
+    [figs(5), figs(6)] = plot_timing(metrics);
+end
+
+function fig = plot_errors(metrics)
+%PLOT_ERRORS Errors versus approximation order (from compare_gssam).
+%   Left: ripple error (y - y_dc) in the initial, step and final windows,
+%   % of the switching ripple. Right: DC (averaged model) error.
+    fig = figure('Name', 'GSSAM - error vs order');
+    tl = tiledlayout(1, 2, 'TileSpacing', 'compact');
+    title(tl, 'Accuracy versus approximation order');
+
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
+    series = {'ripple_init_err_IL', 'o:', 'I_{L1} initial'; 'ripple_init_err_Vout', 's:', 'V_{out} initial'; ...
+              'ripple_step_err_IL', 'o--', 'I_{L1} after step'; 'ripple_step_err_Vout', 's--', 'V_{out} after step'; ...
+              'ripple_final_err_IL', 'o-', 'I_{L1} final'; 'ripple_final_err_Vout', 's-', 'V_{out} final'; ...
+              'change_IL', 'd-.', 'I_{L1} change vs previous order'};
+    colors = lines(2);
+    for s = 1:size(series, 1)
+        c = colors(1 + contains(series{s, 1}, 'Vout'), :);
+        if series{s, 1} == "change_IL", c = [0.3 0.3 0.3]; end
+        plot(ax, metrics.order, metrics.(series{s, 1}), series{s, 2}, 'Color', c, 'LineWidth', 1.5, ...
+             'DisplayName', series{s, 3});
+    end
+    set(ax, 'YScale', 'log'); xticks(ax, unique(metrics.order));
+    xlabel(ax, 'Approximation order'); ylabel(ax, 'RMS ripple error [% of switching ripple]');
+    title(ax, 'Ripple (y - y_{dc})');
+    legend(ax, 'Location', 'southoutside', 'NumColumns', 2);
+
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
+    yyaxis(ax, 'left');
+    plot(ax, metrics.order, 1e3*metrics.dc_err_Vout, 's-', 'LineWidth', 1.5, 'DisplayName', 'V_{out} whole run');
+    plot(ax, metrics.order, 1e3*metrics.dc_init_err_Vout, 's:', 'LineWidth', 1.5, 'DisplayName', 'V_{out} initial');
+    plot(ax, metrics.order, 1e3*metrics.dc_step_err_Vout, 's--', 'LineWidth', 1.5, 'DisplayName', 'V_{out} after step');
+    ylabel(ax, 'RMS error V_{out} [mV]');
+    yyaxis(ax, 'right');
+    plot(ax, metrics.order, 1e3*metrics.dc_err_IL, 'o-', 'LineWidth', 1.5, 'DisplayName', 'I_{L1} whole run');
+    plot(ax, metrics.order, 1e3*metrics.dc_init_err_IL, 'o:', 'LineWidth', 1.5, 'DisplayName', 'I_{L1} initial');
+    plot(ax, metrics.order, 1e3*metrics.dc_step_err_IL, 'o--', 'LineWidth', 1.5, 'DisplayName', 'I_{L1} after step');
+    ylabel(ax, 'RMS error I_{L1} [mA]');
+    xticks(ax, unique(metrics.order)); xlabel(ax, 'Approximation order');
+    title(ax, 'DC component (averaged model)');
+    legend(ax, 'Location', 'southoutside', 'NumColumns', 2);
+end
+
+function [fig_total, fig_parts] = plot_timing(metrics)
+%PLOT_TIMING Wall time of each GSSAM run, with the switching model as text.
+%   [fig_total, fig_parts] = PLOT_TIMING(metrics) creates
+%     fig_total  one bar per GSSAM order with its total time (sim()); each
+%                label also shows how many times faster than the switching run
+%     fig_parts  one bar chart per part of the time:
+%                Execution, Compile, Others (sim() overhead)
+%   The switching (Simscape) run is much slower, so it is not drawn (it would
+%   squash the GSSAM bars): its times are written in the titles instead.
+%   Uses the time columns of compare_gssam and metrics.Properties.UserData
+%   (switching_time, and switching_init / switching_exec when recorded).
+
+    ud = metrics.Properties.UserData;
+    sw_init = NaN; sw_exec = NaN;
+    if isfield(ud, 'switching_init'), sw_init = ud.switching_init; end
+    if isfield(ud, 'switching_exec'), sw_exec = ud.switching_exec; end
+    sw_other = max(ud.switching_time - sw_init - sw_exec, 0);   % NaN without the breakdown
+
+    labels = "Order " + string(metrics.order);
+    other = max(metrics.sim_time - metrics.init_time - metrics.exec_time, 0);
+
+    %% Total time
+    fig_total = figure('Name', 'GSSAM - total time');
+    ax = axes(fig_total);
+    time_bars(ax, labels, metrics.sim_time, ud.switching_time);
+    ylabel(ax, 'Wall time [s]');
+    title(ax, 'Total time of one run (compile + execution + overhead, same simulated time for all)');
+    subtitle(ax, sprintf('Switching model: %s', sw_text(ud.switching_time)));
+
+    %% Parts of the time
+    fig_parts = figure('Name', 'GSSAM - time by part');
+    tl = tiledlayout(fig_parts, 1, 3, 'TileSpacing', 'compact');
+    title(tl, 'Time of one run, by part');
+    parts = {'Execution', metrics.exec_time, sw_exec; ...
+             'Compile',   metrics.init_time, sw_init; ...
+             'Others',    other,             sw_other};
+    for i = 1:size(parts, 1)
+        ax = nexttile(tl);
+        time_bars(ax, labels, parts{i, 2}, parts{i, 3});
+        title(ax, parts{i, 1});
+        subtitle(ax, "Switching model: " + sw_text(parts{i, 3}));
+        ylabel(ax, 'Wall time [s]');
+    end
+end
+
+function time_bars(ax, labels, values, sw_value)
+%TIME_BARS One bar per GSSAM run, labelled with its time and the speed-up
+%   relative to the switching model (sw_value; omitted when NaN).
+    hold(ax, 'on'); grid(ax, 'on');
+    bar(ax, categorical(labels, labels), values, 'FaceColor', [0 0.447 0.741]);
+    txt = compose("%.1f s", values);
+    if ~isnan(sw_value)
+        txt = txt + compose("\n(%.0f× faster)", sw_value./values);
+    end
+    text(ax, 1:numel(values), values, txt, ...
+         'HorizontalAlignment', 'center', 'VerticalAlignment', 'bottom', 'FontSize', 9);
+    ylim(ax, [0, 1.2*max([values; eps])]);
+    xtickangle(ax, 30);
+end
+
+function s = sw_text(value)
+    if isnan(value)
+        s = "not recorded";
+    else
+        s = sprintf("%.1f s", value);
+    end
 end

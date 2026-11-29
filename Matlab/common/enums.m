@@ -1,4 +1,4 @@
-map_conv = dictionary("Boost", 0, "Buck", 1, "BuckBoost", 2);
+map_conv = dictionary("Boost", 0, "Buck", 1);
 
 map_control = dictionary("IDAPBC", 0, "Krasovskii", 1, "CascadeModelBased", 2, "CascadeModelFree", 3, "Open", 4);
 

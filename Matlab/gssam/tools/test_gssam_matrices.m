@@ -41,7 +41,7 @@ end
 
 %% 2. Against interleavedConverterModel (all converters and switch modes)
 fprintf("\n[2/2] Other converters / switch modes: numeric vs interleavedConverterModel\n");
-cases = combinations(["Boost", "Buck", "BuckBoost"], [0 1], [2 3], [1 2]);
+cases = combinations(["Boost", "Buck"], [0 1], [2 3], [1 2]);
 cases.Properties.VariableNames = ["converter", "switch_mode", "n_phases", "order"];
 res2 = cases;
 res2.err_A = nan(height(cases), 1); res2.err_B = res2.err_A; res2.ok = false(height(cases), 1);

@@ -1,12 +1,12 @@
 %% GSSAM study: how many harmonics does the averaged model need?
 % Builds the GSSAM of the interleaved converter for the chosen approximation
 % orders, simulates it, simulates the same converter with Simscape switching
-% components (simulink/interleaved_<boost|buck>_switching.slx) and compares them.
+% components (simulink/interleaved_switching.slx) and compares them.
 % The duty is updated at p.f_ctrl in every model.
 %
 % GSSAM model (A(d), B(d) from gssam_ss), chosen by `method` below:
-%   models/GSSAM_expint.slx: exact discrete step (exponential integrator), or
-%   models/GSSAM_sim.slx:    continuous, integrated by ode45.
+%   simulink/GSSAM_expint.slx: exact discrete step (exponential integrator), or
+%   simulink/GSSAM_sim.slx:    continuous, integrated by ode45.
 % Switching model: loaded from gssam/reference/ when a run with the same
 % parameters was saved (switching_reference), simulated otherwise.
 %
@@ -20,7 +20,7 @@ converter = "Buck";     % "Boost" or "Buck"
 load_model = "current"; % GSSAM load: "resistor" (p.R_load inside A(d)) or "current" (R_load
                         % removed; the load current measured in the switching model is an
                         % input of the GSSAM). The switching model always has the resistor.
-bidirectional = true;   % synchronous converter (current in both directions, VD = 0)
+bidirectional = true;   % complementary gates (current in both directions, IGBT + diode legs)
 inductor_dict = "inductor_80uH"; % component data dictionary (components/): "inductor_80uH"
                         % (80 uH, 0.1 Ohm: the test inductor)
 p = gssam_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
@@ -28,8 +28,8 @@ if load_model == "current"
     p.gssam_load = "current";   % only then, so saved resistor runs still match
 end
 orders = [1 3 6 9 12];  % approximation orders to compare
-method = "expint";      % "expint": exact discrete step T/p.expint_spp (models/GSSAM_expint.slx)
-                        % "ode45":  continuous model integrated by ode45 (models/GSSAM_sim.slx)
+method = "expint";      % "expint": exact discrete step T/p.expint_spp (simulink/GSSAM_expint.slx)
+                        % "ode45":  continuous model integrated by ode45 (simulink/GSSAM_sim.slx)
 rebuild = false;        % true: derive the symbolic models again even if they exist
 reuse_runs = true;      % true: load an order already simulated with the same parameters from
                         % results/runs/ instead of simulating it again (set false after
@@ -69,7 +69,7 @@ end
 % run in progress, and a new study reuses the saved ones (reuse_runs).
 % A run longer than p.max_run_time is stopped and left out of the comparison.
 runs_dir = fullfile(results_dir, "runs");
-not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol"];  % parameters that don't change a finished run
+not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "t_dead"];  % parameters that don't change a finished GSSAM run
                                     % (sw_*: switching-model solver only)
 if method == "ode45"
     not_in_result = [not_in_result, "expint_spp", "expint_dense_pts"];
@@ -137,8 +137,7 @@ bdclose('all');                % free the compiled models (Simscape) before plot
 if save_raw
     replot_gssam_study(study_dir, struct('gssam', {gssam}, 'sw', sw, 'p', p, 'metrics', metrics));
 else
-    figs = plot_gssam_errors(metrics);
-    [figs(2), figs(3)] = plot_gssam_timing(metrics);
+    figs = plot_gssam_comparison([], [], p, metrics);   % metric figures only
     names = ["error_vs_order", "time_total", "time_by_part"];
     for i = 1:numel(figs)
         save_figure_fullscreen(figs(i), fullfile(study_dir, names(i) + ".png"));
