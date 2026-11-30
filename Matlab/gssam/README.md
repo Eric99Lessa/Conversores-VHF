@@ -22,10 +22,11 @@ resonance ~280 Hz, settled ~10 ms after the step).
 ## Latest results
 
 80 µH / 0.1 Ω inductor, C = 12 mF, R_load = 1 Ω, measured load current as GSSAM input,
-duty step 0.4 → 0.6, 0.1 s, `method = "expint"`, device on-resistance included. Studies of
-2026-11-29 with `interleaved_switching` (`results/studies/buck_iload_80uH_R1/20261129_151906`,
-`boost_iload_80uH_R1/20261129_151949`, `buck_bidir_iload_80uH_R1/20261129_155431`). Boost and buck
-reproduce the studies of 2026-11-25 made with the previous separate switching models.
+duty step 0.4 → 0.6, 0.1 s, `method = "expint"` (exact step T/3), device on-resistance included.
+Studies of 2026-11-30 with `interleaved_3ph_converter` (`results/studies/buck_iload_80uH_R1/20261130_194106`,
+`boost_iload_80uH_R1/20261130_194348`, `buck_bidir_iload_80uH_R1/20261130_193751`). They reproduce
+the studies of 2026-11-29 (exact step T/30, then `interleaved_switching`) within 0.1 point of
+ripple error, and those the studies of 2026-11-25 made with the previous separate switching models.
 Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
 compensated in the simulated controller (see *Simulink models used*).
 
@@ -33,11 +34,14 @@ Final steady-state ripple error (RMS, % of the switching ripple):
 
 | Order | States | Bidirectional V_LV | Buck V_LV | Boost V_HV | IL (all three) |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 12 | 34.0 % | 33.8 % | 29.0 % | 5.23 % |
-| 3 | 28 | 6.97 % | 6.66 % | 12.0 % | 2.07 % |
-| 6 | 52 | 2.14 % | 2.03 % | 5.29 % | 0.72 % |
-| 9 | 76 | 0.92 % | 1.14 % | 2.33 % | 0.43 % |
-| **12** | 100 | **0.75 %** | **1.10 %** | **1.64 %** | **0.34 %** |
+| 1 | 12 | 34.0 % | 33.6 % | 29.0 % | 5.23 % |
+| 3 | 28 | 6.94 % | 6.68 % | 11.9 % | 2.07 % |
+| 6 | 52 | 2.06 % | 1.95 % | 5.28 % | 0.72 % |
+| 9 | 76 | 0.89 % | 1.08 % | 2.32 % | 0.43 % |
+| **12** | 100 | **0.70 %** | **1.01 %** | **1.65 %** | **0.34 %** |
+
+Execution of one GSSAM run (0.1 s): 0.06–0.19 s at any order (Simscape: 10–21 s); compile
+(about 2–20 s, longer at the first run of a session) is now most of a run's time.
 
 Order 12 is the working choice (order 15 gave no further gain). The DC (averaged) values
 are the same at every order.
@@ -55,7 +59,7 @@ The ripple errors are unchanged by it. The remaining whole-run error comes from 
 transient; in the buck it is the brief DCM (current clamped at zero by the diode)
 in the first oscillation after the step, which the CCM-only GSSAM does not model.
 
-Open points: the boost V_HV ripple error stops at 1.64 % from order 12 (not the solver
+Open points: the boost V_HV ripple error stops at 1.65 % from order 12 (not the solver
 tolerance, not the on-resistance); the buck step-window V_LV ripple error reads ≈ 195 %
 although the curves overlap in the figure (probably how the metric separates ripple from
 a fast-moving average – not verified).
@@ -63,22 +67,29 @@ a fast-moving average – not verified).
 ### Plant benchmark (2026-11-30, `benchmark_plants.m`)
 
 Study case (bidirectional buck, 80 µH, measured load current, duty step), 0.1 s simulated,
-every plant of `interleaved_3ph_converter` in one fresh MATLAB session
-(`results/benchmarks/20261130_170239`). Errors against Simscape, as in `compare_gssam`: DC error
+every plant of `interleaved_3ph_converter` in one fresh MATLAB session, exact step T/3
+(`results/benchmarks/20261130_194623`). Errors against Simscape, as in `compare_gssam`: DC error
 RMS over the whole run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 
 | Plant | States | Compile [s] | Execution [s] | Total [s] | DC err IL [A] | DC err V_LV [mV] | Ripple err IL [%] | Ripple err V_LV [%] |
 |---|---|---|---|---|---|---|---|---|
-| Simscape (reference) | – | 460.4 | 37.7 | 503.0 | – | – | – | – |
-| SPS | – | 28.7 | 13.0 | 42.4 | 0.037 | 5.8 | 0.20 | 0.64 |
-| GSSAM ode45, order 3 | 28 | 16.8 | 6.8 | 24.7 | 0.208 | 37.0 | 2.07 | 7.00 |
-| GSSAM ode45, order 12 | 100 | 10.6 | 19.0 | 29.9 | 0.208 | 37.0 | 0.34 | 0.64 |
-| GSSAM exact step, order 3 | 28 | 5.8 | 1.4 | 7.8 | 0.208 | 37.0 | 2.07 | 6.95 |
-| GSSAM exact step, order 12 | 100 | 3.8 | 4.2 | 8.6 | 0.208 | 37.0 | 0.34 | 0.71 |
+| Simscape (reference) | – | 108.1 | 18.4 | 128.1 | – | – | – | – |
+| SPS | – | 7.7 | 9.0 | 17.3 | 0.037 | 5.8 | 0.20 | 0.64 |
+| GSSAM ode45, order 3 | 28 | 5.0 | 1.4 | 6.8 | 0.208 | 37.0 | 2.13 | 9.88 |
+| GSSAM ode45, order 12 | 100 | 2.2 | 10.0 | 13.1 | 0.208 | 37.0 | 0.34 | 0.72 |
+| GSSAM exact step, order 3 | 28 | 2.0 | 0.07 | 2.4 | 0.208 | 37.0 | 2.07 | 6.94 |
+| GSSAM exact step, order 12 | 100 | 0.7 | 0.10 | 1.8 | 0.208 | 37.0 | 0.34 | 0.70 |
 
-- Simscape's compile time is the first compile of the session (it was 15–60 s in warm sessions
-  earlier the same day); execution times are the fairer comparison: SPS 2.9× faster than Simscape,
-  GSSAM exact step order 12 9× faster, ode45 order 12 2× faster.
+- Simscape's compile time is the first compile of the session (15–60 s in warm sessions);
+  execution is the fairer comparison: SPS 2× faster than Simscape, GSSAM exact step order 12
+  ~190× faster, ode45 order 12 ~2× faster.
+- The first benchmark of the day (`20261130_170239`, exact step at T/30, sensors of the GSSAM
+  plants on the instantaneous signals) gave the exact step order 12 4.2 s of execution, 0.82 s
+  when rerun alone; at T/3 it takes 0.10 s with the same errors.
+- ode45 against that first benchmark: ripple error of V_LV 7.0 → 9.9 % at order 3, 0.64 → 0.72 %
+  at order 12, but order 12 runs in 10 s instead of 19 s. The GSSAM's Sensors now run at T/3
+  instead of T/30, so ode45 is no longer forced to stop every T/30; the 74 µV ripple is then
+  probably limited by its tolerance (RelTol 1e-6 of ~12 V), not verified.
 - SPS matches Simscape closely (DC 37 mA, ripple 0.2 % / 0.6 %): the two switching models differ
   only in device details (snubbers, gate model). The GSSAM's DC error (0.21 A, 37 mV) is the same
   at every order: the averaged model itself (e.g. the diode drop when a phase current crosses zero
@@ -124,8 +135,9 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
 `sensor_noise.slx` (RC filter + ADC noise) for every plant.
 
 - `interleaved_3ph_converter.slx` – one model for every plant and mode: duty / current reference →
-  *Controller* → *Plant* → bus `meas` → *Logging*, *Sensors* feeding the bus `adc` back to the
-  Controller. *Plant* is a variant subsystem chosen by the workspace string `plant` (at update
+  *Controller* → *Plant* → bus `meas` → *Logging*, and *Plant* → bus `meas_sensor` → *Sensors*
+  feeding the bus `adc` back to the Controller (`meas_sensor` = `meas` in the switching plants; in
+  the GSSAM plants `meas` of the averaged outputs, see *GSSAM meas* below). *Plant* is a variant subsystem chosen by the workspace string `plant` (at update
   diagram); its input is the `duty` bus (`D_bot`, `D_top`), its output the `meas` bus (`LV`, `HV`,
   `IL`, `I_LV`, `I_HV`, conventions of `half_bridge_3ph`):
   - `"Simscape"` (`simulate_switching`): MCPWM + LV / HV side + `half_bridge_3ph` (below).
@@ -155,25 +167,40 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   - *ode45*: *GSSAM matrices* calls the generated `gssam_ss` (as MATLAB code, any order) when the
     latched duty changes; *GSSAM dynamics* + Integrator.
   - *Exact step*: exact discrete step (exponential integrator), fixed step `h = T/p.expint_spp`
-    (multiple of 3, so each phase's duty latch falls on a step; and of `p.sensor_spp`, for the
-    discrete solver): `x[k+1] = Phi x[k] + G0 u[k] + G1 (u[k] - u[k-1])`, with `Phi = expm(A h)` and
+    = T/3 (a multiple of 3, so each phase's duty latch falls on a step, and of
+    `p.sensor_spp_gssam`, for the discrete solver; 3 is the least): `x[k+1] = Phi x[k] + G0 u[k] + G1 (u[k] - u[k-1])`, with `Phi = expm(A h)` and
     `G0`, `G1` (input held / ramping over the step) from one `expm` of an augmented matrix (Van
     Loan), recomputed only when the latched duty changes. With `u` constant it is exact (1e-11
-    against the closed-form solution), whatever `h`; `h` only sets how often outputs are produced.
+    against the closed-form solution), whatever `h`; `h` only sets how often outputs are produced
+    (and how often the measured load current, ramped linearly over a step, is updated). T/3 against
+    T/30 (study case, orders 3 and 12, 2026-11-30): same errors against Simscape, waveforms within
+    0.14 mA / 14 µV in the windows, execution 7× shorter (order 12, 0.1 s: 0.12 s against 0.79 s).
     Inside the comparison windows it saves `[x; d; u; du]` at every step (`expint_win`), from which
     `simulate_gssam` rebuilds the waveforms between steps exactly (`expint_dense_output`).
-    Order 10, 1.5 s: about 5 s of execution at `T/30`, against 135 s with ode45.
+    Order 10, 1.5 s: about 5 s of execution at `T/30` (the step until 2026-11-30), against 135 s
+    with ode45.
 
   *GSSAM outputs* gives `y = [IL_1..IL_n; V_load]` (load-side bus voltage) at every step
   (`y = C(t) x`, the sum of the harmonics) and `y_dc` (the DC states: averaged model), and saves
-  only these, never the states: `y` every `p.log_decimation` steps over the whole run, `y_win`
+  only these, never the states: `y` every `p.log_decimation` = 1 steps over the whole run, `y_win`
   (same signal) at every step only inside the comparison windows (`gssam_windows.m`: initial
   steady state, after the duty update, final steady state), and `y_dc` every
-  `p.log_decimation_dc` steps. Saving all the states: at order 10 the 84 states over ~10^6 steps
+  `p.log_decimation_dc` = 1 steps (with the exact step at T/3 that is 3 points per period; a
+  decimation of 10 there shifted the DC error by ~1 %). Saving all the states: at order 10 the 84 states over ~10^6 steps
   took ~1 GB and crashed MATLAB. *GSSAM meas* turns `y` into the `meas` bus: source side its
   constant voltage, load side `V_load`; `IL` with the sign of `half_bridge_3ph` (buck states
   flipped); load-side current `I_load + V_load/R_load`; source-side current `-sum(IL)` in the boost
-  (exact) and `-sum(d_top·IL)` in the buck / bidirectional (its PWM-period average).
+  (exact) and `-sum(d_top·IL)` in the buck / bidirectional (its PWM-period average). It has two
+  identical rows: `meas` from `y` (logged) and `meas_sensor` from `y_dc`, what the *Sensors* filter.
+  The Sensors' discrete RC filter only holds its input between its steps, so it must see a signal
+  that changes little over a step: the switching plants give it the instantaneous `meas` at
+  `p.T_sensor` = T/30; the GSSAM plants give it the averaged signals (no switching ripple) at
+  `T/p.sensor_spp_gssam` = T/3, which the exact step needs (fixed-step solver at the GSSAM step).
+  Sampling the instantaneous ripple at T/3 instead would alias it into a constant offset that the
+  filter cannot remove (~0.1 A of IL, from the 3rd, 6th, 9th harmonics of the triangle), which a
+  current loop would regulate on. The residual ripple that leaks through the real filter is left
+  out of the GSSAM plants (it is much smaller). With a GSSAM plant the sensor filters start from the
+  DC states (`converter_simulation_input`).
   Each run has a wall-time limit `p.max_run_time` (execution time: 120 s at order 1 to 1500 s at
   order 10, linear; Simulink `TimeOut`); the study skips a run that hits it.
   Checked against the former separate models `GSSAM_sim.slx` / `GSSAM_expint.slx` (6 ms, order 3,
@@ -215,7 +242,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   The bridge outputs go to the bus `meas`: ideal and continuous for *Logging* (ripple), and
   through *Sensors* (`sensor_noise`: RC at `p.f_sensor` = 1 kHz, discrete, exact for its input held over
   `p.T_sensor = T/p.sensor_spp` = T/30 (much shorter than the PWM period, so it averages the ripple as the
-  analog filter; sampled at `p.T_ctrl` it would alias it), then the ADC noise
+  analog filter; sampled at `p.T_ctrl` it would alias it; the GSSAM plants feed it the averaged
+  signals at T/3, see *GSSAM meas*), then the ADC noise
   sampled at `p.T_ctrl`, variance `p.var_*/p.adc_samples` (the firmware averages
   `ADC_SAMPLES_PER_CH` = 4 readings; one reading: `p.adc_noise_counts` = 3 counts, a
   placeholder, times the `calibration.h` slope), then a ZOH at `p.T_ctrl` as the ADC) to the
@@ -246,8 +274,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   (current into the leg): 0.04 of duty, ~0.5 V on V_LV. With it the effective duty is d and the
   GSSAM needs no dead-time model; it is not exact when a phase current crosses zero within a
   period (the undershoot after the step). Study 2026-11-29 (`buck_bidir_iload_80uH_R1/
-  20261129_155431`), order 12: IL ripple error 0.34 %, V_LV ripple 0.75 %, DC error before the step
-  0.4 µV, whole run 37 mV (as the buck: same transient).
+  20261129_155431`), order 12: IL ripple error 0.34 %, V_LV ripple 0.75 % (0.70 % on 2026-11-30, exact
+  step T/3), DC error before the step 0.4 µV, whole run 37 mV (as the buck: same transient).
 - Run cache: a GSSAM run fed with the measured load current depends on the switching run, not
   only on `p`, so it is saved and looked up with `p` plus `switching_reference` (the name of the
   switching run, `sw.reference`). After the switching model changes (`p` unchanged), run once with

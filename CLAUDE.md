@@ -52,8 +52,11 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   `sensor_noise` (RC filter, discrete: exact for its input held over `p.T_sensor = T/30`, short enough to
   average the switching ripple like the analog filter; no direct feedthrough, which breaks the algebraic
   loop; then the ADC noise, variance of one reading / `p.adc_samples` as the firmware averages readings)
-  + ZOH (ADC). Controller and Sensors are discrete, so the exact-step GSSAM runs on a fixed-step discrete
-  solver.
+  + ZOH (ADC). The Plant's second output `meas_sensor` is what the Sensors filter: `meas` itself for
+  Simscape / SPS; for the GSSAM plants `meas` from the averaged outputs `y_dc` (no ripple, so the RC
+  steps at `T/p.sensor_spp_gssam` = T/3; at T/3 the instantaneous ripple would alias into a ~0.1 A
+  offset of IL). Controller and Sensors are discrete, so the exact-step GSSAM (step T/3, the duty-latch
+  period) runs on a fixed-step discrete solver.
 
 ## Firmware (`Firmware/`, ESP-IDF 4.4)
 - Modes in `main/config.h` (`PWM_MODE_BOOST/BUCK/COMPLEMENTARY`); keep the simulation's Controller and MCPWM

@@ -86,10 +86,11 @@ function p = gssam_params(converter, options)
     p.max_run_time = [120 1500];% [s] wall-time limit of one GSSAM run at order 1 and at order 10
                                 %   (execution only, compile not counted; linear in between, at least 60 s): order 3 ~430 s,
                                 %   order 5 ~730 s. simulate_gssam stops a run that exceeds it
-    p.log_decimation = 10;      % save the instantaneous IL, load-side V (y) every N solver steps over the
+    p.log_decimation = 1;       % save the instantaneous IL, load-side V (y) every N solver steps over the
                                 %   whole run. Inside the comparison windows (gssam_windows) y is
-                                %   also saved at every step, separately (y_win)
-    p.log_decimation_dc = 10;   % save the averaged (DC) values every N solver steps
+                                %   also saved at every step, separately (y_win). 1: the exact step
+                                %   has only expint_spp = 3 steps per period (10 until 2026-11-30, at T/30)
+    p.log_decimation_dc = 1;    % save the averaged (DC) values every N solver steps
     p.rel_tol  = 1e-6;          % GSSAM plant solver (ode45) relative tolerance
     p.abs_tol  = 1e-8;          %   absolute tolerance
     p.max_step = p.T/10;        %   maximum step [s]
@@ -101,8 +102,11 @@ function p = gssam_params(converter, options)
     p.sensor_spp = 30;          % the RC filter is simulated as a discrete filter, exact for its input held
     p.T_sensor = p.T/p.sensor_spp;  %   over T_sensor = T/sensor_spp [s]: much shorter than the PWM period, so
                                 %   it averages the switching ripple as the analog filter does (sampling
-                                %   it at T_ctrl would alias the ripple). The GSSAM exact step needs
-                                %   expint_spp to be a multiple of sensor_spp (fixed-step discrete solver)
+                                %   it at T_ctrl would alias the ripple). Switching plants (Simscape, SPS)
+    p.sensor_spp_gssam = 3;     % the same with a GSSAM plant, whose Sensors filter the averaged outputs (y_dc:
+                                %   no switching ripple to alias), so T_sensor = T/3 is enough
+                                %   (simulate_gssam). The exact step needs expint_spp to be a multiple of
+                                %   it (fixed-step discrete solver)
     % ADC noise, added after the RC at each conversion (sensor_noise). The firmware averages
     % ADC_SAMPLES_PER_CH back-to-back readings (adc.c adc_read_avg): the variance of the mean of
     % n independent readings is var/n (std/sqrt(n)); the ripple is not reduced by it (the
@@ -130,8 +134,11 @@ function p = gssam_params(converter, options)
                                 %   a path when a switch opens; 1e-5 S leakage)
 
     %% Exponential integrator (plant GSSAM_expint, simulate_gssam Method="expint")
-    p.expint_spp = 30;          % steps per PWM period, h = T/expint_spp. Multiple of n_phases, so
-                                %   each phase takes its new duty exactly at a step boundary
+    p.expint_spp = 3;           % steps per PWM period, h = T/expint_spp. Multiple of n_phases, so
+                                %   each phase takes its new duty exactly at a step boundary; 3 is the
+                                %   least (30 until 2026-11-30: same results, 7x the execution time). The
+                                %   step is exact for constant inputs; the load current ramps linearly
+                                %   over a step (first-order hold)
     p.expint_dense_pts = 400;   % points per period when rebuilding the waveforms between
                                 %   steps inside the comparison windows (expint_dense_output)
 

@@ -11,8 +11,10 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
 %                Controller's dead-time compensation is off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
 %     IL0, V_LV0, V_HV0
-%                initial values (inductor currents, bus voltages; sensor filters), the
-%                waveforms at t = 0 of the GSSAM state x0 (n_basis = 2*order + 1)
+%                initial values (inductor currents, bus voltages; sensor filters) from the
+%                GSSAM state x0 (n_basis = 2*order + 1): its waveforms at t = 0 for a
+%                switching plant; its DC states for a GSSAM plant, whose Sensors filter the
+%                averaged outputs (there they only set the sensor filters)
 %   and links the component dictionaries of p at their nominal values.
 %   simulate_switching and simulate_gssam add the plant-specific variables and settings.
 
@@ -39,9 +41,15 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
         end
     end
 
-    % Initial values: the GSSAM waveforms at t = 0 (source side: its constant voltage)
-    [IL0, V_load0] = waveforms_at_t0(x0, n_basis, p.n_phases);
+    % Initial values (source side: its constant voltage): the GSSAM waveforms at t = 0 for a
+    % switching plant; the DC states for a GSSAM plant (its Sensors filter the averaged outputs)
     X0 = reshape(x0, n_basis, p.n_phases + 1);
+    if ismember(plant, ["Simscape", "SPS"])
+        [IL0, V_load0] = waveforms_at_t0(x0, n_basis, p.n_phases);
+    else
+        IL0 = X0(1, 1:p.n_phases);
+        V_load0 = X0(1, end);
+    end
     ctrl.IL_ref0 = mean(X0(1, 1:p.n_phases));         % average phase current (GSSAM sign)
     [source_side, load_side] = bus_sides(p);
     V0.(source_side) = source_voltage(p);

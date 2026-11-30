@@ -34,7 +34,7 @@ function res = simulate_gssam(order, p, options)
 %
 %   Method="ode45" (default): plant "GSSAM", continuous, variable-step ode45.
 %   Method="expint": plant "GSSAM_expint", exact discrete step (exponential
-%   integrator, block State update / Exact step) with fixed step h = T/p.expint_spp
+%   integrator, block State update / Exact step) with fixed step h = T/p.expint_spp (T/3)
 %   (fixed-step discrete solver: the Controller and the Sensors are discrete too). Its
 %   res.win is rebuilt exactly between the steps (expint_dense_output, about
 %   p.expint_dense_pts points per period); res.win.y_steps keeps the model's own
@@ -85,6 +85,9 @@ function res = simulate_gssam(order, p, options)
     gssam_p.u_low = double(p.switch_mode == 1 || p.converter == "Boost");   % u is the low IGBT
     gssam_p.boost = double(load_side == "HV");      % load on HV (boost) or LV (buck)
     gssam_p.u_src = [source_voltage(p); p.VD];      % constant inputs [V_src; VD]
+    % Sensors: they filter the averaged outputs (GSSAM meas -> meas_sensor), no ripple to
+    % average, so their discrete RC filter steps at T/p.sensor_spp_gssam
+    p.T_sensor = p.T/p.sensor_spp_gssam;
     expint = options.Method == "expint";
     plant = "GSSAM";
     if expint
@@ -94,9 +97,9 @@ function res = simulate_gssam(order, p, options)
                   p.expint_spp, p.n_phases);
         end
         % fixed-step discrete solver: the sensor filter step must be a multiple of h
-        if mod(p.expint_spp, p.sensor_spp) ~= 0
-            error("simulate_gssam:step", "p.expint_spp = %d must be a multiple of p.sensor_spp = %d.", ...
-                  p.expint_spp, p.sensor_spp);
+        if mod(p.expint_spp, p.sensor_spp_gssam) ~= 0
+            error("simulate_gssam:step", "p.expint_spp = %d must be a multiple of p.sensor_spp_gssam = %d.", ...
+                  p.expint_spp, p.sensor_spp_gssam);
         end
         plant = "GSSAM_expint";
     end

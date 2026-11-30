@@ -14,7 +14,7 @@ Checks every Simulink model of the project against the diagram rules of the
 ## Verifying the models (for an agent)
 
 1. `openProject("Matlab/Conversores.prj")`, then `run_model_audit` (a few minutes: it compiles
-   `interleaved_3ph_converter` in 8 configurations). `run_model_audit(Models="half_bridge_3ph")` checks
+   `interleaved_3ph_converter` in 9 configurations). `run_model_audit(Models="half_bridge_3ph")` checks
    one model and writes `report_partial.md` instead.
 2. Read `report.md` (or filter `findings.csv`):
    - **open**: something wrong with the model. Report it; fix it if that is the task. If it is

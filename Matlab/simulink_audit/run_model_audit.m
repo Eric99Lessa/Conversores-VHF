@@ -99,6 +99,9 @@ cfg(end+1, :) = {"GSSAM (ode45), Boost, PI", simulate_gssam(3, p, Method="ode45"
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
 p = gssam_params("Buck", Bidirectional=true);
 cfg(end+1, :) = {"GSSAM_expint, Bidirectional, open loop", simulate_gssam(3, p, Method="expint", SimulationInputOnly=true)};
+p = gssam_params("Boost");
+cfg(end+1, :) = {"GSSAM_expint, Boost, PI", simulate_gssam(3, p, Method="expint", SimulationInputOnly=true, ...
+    Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
 t = table(string.empty(0, 1), string.empty(0, 1), string.empty(0, 1), 'VariableNames', ["Rule", "Path", "Detail"]);
 for i = 1:size(cfg, 1)
     evalc('r = audit_simulink_model("interleaved_3ph_converter", SimulationInput=cfg{i, 2});');

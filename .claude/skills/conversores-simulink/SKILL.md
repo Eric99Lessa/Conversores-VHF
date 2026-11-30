@@ -52,14 +52,17 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Top level of `interleaved_3ph_converter`: duty / current reference → **Controller** (inputs
   `d_cmd`, `IL_ref`, `adc`: the feedback enters the lowest port) → **Plant** (central, largest;
   Variant Subsystem on `plant`, `duty` bus in, `meas` bus out) → **Logging**. Sensors
-  (`sensor_noise`, flipped) feed back below, right to left, into the Controller as the `adc` bus.
+  (`sensor_noise`, flipped) feed back below, right to left, into the Controller as the `adc` bus,
+  from the Plant's second output `meas_sensor` (= `meas` in the switching plants; `meas` of the
+  averaged outputs `y_dc` in the GSSAM plants).
 - Simscape plant: `duty` → **MCPWM** (modulator, variant per mode) → **power stage**
   `half_bridge_3ph` (central, largest) → `meas` Bus Creator → outport. SPS plant: the same MCPWM →
   **Power stage** (variant per converter: source + load around `half_bridge_3ph_sps`, powergui
   Continuous) → `meas`. SPS does not support Connection Labels: lay its lines out so they don't
   cross (one Ground block per device instead of a negative rail).
 - GSSAM plant: `duty` → Duty of u → Per-phase PWM latch → bus `inputs` (`d`, `u`) → State update
-  (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`) → GSSAM meas → `meas`.
+  (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →
+  GSSAM meas (two identical rows: `meas` from `y`, `meas_sensor` from `y_dc`).
   Each logger that needs the time window has its own Clock + In log window beside it.
 - LV side / HV side subsystems (source or load) sit left of the power stage, each level with the
   physical port it connects to; the Solver Configuration beside the LV connection.
