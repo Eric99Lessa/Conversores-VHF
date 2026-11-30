@@ -16,8 +16,8 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
 - Always open the project first: `openProject("Matlab/Conversores.prj")`. Add new files with the project API
   (`addFile`, `removeFile`) so project checks (`runChecks(currentProject)`) keep passing.
 - Simulink edits: model_edit tools; save after each structural edit (MATLAB can crash on this machine).
-  Subsystem references (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`) are shared with `boost_control.slx`:
-  changing them changes that model too.
+  Subsystem references (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`) are separate files used by
+  `interleaved_3ph_converter`.
 - Low memory (7.6 GB RAM): MATLAB crashes when it runs out. Keep only one Simulink model open at a time
   unless the task needs more; save and close a model before opening the next, `load_system` (no editor)
   when only reading/auditing, close what you opened when done. Short check runs; restart MATLAB before
@@ -53,8 +53,6 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   loop; then the ADC noise, variance of one reading / `p.adc_samples` as the firmware averages readings)
   + ZOH (ADC). Controller and Sensors are discrete, so the exact-step GSSAM runs on a fixed-step discrete
   solver.
-- `simulink/legacy/boost_control.slx` is being retired (`interleaved_3ph_converter` replaces it): shared subsystems may
-  change without keeping it working.
 
 ## Firmware (`Firmware/`, ESP-IDF 4.4)
 - Modes in `main/config.h` (`PWM_MODE_BOOST/BUCK/COMPLEMENTARY`); keep the simulation's Controller and MCPWM
@@ -80,5 +78,5 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
 - Project-wide audit: `Matlab/simulink_audit/` (`run_model_audit` writes `report.md` / `findings.csv`;
   status `open` = something wrong; exceptions only in `accepted_findings.csv`, with a reason and the
   user's agreement). Rerun it after model changes and commit the report with them.
-- `Matlab/simulink/legacy/`: models no longer maintained (`boost_control` and what only it uses). Don't
-  fix them; new work goes in `interleaved_3ph_converter`.
+- The legacy models (`boost_control` and the subsystems only it used) were deleted on 2026-11-30; they are
+  in git history. All converter work goes in `interleaved_3ph_converter`.

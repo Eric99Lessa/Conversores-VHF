@@ -14,11 +14,8 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 1. `openProject("Matlab/Conversores.prj")` first. New model files go in with the project API
    (`addFile`), then `runChecks(currentProject)`; add them to the table in `Matlab/README.md`
    (and `gssam/docs/index.html` if they belong to the GSSAM).
-2. Shared subsystem files: `half_bridge_3ph`, `sensor_noise`, `PWM_Shifter` (used by
-   the Simscape plant of `interleaved_3ph_converter` and by `legacy/boost_control`, which is being retired and may break).
-   `Matlab/simulink/legacy/` holds the unmaintained models (`boost_control`, `controller`,
-   `load_model`, `generator`, `simscape_model`, `boost_interleaved`): don't fix them, don't build on
-   them.
+2. Subsystem files: `half_bridge_3ph`, `sensor_noise`, `PWM_Shifter` (Subsystem References used by
+   `interleaved_3ph_converter`). The legacy models (`boost_control`, ...) were deleted on 2026-11-30.
 3. **Memory (this PC has 7.6 GB RAM + 2 GB swap; MATLAB crashes when it runs out):**
    - Save after each structural edit.
    - **Only one model open at a time** unless the task needs two (e.g. a top model and the
