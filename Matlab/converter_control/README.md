@@ -72,8 +72,13 @@ clamp [0, 0.7] → dead-time compensation (bidirectional, simulation only). It r
 Currents in the controller are in the control direction: boost as measured (LV → switch
 node), buck / bidirectional toward the load (the sign of the GSSAM buck states).
 
-## Older closed-loop model
+## One run and the observers' dataset
 
-`script_converter_control.m` sets the test (converter, control law, loads), runs
-`../simulink/legacy/boost_control.slx` and saves `data/boost_data.mat`, used by `../observers/`.
-`controller/` also holds the MATLAB Function code of its controller blocks.
+`script_converter_control.m` runs `../simulink/interleaved_3ph_converter.slx` once (Simscape
+plant, `simulate_switching`) with a Controller from `controller_settings` (default open loop),
+plots the ideal signals and the ADC samples, and (`save_data = true`) overwrites
+`data/boost_data.mat`, used by `../observers/`: `IL_m`, `LV_m`, `HV_m` (ADC samples every
+`Ts = p.T_ctrl`, times `td`), `IL`, `LV`, `HV`, `I_load` (ideal, times `tc`). The committed
+`boost_data.mat` is still the dataset of the former `boost_control` model (3 s, load steps); the
+older controller code it used (`controller/controller_0107.m`, `matlabfunction_0207_ukf.m`) is
+kept but no longer called; `controller_mtlbfun.m` is used by `../observers/test_observer.m`.

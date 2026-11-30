@@ -1,6 +1,6 @@
 model,context,recommendation
 interleaved_3ph_converter,"In use: the converter test model; Plant variant (workspace string plant) Simscape | GSSAM | GSSAM_expint (simulate_switching, simulate_gssam, GSSAM study, current-control comparison). Loop diagnostics set to error.",""
-half_bridge_3ph,"In use: power stage of the Simscape plant of interleaved_3ph_converter (also referenced by legacy/boost_control).",""
+half_bridge_3ph,"In use: power stage of the Simscape plant of interleaved_3ph_converter.",""
 PWM_Shifter,"In use: phase-shifted PWM (U at 0, V at T/3, W at 2T/3) inside the Simscape plant of interleaved_3ph_converter.",""
 sensor_noise,"In use: discrete RC filter + ADC noise between meas and adc in interleaved_3ph_converter.",""
 simulacao_gerador,"Generation-system project (generation_system/scripts/script_motor_gerador_tensao.m), separate from the converter.","If the generator study is still active: name the blocks, add a Description, and let its script return its SimulationInput for the loop check."

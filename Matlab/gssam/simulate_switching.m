@@ -9,7 +9,9 @@ function res = simulate_switching(p, options)
 %   res = SIMULATE_SWITCHING(p) starts the converter in the periodic steady
 %   state of duty p.d0, applies the duty step and returns
 %   res.t, res.IL (n_t x n_phases), res.V_LV, res.V_HV (bus voltages), res.I_load
-%   (current in the load resistor, measured), res.sim_time.
+%   (current in the load resistor, measured), res.sim_time, and res.adc: what the controller
+%   sees (ADC samples every p.T_ctrl, adc bus): res.adc.t, .IL (as measured: LV -> switch node),
+%   .LV, .HV.
 %
 %   SIMULATE_SWITCHING(p, Controller=ctrl) runs the model's Controller with the settings
 %   ctrl of controller_settings (default: open loop, duty step p.d0 -> p.d1). With a
@@ -70,5 +72,12 @@ function res = simulate_switching(p, options)
     res.V_LV = interp1(out.V_LV.Time, squeeze(out.V_LV.Data), res.t);
     res.V_HV = interp1(out.V_HV.Time, squeeze(out.V_HV.Data), res.t);
     res.I_load = interp1(out.I_load.Time, squeeze(out.I_load.Data), res.t);
+    res.adc.t = out.adc.LV.Time;
+    res.adc.IL = squeeze(out.adc.IL.Data);
+    if size(res.adc.IL, 1) ~= numel(res.adc.t)
+        res.adc.IL = res.adc.IL.';
+    end
+    res.adc.LV = squeeze(out.adc.LV.Data);
+    res.adc.HV = squeeze(out.adc.HV.Data);
     res.ctrl = ctrl;
 end

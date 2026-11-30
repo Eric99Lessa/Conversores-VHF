@@ -151,7 +151,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   `PWM_top`; the LV and HV buses are physical ports, so the same block is a boost
   (source on LV), a buck (source on HV) or bidirectional (complementary gates).
   Devices come in one struct (`Devices`: IGBT `R_on`, `Vf`, `G_off`, `Vth`; diode
-  `Vf_diode`, `R_diode`, `G_diode`). Also used by `boost_control.slx`. Measurement noise and
+  `Vf_diode`, `R_diode`, `G_diode`). Measurement noise and
   the sensor RC filter are a separate block, `sensor_noise.slx`.
 - Simscape plant and the parts every plant shares. The workspace string `converter`
   (`"Boost"`, `"Buck"`, `"Bidirectional"`, set from `p`) selects, at update diagram:
