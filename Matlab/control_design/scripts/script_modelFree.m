@@ -20,9 +20,8 @@ for conv = convs
 
     recoverVarsExpr;
 
-    syms Vout real
     syms IL [n_phases 1]
-    g_x = subs(g_x, X, [IL; Vout]);
+    g_x = subs(g_x, X, [IL; V_load]);   % V_load: load-side bus voltage (recoverVarsExpr)
 
     alpha_IL_conv = diag(g_x(1:n_phases, :));
 

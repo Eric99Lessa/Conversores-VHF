@@ -1,0 +1,7 @@
+# Findings reviewed and accepted. One row per finding (or pattern: '*' matches anything).
+# Columns: model, rule, path (as in findings.csv, without the model name), reason.
+# Add a row only with the user's agreement, and always with a reason.
+model,rule,path,reason
+half_bridge_3ph,literal,C_HV,"v = 12 is an initial-value target with priority None (inactive); the real initial voltage is vc = V0(2)"
+half_bridge_3ph,literal,L_*,"L_tol = 10 is unused: tolerance application is off"
+half_bridge_3ph,literal,Enable *,"R_closed = 1e-6 mOhm: ideal closed resistance of the phase-enable switch, not a component value"

@@ -199,16 +199,16 @@ function [D_bot, D_top, SW_LV, SW_HV, I_load, I_load_Vref, IL_eq, IL_ref, Kp_v, 
             end
         end
     elseif control_mode == 2 || control_mode == 3
-        %% Cascade
+        %% Feedback linearization of the currents (outer voltage PI)
         tau_i = settling_time_i/4;
         Kp_i = 1/tau_i;
     
         settling_time_v = settling_time_i*ratio_ts;
         wn_v = 4/(zeta_v*settling_time_v);
 
-        gains_cascade = gains_cascade_expr(C,IL_eq,Kp_i,L,VD,Vin,Vout_ref,converter_mode,wn_v,zeta_v);
-        Kp_v = gains_cascade(1);
-        Ti_v = gains_cascade(2);  
+        gains_fblin = gains_cascade_expr(C,IL_eq,Kp_i,L,VD,Vin,Vout_ref,converter_mode,wn_v,zeta_v);
+        Kp_v = gains_fblin(1);
+        Ti_v = gains_fblin(2);  
 
         % Evaluate current inductor reference and its error
         u_IL = Kp_v*(e_Vout + int_eVout/Ti_v);
@@ -216,7 +216,7 @@ function [D_bot, D_top, SW_LV, SW_HV, I_load, I_load_Vref, IL_eq, IL_ref, Kp_v, 
         IL_ref = min(max(IL_ref, 0), 100);
     
         e_IL = IL - IL_ref;
-        if control_mode == 2 % Cascade model based
+        if control_mode == 2 % Feedback linearization (model based)
             if converter_mode == 0
                 for i = 1:n_phases
                     D_bot(i) = (VD + Vout - Vin + L*IL_dot(i) + R_L*IL(i) - L*Kp_i*e_IL(i))/(VD + Vout);
@@ -226,7 +226,7 @@ function [D_bot, D_top, SW_LV, SW_HV, I_load, I_load_Vref, IL_eq, IL_ref, Kp_v, 
                     D_top(i) = (VD + Vout + L*IL_dot(i) + R_L*IL(i) - Kp_i*L*e_IL(i))/(VD+Vin);
                 end
             end
-        elseif control_mode == 3 % Cascade model free
+        elseif control_mode == 3 % Feedback linearization, model free
             if converter_mode == 0
                 for i = 1:n_phases
                     conv_U = algEst_conv_U(Ts, D_bot_last(i, :)');

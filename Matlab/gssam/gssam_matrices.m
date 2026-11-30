@@ -3,10 +3,13 @@ function [A, B] = gssam_matrices(d, order, p)
 %   [A, B] = GSSAM_MATRICES(d, order, p) returns, for the duty vector d
 %   (one value per phase), the same matrices as the generated gssam_ss of
 %   that order:
-%       x_dot = A*x + B*[Vin; VD; I_load]
+%       x_dot = A*x + B*[V_src; VD; I_load]
 %   with x the Fourier coefficients [DC, cos(w t), sin(w t), ..., cos(N w t),
-%   sin(N w t)] of each inductor current and then of Vout (N = order).
-%   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.C, p.R_L, p.R_load, p.T.
+%   sin(N w t)] of each inductor current and then of the load-side bus voltage
+%   (N = order). Buses named by side (bus_sides): boost V_src = V_LV, state V_HV;
+%   buck V_src = V_HV, state V_LV.
+%   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.R_L, p.R_load, p.T and the
+%   load-side capacitance (load_capacitance(p): p.C_HV in the boost, p.C_LV in the buck).
 %   p.R_L is the inductor resistance, or [R_L, R_closed, R_open]:
 %   the series resistance of a phase is R_L + R_closed while its switch is closed and
 %   R_L + R_open while it is open (on-resistance of the device that conducts: switch /
@@ -29,15 +32,17 @@ function [A, B] = gssam_matrices(d, order, p)
     N = order;
     nph = p.n_phases;
     nh = 2*N + 1;                  % harmonics -N..N (complex) = DC + N cos + N sin (real)
-    n_eq = nph + 1;                % inductor currents, then Vout
+    n_eq = nph + 1;                % inductor currents, then the load-side voltage V_load
+    C = load_capacitance(p);
     n = n_eq*nh;
     w = 2*pi/p.T;
     m = (-N:N).';                  % harmonic index of each complex coefficient
     I = eye(nh);
     e0 = double(m == 0);           % DC selector (constant inputs only have a DC part)
 
-    %% Switched circuit: VL = p_L + u*q_L over [IL_i, Vout, Vin, VD], IC = p_C + u*q_C over IL_i
-    % Each row: [IL, Vout, Vin, VD]. open = switch off (u = 0 in NO mode).
+    %% Switched circuit: VL = p_L + u*q_L over [IL_i, V_load, V_src, VD], IC = p_C + u*q_C over IL_i
+    % Each row: [IL, V_load, V_src, VD]. open = switch off (u = 0 in NO mode).
+    % Boost: V_src = V_LV, V_load = V_HV;  buck: V_src = V_HV, V_load = V_LV.
     R_closed = p.R_L(1);  R_open = p.R_L(1);
     if numel(p.R_L) == 3
         R_closed = p.R_L(1) + p.R_L(2);
@@ -65,7 +70,7 @@ function [A, B] = gssam_matrices(d, order, p)
     Ac = zeros(n);
     Bc = zeros(n, 3);
     rows = @(e) (e - 1)*nh + (1:nh);                % block of equation e
-    iV = n_eq;                                      % Vout equation / state block
+    iV = n_eq;                                      % V_load equation / state block
     D = diag(1j*m*w);                               % derivative of the basis
 
     for i = 1:nph
@@ -73,19 +78,19 @@ function [A, B] = gssam_matrices(d, order, p)
         Tu = toeplitz(U(2*N + 1 + (0:2*N)), U(2*N + 1 - (0:2*N)));   % Tu(m,k) = U_(m-k)
         Ui = U(2*N + 1 + m);                        % U_m, |m| <= N (DC input times u)
 
-        % Inductor i:  L*(X_dot + j m w X) = (pL + u qL)[IL_i, Vout, Vin, VD]
+        % Inductor i:  L*(X_dot + j m w X) = (pL + u qL)[IL_i, V_load, V_src, VD]
         r = rows(i);
         Ac(r, rows(i)) = (pL(1)*I + qL(1)*Tu)/p.L - D;
         Ac(r, rows(iV)) = (pL(2)*I + qL(2)*Tu)/p.L;
-        Bc(r, 1) = (pL(3)*e0 + qL(3)*Ui)/p.L;       % Vin
+        Bc(r, 1) = (pL(3)*e0 + qL(3)*Ui)/p.L;       % V_src
         Bc(r, 2) = (pL(4)*e0 + qL(4)*Ui)/p.L;       % VD
 
         % Capacitor: contribution (pC + u qC)*IL_i
-        Ac(rows(iV), rows(i)) = (pC*I + qC*Tu)/p.C;
+        Ac(rows(iV), rows(i)) = (pC*I + qC*Tu)/C;
     end
-    % Capacitor: C*(X_dot + j m w X) = sum_i IC_i - I_load - Vout/R_load
-    Ac(rows(iV), rows(iV)) = -I/(p.C*p.R_load) - D;
-    Bc(rows(iV), 3) = -e0/p.C;                       % I_load
+    % Capacitor: C*(X_dot + j m w X) = sum_i IC_i - I_load - V_load/R_load
+    Ac(rows(iV), rows(iV)) = -I/(C*p.R_load) - D;
+    Bc(rows(iV), 3) = -e0/C;                         % I_load
 
     %% Complex -> real basis [DC, cos 1, sin 1, ..., cos N, sin N] per equation
     % X_0 = DC,  X_k = (a_k - j b_k)/2,  X_-k = (a_k + j b_k)/2

@@ -29,7 +29,7 @@ for conv = convs
             
     syms il(t) il_dot(t) u(t) u_dot [n_phases 1]
     
-    S = 0.5*L*sum(il_dot.^2) + 0.5*C*vc_dot^2;
+    S = 0.5*L*sum(il_dot.^2) + 0.5*C_load*vc_dot^2;
     S_dot = diff(S);
     S_dot = subs(S_dot, diff(vc), vc_dot);
 
@@ -44,33 +44,35 @@ for conv = convs
 
     %% 
     syms IL_dot IL [n_phases 1] real
-    syms Vout_dot Vout real
+    % V_load, V_load_ref, V_src, C_load: bus symbols by side (recoverVarsExpr)
+    V_load_dot = sym(string(V_load) + "_dot", 'real');
     u_dot_sol = subs(u_dot_sol, il_dot, IL_dot);
-    u_dot_sol = subs(u_dot_sol, vc_dot, Vout_dot);
+    u_dot_sol = subs(u_dot_sol, vc_dot, V_load_dot);
     u_dot_sol = subs(u_dot_sol, il, IL);
-    u_dot_sol = subs(u_dot_sol, vc, Vout);
+    u_dot_sol = subs(u_dot_sol, vc, V_load);
     
     u_dot_sol = formula(u_dot_sol);
 
     syms Kp_v Kp_i positive
-    syms IL_ref Vout_ref d_ref positive
+    syms IL_ref d_ref positive
+    assumeAlso(V_load_ref > 0);
 
-    u_dot_sug = u_dot_sol - Kp_v*(Vout - Vout_ref) - Kp_i*(IL - IL_ref);
+    u_dot_sug = u_dot_sol - Kp_v*(V_load - V_load_ref) - Kp_i*(IL - IL_ref);
     X_aug_dot = [X_dot; u_dot_sug];
 
-    X_aug_dot = subs(X_aug_dot, X, [IL; Vout]);
+    X_aug_dot = subs(X_aug_dot, X, [IL; V_load]);
     X_aug_dot = subs(X_aug_dot, IL_dot, X_aug_dot(1:n_phases));
-    X_aug_dot = subs(X_aug_dot, Vout_dot, X_aug_dot(n_phases + 1));
+    X_aug_dot = subs(X_aug_dot, V_load_dot, X_aug_dot(n_phases + 1));
     X_aug_dot = simplify(expand(X_aug_dot), 1000);
 
     I_load_ref = solve(X_aug_dot(n_phases + 1), I_load);
     I_load_ref = subs(I_load_ref, IL, IL_ref*ones(n_phases, 1));
     I_load_ref = subs(I_load_ref, d, d_ref*ones(n_phases, 1));
-    Vin_ref = solve(X_aug_dot(1), Vin);
-    Vin_ref = subs(Vin_ref, IL, IL_ref*ones(n_phases, 1));
-    Vin_ref = subs(Vin_ref, d, d_ref*ones(n_phases, 1));
+    V_src_ref = solve(X_aug_dot(1), V_src);
+    V_src_ref = subs(V_src_ref, IL, IL_ref*ones(n_phases, 1));
+    V_src_ref = subs(V_src_ref, d, d_ref*ones(n_phases, 1));
 
-    jac_X_aug_dot = jacobian(X_aug_dot, [IL; Vout; d]);
+    jac_X_aug_dot = jacobian(X_aug_dot, [IL; V_load; d]);
     jac_X_aug_dot = simplify(expand(jac_X_aug_dot), 1000);
 
     d_eq = solve(X_aug_dot(1:n_phases) == 0, d);
@@ -94,9 +96,9 @@ for conv = convs
         jac_X_aug_dot_ref(has(jac_X_aug_dot, I_load)) = ...
             subs(jac_X_aug_dot_ref(has(jac_X_aug_dot, I_load)), I_load, I_load_ref);
     end
-    if any(has(jac_X_aug_dot_ref, Vin), 'All')
-        jac_X_aug_dot_ref(has(jac_X_aug_dot_ref, Vin)) = ...
-            subs(jac_X_aug_dot_ref(has(jac_X_aug_dot_ref, Vin)), d, d_eq);
+    if any(has(jac_X_aug_dot_ref, V_src), 'All')
+        jac_X_aug_dot_ref(has(jac_X_aug_dot_ref, V_src)) = ...
+            subs(jac_X_aug_dot_ref(has(jac_X_aug_dot_ref, V_src)), d, d_eq);
         jac_X_aug_dot_ref = simplify(jac_X_aug_dot_ref);
         jac_X_aug_dot_ref = collect(jac_X_aug_dot_ref, K_u);
     
@@ -109,8 +111,8 @@ for conv = convs
         end       
     end
     
-    jac_X_aug_dot_ref = subs(jac_X_aug_dot_ref, [IL; Vout; d], ...
-        [IL_ref*ones(n_phases, 1); Vout_ref; d_ref*ones(n_phases, 1)]);
+    jac_X_aug_dot_ref = subs(jac_X_aug_dot_ref, [IL; V_load; d], ...
+        [IL_ref*ones(n_phases, 1); V_load_ref; d_ref*ones(n_phases, 1)]);
 
     jac_X_aug_dot_ref = subs(jac_X_aug_dot_ref, VD, 0);
 
@@ -133,21 +135,21 @@ for conv = convs
     L_val = 80e-3;
     C_val = 12e-3;
     R_L_val = 1e-3;
-    Vin_val = 12;
+    V_src_val = 12;
     IL_ref_val = 1;
-    Vout_ref_val = 24;
+    V_load_ref_val = 24;
     zeta_val = sqrt(2)/2;
     ts_val = 0.1;
     k_val = 0.5;
     
     if conv == "Boost"
-        d_ref_val = 1 - (Vin_val - R_L_val*IL_ref_val)/Vout_ref_val;
+        d_ref_val = 1 - (V_src_val - R_L_val*IL_ref_val)/V_load_ref_val;
     else
-        d_ref_val = Vout_ref_val/Vin_val;
+        d_ref_val = V_load_ref_val/V_src_val;
     end
 
-    vars_orig = [L C R_L Vin IL_ref Vout_ref d_ref zeta ts k];
-    vars_new = [L_val C_val R_L_val Vin_val IL_ref_val Vout_ref_val d_ref_val zeta_val ts_val k_val];
+    vars_orig = [L C_load R_L V_src IL_ref V_load_ref d_ref zeta ts k];
+    vars_new = [L_val C_val R_L_val V_src_val IL_ref_val V_load_ref_val d_ref_val zeta_val ts_val k_val];
 
     n_sols = length(sol.K_u);
     valid_idx = true(n_sols, 1);

@@ -10,9 +10,10 @@ dependencies and renames.
 
 | Folder | Contents |
 |---|---|
-| `simulink/` | Shared Simulink models: switching test model `interleaved_switching` (boost / buck / bidirectional chosen by `converter`), `boost_control`, `load_model`, `controller`, `PWM_Shifter`, `generator`, `half_bridge_3ph` (3-phase IGBT bridge: boost/buck/bidirectional power stage), `sensor_noise` (measurement noise + RC filter), the GSSAM models `GSSAM_sim` / `GSSAM_expint`, ... |
+| `simulink/` | Shared Simulink models: the converter test model `interleaved_3ph_converter` (boost / buck / bidirectional chosen by `converter`; plant chosen by `plant`: `Simscape` switching model, `GSSAM` (ode45) or `GSSAM_expint` (exact step)), `PWM_Shifter`, `half_bridge_3ph` (3-phase IGBT bridge: boost/buck/bidirectional power stage), `sensor_noise` (discrete RC filter + ADC noise). `legacy/`: models no longer maintained (`boost_control` and the subsystems only it uses: `controller`, `load_model`, `generator`; unused `simscape_model`, `boost_interleaved`), kept on the path so `boost_control` still runs. |
+| `simulink_audit/` | Audit of every Simulink model against the diagram rules: `run_model_audit.m` writes `report.md` and `findings.csv`; `accepted_findings.csv` lists reviewed exceptions. See its `README.md`. |
 | `components/` | Component data dictionaries, one `.sldd` per part (inductors, capacitor, diode, IGBT, MOSFET): nominal values + relative tolerance `tol`. `build_component_dictionaries.m` creates them; models link to `components.sldd`, which `use_components(p)` points at the chosen parts and which holds the per-phase `deviation` drawn by `component_deviation` (switching models only; the GSSAM uses nominal values). `estimation/`: parameter estimation from datasheets (e.g. `estimate_inductor_IT80_75`: winding resistance of the 80 µH inductor, sources in `../Documentação/Indutor/`). |
-| `common/` | Shared helpers: `enums.m` (maps `map_conv`, `map_control`, `map_switch`), `symbolic/`, `signal/`, `plot/`, `control/`. |
+| `common/` | Shared helpers: `enums.m` (maps `map_conv`, `map_control`, `map_switch`), `bus_sides.m` (source / load bus of each converter: bus quantities are named by side, `V_LV`, `V_HV`, `C_LV`, `C_HV`), `symbolic/`, `signal/`, `plot/`, `control/`. |
 
 ## Projects
 
@@ -22,8 +23,8 @@ Each project keeps its Simulink models in its own `models/` when nobody else use
 |---|---|
 | `gssam/` | Generalized state-space averaged model of the interleaved converter vs the switching model. See `gssam/README.md`. |
 | `generation_system/` | Internal combustion engine + generator. `ice/` engine model (efficiency maps, dynamics, data), `scripts/`, `models/simulacao_gerador.slx`. |
-| `control_design/` | Control-law derivation (IDA-PBC, Krasovskii, cascade, model-free). `generated/` is written by `matlabFunction`. Uses `gssam/symbolic/interleavedConverterModel` (order 0). |
-| `converter_control/` | Closed-loop simulation: `script_converter_control.m` runs `simulink/boost_control.slx`, writes `data/boost_data.mat`; `controller/` holds the MATLAB Function controller code. |
+| `control_design/` | Control-law derivation (IDA-PBC, Krasovskii, feedback linearization of the inductor currents, model-free, PI of the inductor currents). `generated/` is written by `matlabFunction`. Uses `gssam/symbolic/interleavedConverterModel` (order 0). |
+| `converter_control/` | Closed-loop simulation: `script_converter_control.m` runs `simulink/legacy/boost_control.slx`, writes `data/boost_data.mat`; `controller/` holds the MATLAB Function controller code. |
 | `observers/` | Observer and filter experiments (Kalman, WyNDA, adaptive, derivative filters). Load `converter_control/data/boost_data.mat`. |
 | `bench_tests/` | Bench test tools: sensor calibration, test plots, test planning. |
 

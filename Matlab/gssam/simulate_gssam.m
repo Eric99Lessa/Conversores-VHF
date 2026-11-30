@@ -1,15 +1,20 @@
 function res = simulate_gssam(order, p, options)
-%SIMULATE_GSSAM Simulate simulink/GSSAM_sim.slx with the GSSAM of a given order.
+%SIMULATE_GSSAM Simulate the GSSAM of a given order: simulink/interleaved_3ph_converter.slx with
+%   plant = "GSSAM" (ode45) or "GSSAM_expint" (exact step).
 %   res = SIMULATE_GSSAM(order, p) builds the model if needed, starts it in
 %   periodic steady state at duty p.d0, applies the duty step and returns
 %
-%     res.t, res.IL, res.Vout   instantaneous inductor currents (n_t x n_phases) and
-%                               output voltage, computed in the model (block
+%     res.t, res.IL, res.V_LV, res.V_HV
+%                               instantaneous inductor currents (n_t x n_phases) and
+%                               bus voltages, computed in the model (block
 %                               "GSSAM outputs": y = C(t)*x), saved every
-%                               p.log_decimation solver steps (whole run)
-%     res.win.t, .IL, .Vout     the same at every solver step, only inside the
+%                               p.log_decimation solver steps (whole run). The
+%                               load-side voltage is the GSSAM state; the source
+%                               side is constant (source_voltage(p)), see bus_sides
+%     res.win.t, .IL, .V_LV, .V_HV
+%                               the same at every solver step, only inside the
 %                               windows gssam_windows(p).log (comparison windows)
-%     res.t_dc, res.IL_avg, res.Vout_avg
+%     res.t_dc, res.IL_avg, res.V_LV_avg, res.V_HV_avg
 %                               averaged values (DC states, order 0), saved every
 %                               p.log_decimation_dc solver steps
 %     res.order, res.n_basis, res.n_states
@@ -27,18 +32,26 @@ function res = simulate_gssam(order, p, options)
 %   Default: from p.max_run_time = [limit at order 1, limit at order 10], linear
 %   in the order, at least 60 s. A run that hits it stops with an error.
 %
-%   Method="ode45" (default): simulink/GSSAM_sim.slx, continuous, variable-step ode45.
-%   Method="expint": simulink/GSSAM_expint.slx, exact discrete step (exponential
-%   integrator, build_expint_model) with fixed step h = T/p.expint_spp. Its
+%   Method="ode45" (default): plant "GSSAM", continuous, variable-step ode45.
+%   Method="expint": plant "GSSAM_expint", exact discrete step (exponential
+%   integrator, block State update / Exact step) with fixed step h = T/p.expint_spp
+%   (fixed-step discrete solver: the Controller and the Sensors are discrete too). Its
 %   res.win is rebuilt exactly between the steps (expint_dense_output, about
 %   p.expint_dense_pts points per period); res.win.y_steps keeps the model's own
 %   y at the step instants.
 %
-%   LoadCurrent=struct('t', t, 'I', I_load) (Method="expint" only): the load is
+%   LoadCurrent=struct('t', t, 'I', I_load): the load is
 %   the current I_load(t) (an input of the GSSAM, e.g. measured in the switching
 %   model) instead of the resistor p.R_load, which is removed from A(d)
 %   (R_load = Inf). The initial state is the steady state at duty p.d0 with the
 %   current I_load(0). Default (empty struct): resistor p.R_load, I_load = 0.
+%
+%   Controller=ctrl: the model's Controller settings (controller_settings; default open
+%   loop, duty step p.d0 -> p.d1), as in simulate_switching. The GSSAM gets the duty of its
+%   switching function u from the Controller's gate duties, without dead-time compensation.
+%
+%   simIn = SIMULATE_GSSAM(order, p, SimulationInputOnly=true) returns the
+%   Simulink.SimulationInput, with every variable set, without simulating.
 %
 %   SimulationMode="normal" (default), "accelerator" or "rapid-accelerator".
 %   StepsPerPeriod=N > 0 uses a fixed-step RK4 solver (ode4) with step T/N
@@ -54,6 +67,8 @@ function res = simulate_gssam(order, p, options)
             ["normal", "accelerator", "rapid-accelerator"])} = "normal"
         options.StepsPerPeriod (1,1) double {mustBeNonnegative, mustBeInteger} = 0
         options.LoadCurrent (1,1) struct = struct()
+        options.Controller struct = struct([])
+        options.SimulationInputOnly (1,1) logical = false
         options.MaxRunTime (1,1) double {mustBePositive} = ...
             max(60, interp1([1 10], p.max_run_time, order, "linear", "extrap"))
     end
@@ -61,27 +76,34 @@ function res = simulate_gssam(order, p, options)
     info = build_gssam(order, p, Verbose=false);
     use_gssam_order(order, p);
 
-    gssam_p = struct('L', p.L, 'C', p.C, 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, ...
+    % gssam_ss arguments; C is the load-side bus capacitance (C_HV boost, C_LV buck)
+    [~, load_side] = bus_sides(p);
+    gssam_p = struct('L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, ...
                      'n', info.n_states, 'n_basis', info.n_basis, 'n_phases', p.n_phases);
+    gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
+    gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
+    gssam_p.u_low = double(p.switch_mode == 1 || p.converter == "Boost");   % u is the low IGBT
+    gssam_p.boost = double(load_side == "HV");      % load on HV (boost) or LV (buck)
+    gssam_p.u_src = [source_voltage(p); p.VD];      % constant inputs [V_src; VD]
     expint = options.Method == "expint";
+    plant = "GSSAM";
     if expint
         % Every phase takes its duty (i-1)*T/n_phases after an update: on a step boundary
         if mod(p.expint_spp, p.n_phases) ~= 0
             error("simulate_gssam:step", "p.expint_spp = %d must be a multiple of n_phases = %d.", ...
                   p.expint_spp, p.n_phases);
         end
-        gssam_p.h = p.T/p.expint_spp;
-        model = "GSSAM_expint";
-    else
-        model = "GSSAM_sim";
+        % fixed-step discrete solver: the sensor filter step must be a multiple of h
+        if mod(p.expint_spp, p.sensor_spp) ~= 0
+            error("simulate_gssam:step", "p.expint_spp = %d must be a multiple of p.sensor_spp = %d.", ...
+                  p.expint_spp, p.sensor_spp);
+        end
+        plant = "GSSAM_expint";
     end
 
     % Load: resistor R_load (I_load = 0), or current I_load(t) with R_load removed
     current_load = ~isempty(fieldnames(options.LoadCurrent));
     if current_load
-        if ~expint
-            error("simulate_gssam:loadCurrent", "LoadCurrent needs Method=""expint"".");
-        end
         gssam_p.R_load = Inf;
         lc = options.LoadCurrent;
         [t_lc, i_lc] = unique(lc.t(:));                   % From Workspace needs increasing time
@@ -94,25 +116,28 @@ function res = simulate_gssam(order, p, options)
 
     % Start in the periodic steady state of the initial duty
     d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of u (NC: 1 - d)
-    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, p.C, gssam_p.R_L, gssam_p.R_load, p.T);
+    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, gssam_p.C, gssam_p.R_L, gssam_p.R_load, p.T);
     if any(~isfinite(A), 'all') || any(~isfinite(B), 'all')
         error("simulate_gssam:nonfinite", "gssam_ss of order %d is not finite with R_load = %g " + ...
               "(rebuild it with build_gssam(%d, p, Force=true)).", order, gssam_p.R_load, order);
     end
-    x0 = -A\(B*[p.Vin; p.VD; I0]);
+    x0 = -A\(B*[source_voltage(p); p.VD; I0]);
 
-    simIn = Simulink.SimulationInput(model);
-    simIn = simIn.setVariable("p", p);
+    ctrl = options.Controller;
+    if isempty(ctrl)
+        ctrl = controller_settings(p);                 % open loop
+    end
+    [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, info.n_basis);
     simIn = simIn.setVariable("gssam_p", gssam_p);
     simIn = simIn.setVariable("x0", x0);
-    if expint
-        simIn = simIn.setVariable("I_load_ts", I_load_ts);
-    end
+    simIn = simIn.setVariable("I_load_ts", I_load_ts);
     windows = gssam_windows(p);
     simIn = simIn.setVariable("log_windows", windows.log);
     simIn = simIn.setModelParameter("SimulationMode", options.SimulationMode);
     simIn = simIn.setModelParameter("TimeOut", options.MaxRunTime);
     if expint
+        simIn = simIn.setModelParameter("SolverType", "Fixed-step", "Solver", "FixedStepDiscrete", ...
+            "FixedStep", num2str(gssam_p.h, 17));
         solver_str = sprintf("exact step T/%d", p.expint_spp);
     elseif options.StepsPerPeriod > 0
         % Fixed-step RK4: step = T/StepsPerPeriod (a divisor of the matrices update period T)
@@ -120,9 +145,15 @@ function res = simulate_gssam(order, p, options)
             "FixedStep", sprintf("p.T/%d", options.StepsPerPeriod));
         solver_str = sprintf("ode4, T/%d", options.StepsPerPeriod);
     else
-        simIn = simIn.setModelParameter("RelTol", num2str(p.rel_tol), "AbsTol", num2str(p.abs_tol), ...
+        simIn = simIn.setModelParameter("SolverType", "Variable-step", "Solver", "ode45", ...
+                                        "RelTol", num2str(p.rel_tol), "AbsTol", num2str(p.abs_tol), ...
                                         "MaxStep", num2str(p.max_step, 17));
         solver_str = sprintf("ode45, RelTol %g, AbsTol %g, MaxStep T/%g", p.rel_tol, p.abs_tol, p.T/p.max_step);
+    end
+
+    if options.SimulationInputOnly
+        res = simIn;     % set up, not run (e.g. for audit_simulink_model's algebraic-loop check)
+        return
     end
 
     fprintf("  GSSAM order %d (%d states, %s, %s): simulating %.2f s (limit %.0f s)...\n", ...
@@ -155,6 +186,7 @@ function res = simulate_gssam(order, p, options)
         res.load = "current";
     end
     res.mode = options.SimulationMode;
+    res.ctrl = ctrl;
     res.solver = solver_str;
     res.n_basis = info.n_basis;
     res.n_states = info.n_states;
@@ -163,20 +195,23 @@ function res = simulate_gssam(order, p, options)
     res.t = out.y.time;
     y = as_rows(out.y.signals.values, numel(res.t));
     res.IL = y(:, 1:p.n_phases);
-    res.Vout = y(:, end);
+    res = bus_voltages(res, y(:, end), p, "");
     res.win.t = out.y_win.time;
     y_win = as_rows(out.y_win.signals.values, numel(res.win.t));
     res.win.IL = y_win(:, 1:p.n_phases);
-    res.win.Vout = y_win(:, end);
+    res.win = bus_voltages(res.win, y_win(:, end), p, "");
     res.win.windows = windows.log;
     if expint
         res.h = gssam_p.h;
-        t_k = out.x_win.time;
-        x_k = as_rows(out.x_win.signals.values, numel(t_k));
-        d_k = as_rows(out.d_win.signals.values, numel(t_k));
+        % expint_win = [x; d; u; du] at every step inside the windows (block Exact step)
+        t_k = out.expint_win.time;
+        z_k = as_rows(out.expint_win.signals.values, numel(t_k));
+        n = info.n_states;
+        x_k = z_k(:, 1:n);
+        d_k = z_k(:, n + (1:p.n_phases));
+        u_k = z_k(:, n + p.n_phases + (1:3));
+        du_k = z_k(:, n + p.n_phases + 3 + (1:3));
         steps = res.win;                                   % the model's y at the step instants
-        u_k = as_rows(out.u_win.signals.values, numel(t_k));
-        du_k = as_rows(out.du_win.signals.values, numel(t_k));
         res.win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, p.expint_dense_pts);
         res.win.windows = windows.log;
         res.win.y_steps = rmfield(steps, 'windows');
@@ -184,7 +219,15 @@ function res = simulate_gssam(order, p, options)
     res.t_dc = out.y_dc.time;
     y_dc = as_rows(out.y_dc.signals.values, numel(res.t_dc));
     res.IL_avg = y_dc(:, 1:p.n_phases);
-    res.Vout_avg = y_dc(:, end);
+    res = bus_voltages(res, y_dc(:, end), p, "_avg");
+end
+
+function s = bus_voltages(s, V_load, p, suffix)
+%BUS_VOLTAGES s.V_LV<suffix>, s.V_HV<suffix>: the load side is the GSSAM output V_load,
+%   the source side its constant value (same length).
+    [source_side, load_side] = bus_sides(p);
+    s.("V_" + load_side + suffix) = V_load;
+    s.("V_" + source_side + suffix) = source_voltage(p)*ones(size(V_load));
 end
 
 function v = as_rows(v, n_t)
@@ -199,7 +242,7 @@ function v = as_rows(v, n_t)
 end
 
 function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per_T)
-%EXPINT_DENSE_OUTPUT Exact waveforms between the steps of GSSAM_expint.slx.
+%EXPINT_DENSE_OUTPUT Exact waveforms between the steps of the GSSAM_expint plant.
 %   win = EXPINT_DENSE_OUTPUT(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per_T) takes
 %   the states x_k (n_k x n), latched duties d_k (n_k x n_phases), inputs u_k and
 %   input changes du_k = u[k] - u[k-1] (n_k x 3) saved at the step instants t_k
@@ -210,7 +253,7 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
 %   with the input the model assumes over the step, u(t_k + s) = u_k + (s/h)*du_k:
 %   the same Van Loan formula as the model's step, at tau instead of h
 %   (A, B = gssam_ss(d_k)). Then y = C(t)*x as in the block "GSSAM outputs".
-%   About pts_per_T points per PWM period. Returns win.t, win.IL, win.Vout.
+%   About pts_per_T points per PWM period. Returns win.t, win.IL, win.V_LV, win.V_HV.
 
     h = gssam_p.h;
     n = gssam_p.n;
@@ -252,5 +295,5 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
     end
     win.t = t;
     win.IL = y(:, 1:p.n_phases);
-    win.Vout = y(:, end);
+    win = bus_voltages(win, y(:, end), p, "");
 end

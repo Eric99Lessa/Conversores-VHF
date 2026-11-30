@@ -1,9 +1,10 @@
 function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 %PLOT_GSSAM_COMPARISON Figures comparing the GSSAM orders with the switching model.
 %   figs = PLOT_GSSAM_COMPARISON(gssam, sw, p, metrics) creates:
-%     1. Averaged Vout and IL1 over the whole test (DC components vs the
-%        switching signals averaged over one period)
-%     2. Vout over one PWM period: initial steady state, duty step, final steady state
+%     1. Averaged V and IL1 over the whole test (DC components vs the
+%        switching signals averaged over one period); V is the load-side bus
+%        voltage (V_HV in the boost, V_LV in the buck, see bus_sides)
+%     2. V over one PWM period: initial steady state, duty step, final steady state
 %     3. IL1, same windows (gssam_windows; 2 and 3: instantaneous outputs computed
 %        in the GSSAM model, dense log res.win)
 %     4. Error metrics versus approximation order
@@ -19,6 +20,9 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
         return
     end
 
+    [~, V_side] = bus_sides(p);
+    V = "V_" + V_side;                                  % field of the load-side bus voltage
+    V_label = "V_{" + V_side + "}";
     n = numel(gssam);
     orders_all = cellfun(@(g) g.order, gssam);
     [~, ~, order_idx] = unique(orders_all);
@@ -34,13 +38,13 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
     title(tl, sprintf('Duty step %.2f \\rightarrow %.2f at t = %.3f s (duty updated at %.0f Hz)', ...
           p.d0, p.d1, t_upd, p.f_ctrl));
     t_avg = (p.T/2:p.T:p.t_end - p.T/2).';
-    sw_avg = period_average(sw.t, [sw.Vout, sw.IL(:, 1)], p.T, t_avg + p.T/2);   % centred on t_avg (as compare_gssam)
-    labels = ["V_{out} [V]", "I_{L1} [A]"];
+    sw_avg = period_average(sw.t, [sw.(V), sw.IL(:, 1)], p.T, t_avg + p.T/2);   % centred on t_avg (as compare_gssam)
+    labels = [V_label + " [V]", "I_{L1} [A]"];
     for s = 1:2
         ax = nexttile; hold(ax, 'on'); grid(ax, 'on');
         plot(ax, t_avg, sw_avg(:, s), 'k', 'LineWidth', 2.5, 'DisplayName', 'Switching (centred period average)');
         for k = 1:n
-            if s == 1, y = gssam{k}.Vout_avg; else, y = gssam{k}.IL_avg(:, 1); end
+            if s == 1, y = gssam{k}.(V + "_avg"); else, y = gssam{k}.IL_avg(:, 1); end
             plot(ax, gssam{k}.t_dc, y, style(k), 'Color', color(k, :), 'LineWidth', 1.2, 'DisplayName', names(k));
         end
         ylabel(ax, labels(s));
@@ -57,16 +61,16 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
     n_pts = 600;
     for w = 1:numel(win)
         win(w).t = linspace(win(w).t0, win(w).t0 + p.T, n_pts).';
-        win(w).sw_Vout = interp1(sw.t, sw.Vout, win(w).t);
+        win(w).sw_V = interp1(sw.t, sw.(V), win(w).t);
         win(w).sw_IL = interp1(sw.t, sw.IL(:, 1), win(w).t);
-        win(w).Vout = zeros(n_pts, n);
+        win(w).V = zeros(n_pts, n);
         win(w).IL = zeros(n_pts, n);
         for k = 1:n
-            win(w).Vout(:, k) = interp1(gssam{k}.win.t, gssam{k}.win.Vout, win(w).t);
+            win(w).V(:, k) = interp1(gssam{k}.win.t, gssam{k}.win.(V), win(w).t);
             win(w).IL(:, k) = interp1(gssam{k}.win.t, gssam{k}.win.IL(:, 1), win(w).t);
         end
     end
-    signals = {"Vout", "sw_Vout", "V_{out} [V]", "Output voltage"; ...
+    signals = {"V",    "sw_V",    V_label + " [V]", V_side + " bus voltage"; ...
                "IL",   "sw_IL",   "I_{L1} [A]",  "Phase 1 inductor current"};
     for s = 1:2
         figs(1 + s) = figure('Name', "GSSAM - " + signals{s, 4});
@@ -105,18 +109,19 @@ function fig = plot_errors(metrics)
 %PLOT_ERRORS Errors versus approximation order (from compare_gssam).
 %   Left: ripple error (y - y_dc) in the initial, step and final windows,
 %   % of the switching ripple. Right: DC (averaged model) error.
+    V_label = "V_{" + metrics.Properties.UserData.V_side + "}";   % load-side bus voltage
     fig = figure('Name', 'GSSAM - error vs order');
     tl = tiledlayout(1, 2, 'TileSpacing', 'compact');
     title(tl, 'Accuracy versus approximation order');
 
     ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
-    series = {'ripple_init_err_IL', 'o:', 'I_{L1} initial'; 'ripple_init_err_Vout', 's:', 'V_{out} initial'; ...
-              'ripple_step_err_IL', 'o--', 'I_{L1} after step'; 'ripple_step_err_Vout', 's--', 'V_{out} after step'; ...
-              'ripple_final_err_IL', 'o-', 'I_{L1} final'; 'ripple_final_err_Vout', 's-', 'V_{out} final'; ...
+    series = {'ripple_init_err_IL', 'o:', 'I_{L1} initial'; 'ripple_init_err_V', 's:', V_label + " initial"; ...
+              'ripple_step_err_IL', 'o--', 'I_{L1} after step'; 'ripple_step_err_V', 's--', V_label + " after step"; ...
+              'ripple_final_err_IL', 'o-', 'I_{L1} final'; 'ripple_final_err_V', 's-', V_label + " final"; ...
               'change_IL', 'd-.', 'I_{L1} change vs previous order'};
     colors = lines(2);
     for s = 1:size(series, 1)
-        c = colors(1 + contains(series{s, 1}, 'Vout'), :);
+        c = colors(1 + endsWith(series{s, 1}, '_V'), :);
         if series{s, 1} == "change_IL", c = [0.3 0.3 0.3]; end
         plot(ax, metrics.order, metrics.(series{s, 1}), series{s, 2}, 'Color', c, 'LineWidth', 1.5, ...
              'DisplayName', series{s, 3});
@@ -128,10 +133,10 @@ function fig = plot_errors(metrics)
 
     ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
     yyaxis(ax, 'left');
-    plot(ax, metrics.order, 1e3*metrics.dc_err_Vout, 's-', 'LineWidth', 1.5, 'DisplayName', 'V_{out} whole run');
-    plot(ax, metrics.order, 1e3*metrics.dc_init_err_Vout, 's:', 'LineWidth', 1.5, 'DisplayName', 'V_{out} initial');
-    plot(ax, metrics.order, 1e3*metrics.dc_step_err_Vout, 's--', 'LineWidth', 1.5, 'DisplayName', 'V_{out} after step');
-    ylabel(ax, 'RMS error V_{out} [mV]');
+    plot(ax, metrics.order, 1e3*metrics.dc_err_V, 's-', 'LineWidth', 1.5, 'DisplayName', V_label + " whole run");
+    plot(ax, metrics.order, 1e3*metrics.dc_init_err_V, 's:', 'LineWidth', 1.5, 'DisplayName', V_label + " initial");
+    plot(ax, metrics.order, 1e3*metrics.dc_step_err_V, 's--', 'LineWidth', 1.5, 'DisplayName', V_label + " after step");
+    ylabel(ax, "RMS error " + V_label + " [mV]");
     yyaxis(ax, 'right');
     plot(ax, metrics.order, 1e3*metrics.dc_err_IL, 'o-', 'LineWidth', 1.5, 'DisplayName', 'I_{L1} whole run');
     plot(ax, metrics.order, 1e3*metrics.dc_init_err_IL, 'o:', 'LineWidth', 1.5, 'DisplayName', 'I_{L1} initial');

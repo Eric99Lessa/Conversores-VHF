@@ -1,7 +1,7 @@
 function sw = switching_reference(p, options)
 %SWITCHING_REFERENCE Switching-model (Simscape) result, loaded from file when available.
 %   sw = SWITCHING_REFERENCE(p) returns the result of simulate_switching(p)
-%   (fields t, IL, Vout, sim_time, init_time, exec_time). The switching model
+%   (fields t, IL, V_LV, V_HV, I_load, sim_time, init_time, exec_time). The switching model
 %   is slow, so each run is saved to gssam/reference/switching_<stamp>.mat
 %   together with its p; later calls with the same parameters load that file
 %   instead of simulating. If no saved run matches p, the model is simulated

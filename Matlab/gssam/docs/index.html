@@ -123,7 +123,7 @@
       <pre><code>openProject("Conversores.prj")
 run_gssam_study</code></pre>
       <p style="margin:0">Settings at the top of <code>run_gssam_study.m</code>; circuit and test in <code>gssam_params.m</code>.
-        Test: duty step 0.4 → 0.6 at 20 ms, end at 0.1 s, V<sub>in</sub> = 12 V, R<sub>load</sub> = 1 Ω,
+        Test: duty step 0.4 → 0.6 at 20 ms, end at 0.1 s, source 12 V (V<sub>LV</sub> in the boost, V<sub>HV</sub> in the buck), R<sub>load</sub> = 1 Ω,
         f<sub>sw</sub> = 20 kHz, duty updated at 1 kHz.</p>
     </div>
     <div class="card">
@@ -150,9 +150,13 @@ run_gssam_study</code></pre>
 <section id="switched">
   <h2><span class="step">1</span>Switched model of each phase</h2>
   <div class="card">
-    <p>The converter has \(n = 3\) phases in parallel, each with its own inductor \(L\) (series resistance \(R_L\)) and switch,
-       sharing the output capacitor \(C\) and the load (\(R\) or a load current \(I_{\text{load}}\)). The states are the phase
-       currents \(i_1,\dots,i_n\) and the output voltage \(v_o\); the inputs are \(V_{in}\), the diode drop \(V_D\) and \(I_{\text{load}}\).</p>
+    <p>The converter has \(n = 3\) phases in parallel, each with its own inductor \(L\) (series resistance \(R_L\)) and switch leg;
+       the inductors connect to the LV bus, the legs to the HV bus. One bus has the source, the other the load (\(R\) or a load
+       current \(I_{\text{load}}\)) and its capacitor. Buses are named by side (<code>common/bus_sides.m</code>): boost: source
+       \(V_s = V_{LV}\), load-side voltage \(v = v_{HV}\), capacitance \(C = C_{HV}\); buck and bidirectional: \(V_s = V_{HV}\),
+       \(v = v_{LV}\), \(C = C_{LV}\) (<code>p.V_LV</code> / <code>p.V_HV</code>, <code>p.C_LV</code>, <code>p.C_HV</code>;
+       the source is ideal, so its own bus capacitor does not enter). The states are the phase
+       currents \(i_1,\dots,i_n\) and \(v\); the inputs are \(V_s\), the diode drop \(V_D\) and \(I_{\text{load}}\).</p>
     <p>Phase \(i\) is driven by the switching function \(u_i(t)\in\{0,1\}\), period \(T = 1/f_{sw}\), duty \(d_i\), shifted by
        \(t_i = (i-1)\,T/n\) (interleaving):</p>
     <div class="math">\[
@@ -172,8 +176,8 @@ run_gssam_study</code></pre>
     <p>Every converter is written the same way: the inductor voltage and the current each phase sends to the capacitor are affine in
        \(u_i\) (open value \(+\,u_i\,\times\) closed−open difference):</p>
     <div class="math">\[
-      L\,\frac{di_i}{dt} = (\mathbf p_L + u_i\,\mathbf q_L)\begin{bmatrix} i_i \\ v_o \\ V_{in} \\ V_D \end{bmatrix},\qquad
-      C\,\frac{dv_o}{dt} = \sum_{i=1}^{n} (p_C + u_i\,q_C)\, i_i \;-\; \frac{v_o}{R} \;-\; I_{\text{load}}
+      L\,\frac{di_i}{dt} = (\mathbf p_L + u_i\,\mathbf q_L)\begin{bmatrix} i_i \\ v \\ V_s \\ V_D \end{bmatrix},\qquad
+      C\,\frac{dv}{dt} = \sum_{i=1}^{n} (p_C + u_i\,q_C)\, i_i \;-\; \frac{v}{R} \;-\; I_{\text{load}}
     \]</div>
     <p style="margin-bottom:0">\(\mathbf p_L\), \(p_C\) are the coefficients with the switch open, \(\mathbf q_L = \mathbf p_L^{\text{closed}} - \mathbf p_L\),
        \(q_C = p_C^{\text{closed}} - p_C\). These rows are exactly the ones in <code>gssam_matrices.m</code>.</p>
@@ -187,41 +191,41 @@ run_gssam_study</code></pre>
   <div class="pane on" id="sw-boost"><div class="card">
     <h4>Switch closed / open</h4>
     <div class="math">\[
-      \text{closed: } L\dot i_i = V_{in} - R_c\, i_i \qquad
-      \text{open: } L\dot i_i = V_{in} - v_o - V_D - R_o\, i_i,\qquad
-      C\dot v_o = \sum_i (1-u_i)\, i_i - \frac{v_o}{R} - I_{\text{load}}
+      \text{closed: } L\dot i_i = V_{LV} - R_c\, i_i \qquad
+      \text{open: } L\dot i_i = V_{LV} - v_{HV} - V_D - R_o\, i_i,\qquad
+      C_{HV}\dot v_{HV} = \sum_i (1-u_i)\, i_i - \frac{v_{HV}}{R} - I_{\text{load}}
     \]</div>
     <h4>Unified</h4>
     <div class="math">\[
-      L\dot i_i = V_{in} - (1-u_i)\,(v_o + V_D) - R_i(u_i)\, i_i
+      L\dot i_i = V_{LV} - (1-u_i)\,(v_{HV} + V_D) - R_i(u_i)\, i_i
     \]</div>
     <table class="coef">
-      <tr><th></th><th>\(i_i\)</th><th>\(v_o\)</th><th>\(V_{in}\)</th><th>\(V_D\)</th><th>cap. \(i_i\)</th></tr>
+      <tr><th></th><th>\(i_i\)</th><th>\(v_{HV}\)</th><th>\(V_{LV}\)</th><th>\(V_D\)</th><th>cap. \(i_i\)</th></tr>
       <tr><td>open \(\mathbf p\)</td><td>\(-R_o\)</td><td>\(-1\)</td><td>\(1\)</td><td>\(-1\)</td><td>\(1\)</td></tr>
       <tr><td>closed</td><td>\(-R_c\)</td><td>\(0\)</td><td>\(1\)</td><td>\(0\)</td><td>\(0\)</td></tr>
     </table>
     <h4>Averaged (order 0: \(u_i \to d_i\)), lossless steady state</h4>
-    <div class="math">\[ V_o = \frac{V_{in}}{1-d} - V_D \]</div>
+    <div class="math">\[ V_{HV} = \frac{V_{LV}}{1-d} - V_D \]</div>
   </div></div>
 
   <div class="pane" id="sw-buck"><div class="card">
     <h4>Switch closed / open</h4>
     <div class="math">\[
-      \text{closed: } L\dot i_i = V_{in} - v_o - R_c\, i_i \qquad
-      \text{open: } L\dot i_i = -v_o - V_D - R_o\, i_i,\qquad
-      C\dot v_o = \sum_i i_i - \frac{v_o}{R} - I_{\text{load}}
+      \text{closed: } L\dot i_i = V_{HV} - v_{LV} - R_c\, i_i \qquad
+      \text{open: } L\dot i_i = -v_{LV} - V_D - R_o\, i_i,\qquad
+      C_{LV}\dot v_{LV} = \sum_i i_i - \frac{v_{LV}}{R} - I_{\text{load}}
     \]</div>
     <h4>Unified</h4>
     <div class="math">\[
-      L\dot i_i = u_i\, V_{in} - v_o - (1-u_i)\, V_D - R_i(u_i)\, i_i
+      L\dot i_i = u_i\, V_{HV} - v_{LV} - (1-u_i)\, V_D - R_i(u_i)\, i_i
     \]</div>
     <table class="coef">
-      <tr><th></th><th>\(i_i\)</th><th>\(v_o\)</th><th>\(V_{in}\)</th><th>\(V_D\)</th><th>cap. \(i_i\)</th></tr>
+      <tr><th></th><th>\(i_i\)</th><th>\(v_{LV}\)</th><th>\(V_{HV}\)</th><th>\(V_D\)</th><th>cap. \(i_i\)</th></tr>
       <tr><td>open \(\mathbf p\)</td><td>\(-R_o\)</td><td>\(-1\)</td><td>\(0\)</td><td>\(-1\)</td><td>\(1\)</td></tr>
       <tr><td>closed</td><td>\(-R_c\)</td><td>\(-1\)</td><td>\(1\)</td><td>\(0\)</td><td>\(1\)</td></tr>
     </table>
     <h4>Averaged, lossless steady state</h4>
-    <div class="math">\[ V_o = d\,V_{in} - (1-d)\,V_D \]</div>
+    <div class="math">\[ V_{LV} = d\,V_{HV} - (1-d)\,V_D \]</div>
     <div class="callout warn" style="margin-bottom:0"><b>Valid in CCM only</b>
       The open-switch equation assumes the diode conducts, i.e. \(i_i &gt; 0\). If a phase current reaches zero the diode blocks
       (DCM) and the real current stays at zero; the model lets it go negative.</div>
@@ -233,8 +237,8 @@ run_gssam_study</code></pre>
        that blocks reverse current, whatever the gate), so the current that flows against a switch goes through its diode,
        even with the gate on. For \(i_i &gt; 0\) it is therefore the same circuit as the buck:</p>
     <div class="math">\[
-      L\dot i_i = u_i\, V_{in} - (1-u_i)\, V_D - v_o - R_i(u_i)\, i_i,\qquad
-      C\dot v_o = \sum_i i_i - \frac{v_o}{R} - I_{\text{load}}
+      L\dot i_i = u_i\, V_{HV} - (1-u_i)\, V_D - v_{LV} - R_i(u_i)\, i_i,\qquad
+      C_{LV}\dot v_{LV} = \sum_i i_i - \frac{v_{LV}}{R} - I_{\text{load}}
     \]</div>
     <p style="margin-bottom:0">What the complementary gates change is that the current can reverse (high diode, low IGBT
        for \(i_i &lt; 0\)): no DCM. The GSSAM keeps the \(i_i &gt; 0\) equations (constant \(V_D\) input), so it does not
@@ -246,7 +250,7 @@ run_gssam_study</code></pre>
        \(1-d\). With the high IGBT as \(u_i\) the comparison was a pure time shift (54.9 % I<sub>L</sub> ripple error).</p>
     <p style="margin-bottom:0"><b>Dead time</b> (2 µs, firmware <code>PWM_DEADTIME_RED/FED = 20</code>). In the dead time the diode
        set by the current sign conducts, so the high state is \(t_{dead}\) shorter (current toward the output) or longer (current
-       into the leg): 0.04 of duty, ≈ 0.5 V on \(v_o\). The simulated controller compensates it,
+       into the leg): 0.04 of duty, ≈ 0.5 V on \(v_{LV}\). The simulated controller compensates it,
        \(d_{top} = d - \operatorname{sign}(i_{L})\,t_{dead}/T\) (\(i_L\) from LV to the switch node; simulation only, not in
        the firmware yet), so the effective duty is \(d\) and the GSSAM needs no dead-time model. Not exact when a phase current
        crosses zero within a period.</p>
@@ -270,8 +274,8 @@ run_gssam_study</code></pre>
     <div class="math">\[
       \sum_{i=1}^{n} e^{-j2\pi k (i-1)/n} = \begin{cases} n, & k \equiv 0 \pmod n \\ 0, & \text{otherwise} \end{cases}
     \]</div>
-    <p style="margin-bottom:0">so every quantity that adds the phases (the capacitor current, hence \(v_o\)) only has harmonics at multiples of
-       \(n f_{sw}\) = 60 kHz. That is why the V<sub>out</sub> ripple only appears from order 3 and its error drops at orders 3, 6, 9, 12.
+    <p style="margin-bottom:0">so every quantity that adds the phases (the capacitor current, hence \(v\)) only has harmonics at multiples of
+       \(n f_{sw}\) = 60 kHz. That is why the load-side bus voltage ripple only appears from order 3 and its error drops at orders 3, 6, 9, 12.
        The series is truncated at \(|k| \le N\) (the model order), as in <code>approxPWM</code>.</p>
   </div>
 </section>
@@ -283,7 +287,7 @@ run_gssam_study</code></pre>
     <p>Each state is approximated by a truncated series with slowly varying coefficients (order \(N\)):</p>
     <div class="math">\[
       i_i(t) \approx \sum_{m=-N}^{N} I_{i,m}(t)\, e^{jm\omega t},\qquad
-      v_o(t) \approx \sum_{m=-N}^{N} V_m(t)\, e^{jm\omega t}.
+      v(t) \approx \sum_{m=-N}^{N} V_m(t)\, e^{jm\omega t}.
     \]</div>
     <p>Three rules turn the switched equations into equations for the coefficient vectors
        \(\mathbf I_i = [I_{i,-N},\dots,I_{i,N}]^T\), \(\mathbf V\):</p>
@@ -293,14 +297,14 @@ run_gssam_study</code></pre>
       <div><h4>Product \(u_i\,x\)</h4>\[ (u_i x)_m = \sum_{k} U^{(i)}_{m-k}\, X_k \]
            \[ \Rightarrow\ \mathbf T_i\,\mathbf X,\quad [\mathbf T_i]_{mk} = U^{(i)}_{m-k} \]
            (Toeplitz; harmonics \(|m| &gt; N\) discarded)</div>
-      <div><h4>Constant inputs</h4>\[ V_{in} \Rightarrow V_{in}\,\mathbf e_0,\qquad u_i V_{in} \Rightarrow V_{in}\,\mathbf U_i \]
+      <div><h4>Constant inputs</h4>\[ V_s \Rightarrow V_s\,\mathbf e_0,\qquad u_i V_s \Rightarrow V_s\,\mathbf U_i \]
            with \(\mathbf e_0\) the DC selector and \(\mathbf U_i = [U^{(i)}_{-N},\dots,U^{(i)}_N]^T\)</div>
     </div>
     <p>Applied to the general form of step 1 (with \(\mathbf 1\) the identity):</p>
     <div class="math">\[
     \begin{aligned}
       L\,(\dot{\mathbf I}_i + j\boldsymbol\Omega\,\mathbf I_i) &= (p_1\mathbf 1 + q_1\mathbf T_i)\,\mathbf I_i
-        + (p_2\mathbf 1 + q_2\mathbf T_i)\,\mathbf V + (p_3\,\mathbf e_0 + q_3\,\mathbf U_i)\,V_{in} + (p_4\,\mathbf e_0 + q_4\,\mathbf U_i)\,V_D \\
+        + (p_2\mathbf 1 + q_2\mathbf T_i)\,\mathbf V + (p_3\,\mathbf e_0 + q_3\,\mathbf U_i)\,V_s + (p_4\,\mathbf e_0 + q_4\,\mathbf U_i)\,V_D \\
       C\,(\dot{\mathbf V} + j\boldsymbol\Omega\,\mathbf V) &= \sum_{i=1}^{n} (p_C\mathbf 1 + q_C\mathbf T_i)\,\mathbf I_i - \frac{\mathbf V}{R} - \mathbf e_0\, I_{\text{load}}
     \end{aligned}
     \]</div>
@@ -324,7 +328,7 @@ run_gssam_study</code></pre>
   <div class="pane on" id="hb-boost"><div class="card math">\[
     \begin{aligned}
       L\,(\dot{\mathbf I}_i + j\boldsymbol\Omega\mathbf I_i) &= -\mathbf D_R^{(i)}\,\mathbf I_i - (\mathbf 1 - \mathbf T_i)\,\mathbf V
-          + V_{in}\,\mathbf e_0 - V_D\,(\mathbf e_0 - \mathbf U_i) \\
+          + V_s\,\mathbf e_0 - V_D\,(\mathbf e_0 - \mathbf U_i) \\
       C\,(\dot{\mathbf V} + j\boldsymbol\Omega\mathbf V) &= \sum_i (\mathbf 1 - \mathbf T_i)\,\mathbf I_i - \frac{\mathbf V}{R} - \mathbf e_0\,I_{\text{load}}
     \end{aligned}\]
     <p style="margin:0">The duty enters the state matrix twice (\(\mathbf T_i\) couples \(\mathbf V\) into the phase and the phase into the
@@ -334,11 +338,11 @@ run_gssam_study</code></pre>
   <div class="pane" id="hb-buck"><div class="card math">\[
     \begin{aligned}
       L\,(\dot{\mathbf I}_i + j\boldsymbol\Omega\mathbf I_i) &= -\mathbf D_R^{(i)}\,\mathbf I_i - \mathbf V
-          + V_{in}\,\mathbf U_i - V_D\,(\mathbf e_0 - \mathbf U_i) \\
+          + V_s\,\mathbf U_i - V_D\,(\mathbf e_0 - \mathbf U_i) \\
       C\,(\dot{\mathbf V} + j\boldsymbol\Omega\mathbf V) &= \sum_i \mathbf I_i - \frac{\mathbf V}{R} - \mathbf e_0\,I_{\text{load}}
     \end{aligned}\]
     <p style="margin:0">The duty only reaches A through \(\mathbf D_R^{(i)}\) (different on-resistances of switch and diode);
-       otherwise it acts through the inputs \(V_{in}\mathbf U_i\) and \(V_D\mathbf U_i\).</p>
+       otherwise it acts through the inputs \(V_s\mathbf U_i\) and \(V_D\mathbf U_i\).</p>
   </div></div>
 
   <div class="pane" id="hb-sync"><div class="card">
@@ -363,10 +367,10 @@ run_gssam_study</code></pre>
     <p>i.e. \(\mathbf X = \mathbf P_1\,\mathbf x\) per signal and \(\mathbf P = \mathbf 1_{n+1}\otimes\mathbf P_1\) for the whole state, the complex
        system \(\dot{\mathbf X} = \mathbf A_c\mathbf X + \mathbf B_c\mathbf u\) becomes real:</p>
     <div class="math">\[
-      \dot{\mathbf x} = A(\mathbf d)\,\mathbf x + B(\mathbf d)\begin{bmatrix} V_{in} \\ V_D \\ I_{\text{load}} \end{bmatrix},\qquad
+      \dot{\mathbf x} = A(\mathbf d)\,\mathbf x + B(\mathbf d)\begin{bmatrix} V_s \\ V_D \\ I_{\text{load}} \end{bmatrix},\qquad
       A = \mathbf P^{-1}\mathbf A_c\mathbf P,\quad B = \mathbf P^{-1}\mathbf B_c,
     \]</div>
-    <p>with \(\mathbf x = [\,a_0, a_1, b_1, \dots, a_N, b_N\,]\) for \(i_1, \dots, i_n\) and then \(v_o\):
+    <p>with \(\mathbf x = [\,a_0, a_1, b_1, \dots, a_N, b_N\,]\) for \(i_1, \dots, i_n\) and then \(v\):
        \((n+1)(2N+1)\) states, 100 at order 12. The instantaneous outputs are \(\mathbf y = C(t)\,\mathbf x\) (the sums above); the
        DC states \(a_0\) are the averaged model.</p>
     <p style="margin-bottom:0"><code>gssam_matrices</code> builds A, B exactly like this, numerically (a few small matrix products, any order);
@@ -406,14 +410,17 @@ run_gssam_study</code></pre>
     </div>
     <div class="card">
       <h3 style="margin-top:0">Switching reference</h3>
-      <p style="margin:0"><code>simulink/interleaved_switching.slx</code>, one model for every mode, chosen by the workspace string
+      <p style="margin:0"><code>simulink/interleaved_3ph_converter.slx</code> with <code>plant = "Simscape"</code>; one model for every mode, chosen by the workspace string
         <code>converter</code>: duty step → <b>Controller</b> (MATLAB Function, 1 kHz, which IGBT is driven as in the firmware) →
         <b>MCPWM</b> (variant per firmware PWM mode; complementary gates with 2 µs dead time) → <code>half_bridge_3ph</code> (the hardware
         power stage: three IGBT + antiparallel-diode legs, phase inductors, LV and HV bus capacitors, per-phase enable switches),
         with <b>LV side</b> / <b>HV side</b> variants: DC source or load resistor. Boost: source on LV, low IGBTs switched; buck: source on
         HV, high IGBTs; bidirectional: as buck with both IGBTs, \(d_{top} = d\). Near-ideal devices (fixed \(V_D\) = <code>diode.Vf</code>,
         on-resistances, IGBT drop ≈ 0), so the differences come from the approximation. The controller sees the measurements through
-        noise + RC filter + ADC (ZOH); the comparison uses the ideal continuous signals.</p>
+        noise + RC filter (discrete, step T/30) + ADC (ZOH); the comparison uses the ideal continuous signals.
+        The GSSAM runs on the same model with <code>plant = "GSSAM"</code> (ode45) or <code>"GSSAM_expint"</code> (exact step): the
+        <b>Plant</b> variant swaps the MCPWM + power stage for the harmonic model (per-phase duty latch → state update →
+        <code>y = C(t)x</code> → the same <code>meas</code> bus), so both share the Controller, Sensors and Logging.</p>
     </div>
   </div>
 </section>
@@ -424,7 +431,7 @@ run_gssam_study</code></pre>
 
   <div class="grid g3">
     <div class="card stat"><div class="v">0.34 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
-    <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>out</sub> ripple error at order 12 (bidirectional 0.75 %, boost 1.64 %)</div></div>
+    <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (bidirectional 0.75 %, boost 1.64 %)</div></div>
     <div class="card stat"><div class="v">≈ 0.5 s</div><div class="l">GSSAM execution for 0.1 s at order 12 (switching model: 9–19 s + compile)</div></div>
   </div>
 
@@ -432,8 +439,8 @@ run_gssam_study</code></pre>
   <div class="card">
     <table>
       <tr><th class="num">Order</th><th class="num">States</th>
-          <th class="num">Bidirectional V<sub>out</sub></th><th class="num">Buck V<sub>out</sub></th>
-          <th class="num">Boost V<sub>out</sub></th><th class="num">I<sub>L</sub> (all three)</th></tr>
+          <th class="num">Bidirectional V<sub>LV</sub></th><th class="num">Buck V<sub>LV</sub></th>
+          <th class="num">Boost V<sub>HV</sub></th><th class="num">I<sub>L</sub> (all three)</th></tr>
       <tr><td class="num">1</td><td class="num">12</td><td class="num">34.0 %</td><td class="num">33.8 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
       <tr><td class="num">3</td><td class="num">28</td><td class="num">6.97 %</td><td class="num">6.66 %</td><td class="num">12.0 %</td><td class="num">2.07 %</td></tr>
       <tr><td class="num">6</td><td class="num">52</td><td class="num">2.14 %</td><td class="num">2.03 %</td><td class="num">5.29 %</td><td class="num">0.72 %</td></tr>
@@ -441,7 +448,7 @@ run_gssam_study</code></pre>
       <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>0.75 %</b></td><td class="num">1.10 %</td><td class="num">1.64 %</td><td class="num">0.34 %</td></tr>
     </table>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y − y<sub>dc</sub>) over the last periods, in % of the
-      switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, bidirectional), 3.7 A (boost); V<sub>out</sub> 74 µV (buck),
+      switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, bidirectional), 3.7 A (boost); load-side bus voltage 74 µV (buck, V<sub>LV</sub>),
       4.5 mV (boost). Order 15 gave no further gain. Studies of 2026-11-29 with <code>interleaved_switching</code>
       (<code>buck_iload_80uH_R1/20261129_151906</code>, <code>boost_iload_80uH_R1/20261129_151949</code>,
       <code>buck_bidir_iload_80uH_R1/20261129_155431</code>).</p>
@@ -457,24 +464,24 @@ run_gssam_study</code></pre>
   </div>
 
   <div class="pane on" id="res-sync"><div class="grid figs">
-    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L1</sub>. Right after the step the phase currents cross zero within the period: the dead time then acts with the current sign (the compensation is not exact there).</figcaption></figure>
+    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>LV</sub> and I<sub>L1</sub>. Right after the step the phase currents cross zero within the period: the dead time then acts with the current sign (the compensation is not exact there).</figcaption></figure>
     <figure><img src="img/bidir_IL.png" alt="Bidirectional inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM described by the low IGBT and the dead time compensated, the triangles line up.</figcaption></figure>
-    <figure><img src="img/bidir_Vout.png" alt="Bidirectional output voltage"><figcaption>V<sub>out</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
+    <figure><img src="img/bidir_Vout.png" alt="Bidirectional LV bus voltage"><figcaption>V<sub>LV</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
     <figure><img src="img/bidir_errors.png" alt="Bidirectional error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-buck"><div class="grid figs">
     <figure><img src="img/buck_averaged.png" alt="Buck averaged response"><figcaption>After the step the phase current of the switching model is clamped at zero by the diode (DCM, ≈ 23 ms) while the CCM-only GSSAM swings negative; the two rejoin once the oscillation decays.</figcaption></figure>
     <figure><img src="img/buck_IL.png" alt="Buck inductor current"><figcaption>Phase-1 inductor current over one PWM period.</figcaption></figure>
-    <figure><img src="img/buck_Vout.png" alt="Buck output voltage"><figcaption>V<sub>out</sub> over one period.</figcaption></figure>
+    <figure><img src="img/buck_Vout.png" alt="Buck LV bus voltage"><figcaption>V<sub>LV</sub> over one period.</figcaption></figure>
     <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the bidirectional mode.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-boost"><div class="grid figs">
-    <figure><img src="img/boost_averaged.png" alt="Boost averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>out</sub> and I<sub>L1</sub>.</figcaption></figure>
+    <figure><img src="img/boost_averaged.png" alt="Boost averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>HV</sub> and I<sub>L1</sub>.</figcaption></figure>
     <figure><img src="img/boost_IL.png" alt="Boost inductor current"><figcaption>Phase-1 inductor current over one PWM period: order 1 is a sinusoid, from order 6 the triangle is followed closely.</figcaption></figure>
-    <figure><img src="img/boost_Vout.png" alt="Boost output voltage"><figcaption>V<sub>out</sub>: sawtooth from the diode current pulses.</figcaption></figure>
-    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>V<sub>out</sub> ripple error stops at ≈ 1.64 % from order 12.</figcaption></figure>
+    <figure><img src="img/boost_Vout.png" alt="Boost HV bus voltage"><figcaption>V<sub>HV</sub>: sawtooth from the diode current pulses.</figcaption></figure>
+    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>V<sub>HV</sub> ripple error stops at ≈ 1.64 % from order 12.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
@@ -485,8 +492,8 @@ run_gssam_study</code></pre>
     Order 12 is the working choice: beyond it nothing improves visibly. The averaged (DC) values are the same at every order, and with
     the device on-resistance in the GSSAM the steady-state DC error is below 1 µV.</div>
   <div class="callout warn"><b>Open points</b>
-    Boost V<sub>out</sub> ripple plateau at 1.64 % (not the solver tolerance, not the on-resistance) ·
-    buck step-window V<sub>out</sub> ripple error reads ≈ 195 % although the curves overlap (probably how the metric separates ripple
+    Boost V<sub>HV</sub> ripple plateau at 1.64 % (not the solver tolerance, not the on-resistance) ·
+    buck step-window V<sub>LV</sub> ripple error reads ≈ 195 % although the curves overlap (probably how the metric separates ripple
     from a fast-moving average, not verified) · the buck leaves CCM for one oscillation after the step · in bidirectional mode the
     dead-time compensation is not exact while a phase current crosses zero within a period.</div>
 </section>
@@ -526,13 +533,13 @@ run_gssam_study</code></pre>
       <tr><td><code>symbolic/</code></td><td>Symbolic derivation: <code>interleavedConverterModel</code>, <code>approxPWM</code> (step 2), <code>approxSystemFourier</code> (step 3); also used by <code>control_design</code></td></tr>
       <tr><td><code>build_gssam.m</code></td><td>Writes <code>gssam_ss.m</code> for one order (numeric by default; <code>Source="symbolic"</code> derives it)</td></tr>
       <tr><td><code>use_gssam_order.m</code></td><td>Put exactly one generated order on the path (and its folder)</td></tr>
-      <tr><td><code>simulate_gssam.m</code></td><td>One GSSAM run from periodic steady state (<code>Method="expint"</code> or <code>"ode45"</code>, optional <code>LoadCurrent</code>)</td></tr>
-      <tr><td><code>tools/build_expint_model.m</code></td><td>Creates <code>simulink/GSSAM_expint.slx</code> from <code>GSSAM_sim.slx</code></td></tr>
+      <tr><td><code>simulate_gssam.m</code></td><td>One GSSAM run from periodic steady state (<code>Method="expint"</code> or <code>"ode45"</code>, optional <code>LoadCurrent</code>, <code>Controller</code>)</td></tr>
+      <tr><td><code>converter_simulation_input.m</code></td><td>The <code>SimulationInput</code> shared by both run functions (plant, mode, controller, initial values)</td></tr>
       <tr><td><code>simulate_switching.m</code>, <code>switching_reference.m</code></td><td>Switching model run (nominal components), cached in <code>reference/</code></td></tr>
       <tr><td><code>compare_gssam.m</code>, <code>plot_gssam_comparison.m</code>, <code>replot_gssam_study.m</code></td><td>Error metrics and figures</td></tr>
       <tr><td><code>gssam_windows.m</code>, <code>saved_runs.m</code></td><td>Comparison windows, run cache</td></tr>
       <tr><td><code>tools/test_gssam_matrices.m</code></td><td>Checks <code>gssam_matrices</code> against the symbolic model</td></tr>
-      <tr><td><code>../simulink/</code></td><td><code>GSSAM_sim.slx</code> (ode45), <code>GSSAM_expint.slx</code> (exact step), the two switching models, <code>half_bridge_3ph.slx</code>, <code>PWM_Shifter.slx</code></td></tr>
+      <tr><td><code>../simulink/</code></td><td><code>interleaved_3ph_converter.slx</code> (plant variant: Simscape, GSSAM ode45, GSSAM exact step), <code>half_bridge_3ph.slx</code>, <code>PWM_Shifter.slx</code>, <code>sensor_noise.slx</code></td></tr>
       <tr><td><code>generated/</code>, <code>results/</code>, <code>reference/</code></td><td>Generated models, studies and switching runs – not tracked by git</td></tr>
     </table>
   </div>
@@ -543,12 +550,12 @@ run_gssam_study</code></pre>
   <h2>Notes</h2>
   <div class="card">
     <ul style="margin:0;padding-left:20px">
-      <li>Device on-resistance in the GSSAM removed a 0.15 mV (buck) and 1.6 mV (boost) steady-state V<sub>out</sub> offset.</li>
+      <li>Device on-resistance in the GSSAM removed a 0.15 mV (buck) and 1.6 mV (boost) steady-state offset of the load-side bus voltage.</li>
       <li>The harmonic states have poles at \(\pm jk\omega\), damped only by \(R/L\): ode45 must follow the PWM frequency (<code>MaxStep = T/10</code>);
           expint is exact at any step. Order 10, 1.5 s: 135 s with ode45 against ≈ 5 s with expint.</li>
-      <li>Switching-model solver: ode23t, RelTol 10<sup>−8</sup>, AbsTol 10<sup>−10</sup>. With the default 10<sup>−4</sup> the 60 kHz V<sub>out</sub>
-          ripple (≈ 10<sup>−5</sup> of V<sub>out</sub>) came out 13 % low and 17° shifted.</li>
-      <li>A reduced-V<sub>out</sub> variant (only multiples-of-3 harmonics) was tested and removed: ≤ 25 % fewer states, worse right after duty updates.</li>
+      <li>Switching-model solver: ode23t, RelTol 10<sup>−8</sup>, AbsTol 10<sup>−10</sup>. With the default 10<sup>−4</sup> the 60 kHz load-side voltage
+          ripple (≈ 10<sup>−5</sup> of the voltage) came out 13 % low and 17° shifted.</li>
+      <li>A reduced load-side voltage variant (only multiples-of-3 harmonics) was tested and removed: ≤ 25 % fewer states, worse right after duty updates.</li>
       <li>Dropped (in git history): the discrete per-update model, the lookup-table variant and the solver tests.</li>
       <li>Equations are typeset with MathJax (loaded from the web); offline they show as LaTeX source.</li>
     </ul>

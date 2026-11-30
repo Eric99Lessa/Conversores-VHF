@@ -1,7 +1,7 @@
 function out_dir = use_gssam_order(order, p, options)
 %USE_GSSAM_ORDER Put exactly one generated gssam_ss.m on the MATLAB path.
 %   Every order defines a function with the same name (gssam_ss), which is
-%   what the MATLAB Function block in GSSAM_sim.slx calls. This removes all
+%   what the MATLAB Function blocks of the GSSAM plant (interleaved_3ph_converter.slx) call. This removes all
 %   generated order folders from the path and adds only the requested one.
 %
 %   out_dir = USE_GSSAM_ORDER(order, p) also returns the folder of that order:

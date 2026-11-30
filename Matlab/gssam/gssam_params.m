@@ -9,7 +9,7 @@ function p = gssam_params(converter, options)
 %   one switch driven (same VD, R_closed, R_open). The GSSAM does not model the
 %   sign change of the drop when a phase current crosses zero (light load).
 %   Every value used by the GSSAM models and by the switching model
-%   (simulink/interleaved_switching.slx, built on half_bridge_3ph.slx)
+%   (simulink/interleaved_3ph_converter.slx, Simscape plant built on half_bridge_3ph.slx)
 %   comes from this struct, so both always describe the same circuit.
 %
 %   Component values are not set here: they are read from the Simulink data
@@ -19,8 +19,13 @@ function p = gssam_params(converter, options)
 %     Capacitor="capacitor", Diode="diode", IGBT="igbt"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
-%   dictionary name and its values; p.L, p.R_L, p.C, p.VD, p.R_on are copies used by
-%   the GSSAM.
+%   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on are copies
+%   used by the GSSAM.
+%
+%   Bus voltages and capacitances are named by side (bus_sides): the source
+%   voltage is p.V_LV in the boost and p.V_HV in the buck / bidirectional mode;
+%   the GSSAM uses the capacitance of the load side (p.C_HV in the boost, p.C_LV
+%   in the buck).
 
     arguments
         converter (1,1) string {mustBeMember(converter, ["Boost", "Buck"])} = "Boost"
@@ -44,7 +49,9 @@ function p = gssam_params(converter, options)
     end
     p.L      = p.components.inductor.L;     % [H]   inductance per phase
     p.R_L    = p.components.inductor.R;     % [Ohm] inductor series resistance
-    p.C      = p.components.capacitor.C;    % [F]   output capacitance
+    p.C_LV   = p.components.capacitor.C;    % [F]   LV bus capacitance
+    p.C_HV   = p.components.capacitor.C;    % [F]   HV bus capacitance (same dictionary as LV for
+                                            %       now: the switching model reads capacitor.C for both)
     p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (fixed value: no IGBT
                                             %       datasheet data yet, see diode.sldd)
     p.R_on   = p.components.igbt.R_on;      % [Ohm] switch on-resistance
@@ -59,7 +66,8 @@ function p = gssam_params(converter, options)
     p.T_ctrl = 1/p.f_ctrl;      % [s]   duty is held (zero-order hold) between updates
 
     %% Operating point and test
-    p.Vin    = 12;              % [V]   input voltage
+    source_side = bus_sides(converter);
+    p.("V_" + source_side) = 12;% [V]   source voltage: p.V_LV (boost) or p.V_HV (buck)
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
     p.d0     = 0.40;            % duty before the step (all phases), of the main switch (low IGBT
@@ -74,25 +82,47 @@ function p = gssam_params(converter, options)
                                 %     the new duty at the next duty update (k*T_ctrl). A step
                                 %     exactly on a sample instant is ambiguous in floating point.
 
-    %% Simulation limits and logging (GSSAM_sim)
+    %% Simulation limits and logging (GSSAM plants)
     p.max_run_time = [120 1500];% [s] wall-time limit of one GSSAM run at order 1 and at order 10
                                 %   (execution only, compile not counted; linear in between, at least 60 s): order 3 ~430 s,
                                 %   order 5 ~730 s. simulate_gssam stops a run that exceeds it
-    p.log_decimation = 10;      % save the instantaneous IL, Vout (y) every N solver steps over the
+    p.log_decimation = 10;      % save the instantaneous IL, load-side V (y) every N solver steps over the
                                 %   whole run. Inside the comparison windows (gssam_windows) y is
                                 %   also saved at every step, separately (y_win)
     p.log_decimation_dc = 10;   % save the averaged (DC) values every N solver steps
-    p.rel_tol  = 1e-6;          % GSSAM_sim solver (ode45) relative tolerance
+    p.rel_tol  = 1e-6;          % GSSAM plant solver (ode45) relative tolerance
     p.abs_tol  = 1e-8;          %   absolute tolerance
     p.max_step = p.T/10;        %   maximum step [s]
 
+    %% Sensors (every plant)
+    p.f_sensor = 1000;          % [Hz] cutoff of the sensor RC filter seen by the controller (sensor_noise;
+                                %   100 Hz until 2026-11-29: too slow for the current loop). Not yet
+                                %   checked against the hardware
+    p.sensor_spp = 30;          % the RC filter is simulated as a discrete filter, exact for its input held
+    p.T_sensor = p.T/p.sensor_spp;  %   over T_sensor = T/sensor_spp [s]: much shorter than the PWM period, so
+                                %   it averages the switching ripple as the analog filter does (sampling
+                                %   it at T_ctrl would alias the ripple). The GSSAM exact step needs
+                                %   expint_spp to be a multiple of sensor_spp (fixed-step discrete solver)
+    % ADC noise, added after the RC at each conversion (sensor_noise). The firmware averages
+    % ADC_SAMPLES_PER_CH back-to-back readings (adc.c adc_read_avg): the variance of the mean of
+    % n independent readings is var/n (std/sqrt(n)); the ripple is not reduced by it (the
+    % readings span much less than a PWM period).
+    p.adc_samples = 4;          % ADC_SAMPLES_PER_CH (config.h)
+    p.adc_noise_counts = 3;     % [counts] std of one reading. PLACEHOLDER, not measured
+    adc_lsb.LV = 0.031158767346203;   % [V/count] calibration.h ADC_LIN_COEFF1 (below ADC_THR)
+    adc_lsb.HV = 0.046537663880674;   % [V/count]
+    adc_lsb.IL = 0.016355301309278;   % [A/count]
+    p.var_LV = (p.adc_noise_counts*adc_lsb.LV)^2;   % variance of one reading [V^2], [A^2]
+    p.var_HV = (p.adc_noise_counts*adc_lsb.HV)^2;
+    p.var_IL = (p.adc_noise_counts*adc_lsb.IL)^2;
+
     %% Switching model (Simscape) solver
-    p.sw_rel_tol = 1e-8;        % relative and absolute tolerance. The Vout ripple is ~1e-5 of Vout:
-    p.sw_abs_tol = 1e-10;       %   with RelTol 1e-4 (the models' own setting) the 60 kHz Vout ripple
+    p.sw_rel_tol = 1e-8;        % relative and absolute tolerance. The load-side voltage ripple is
+    p.sw_abs_tol = 1e-10;       %   ~1e-5 of the voltage: with RelTol 1e-4 (the models' own setting) the 60 kHz ripple
                                 %   came out 13 % low and 17 deg shifted from what the model's own
                                 %   inductor currents give (I_C/(j w C)); 1e-8 agrees to 0.6 %
 
-    %% Exponential integrator (GSSAM_expint, simulate_gssam Method="expint")
+    %% Exponential integrator (plant GSSAM_expint, simulate_gssam Method="expint")
     p.expint_spp = 30;          % steps per PWM period, h = T/expint_spp. Multiple of n_phases, so
                                 %   each phase takes its new duty exactly at a step boundary
     p.expint_dense_pts = 400;   % points per period when rebuilding the waveforms between

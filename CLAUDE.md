@@ -18,25 +18,43 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
 - Simulink edits: model_edit tools; save after each structural edit (MATLAB can crash on this machine).
   Subsystem references (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`) are shared with `boost_control.slx`:
   changing them changes that model too.
+- Low memory (7.6 GB RAM): MATLAB crashes when it runs out. Keep only one Simulink model open at a time
+  unless the task needs more; save and close a model before opening the next, `load_system` (no editor)
+  when only reading/auditing, close what you opened when done. Short check runs; restart MATLAB before
+  long runs.
 - Component values come from data dictionaries (`Matlab/components/*.sldd`), never hard-coded in blocks.
 
 ## Converter conventions (decided, don't revisit without new data)
-- One switching test model, `Matlab/simulink/interleaved_switching.slx`, on the power stage
-  `half_bridge_3ph.slx` (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors). The workspace
-  string `converter` = "Boost" | "Buck" | "Bidirectional" selects the LV/HV side variants (source or load),
-  the Controller's duty logic and the MCPWM variant. `simulate_switching` sets it from `p`.
+- One test model, `Matlab/simulink/interleaved_3ph_converter.slx`: Controller → Plant → `meas` → Logging,
+  Sensors → `adc` back to the Controller. The workspace string `plant` = "Simscape" | "GSSAM" |
+  "GSSAM_expint" selects the Plant variant: the switching model on the power stage `half_bridge_3ph.slx`
+  (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors), or the GSSAM (ode45 / exact
+  step), all with the same `duty` → `meas` interface. The workspace string `converter` = "Boost" | "Buck" |
+  "Bidirectional" selects the LV/HV side variants (source or load), the Controller's duty logic and the
+  MCPWM variant. `simulate_switching` (Simscape) and `simulate_gssam` (GSSAM) set both from `p`
+  (`gssam/converter_simulation_input.m`).
+- Bus quantities are named by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`common/bus_sides.m`).
+  Boost: source on LV, load (capacitor state) on HV; Buck / Bidirectional: source on HV, load on LV. `p` has
+  only the source side's voltage (`p.V_LV` or `p.V_HV`) and both capacitances; results have `V_LV` and `V_HV`.
 - Duty convention: `p.d0`/`p.d1` are the main switch's duty (low IGBT in boost, high IGBT in buck); in
   bidirectional mode d = d_top, d_bot = 1 - d.
 - The ESP32 MCPWM in complementary mode drives the LOW IGBT on output A (its pulse starts the period); the
   high gate is the complement, with dead time 2 µs (`PWM_DEADTIME_RED/FED = 20`). The simulation reproduces
   this, so the bidirectional GSSAM uses `switch_mode = 1` (NC: u = low IGBT, duty 1 - d).
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
-- Dead-time compensation (`D_top = d - sign(IL)*t_dead/T`) exists only in the simulation's Controller. Not in
+- Dead-time compensation (`D_top = d - sign(IL)*t_dead/T`) exists only in the simulation's Controller, and
+  only with the Simscape plant (`t_dead = 0` for a GSSAM plant, which has no dead time). Not in
   the firmware until bench tests (would need a ramp instead of sign, a calibrated magnitude, and the model /
   observer fed with the uncompensated d).
 - The GSSAM only ever gets the measured load current as input, never load parameters.
 - Measurements: continuous, noiseless signals for logging/ripple; the controller sees them through
-  `sensor_noise` (continuous RC, no direct feedthrough, which breaks the algebraic loop) + ZOH (ADC).
+  `sensor_noise` (RC filter, discrete: exact for its input held over `p.T_sensor = T/30`, short enough to
+  average the switching ripple like the analog filter; no direct feedthrough, which breaks the algebraic
+  loop; then the ADC noise, variance of one reading / `p.adc_samples` as the firmware averages readings)
+  + ZOH (ADC). Controller and Sensors are discrete, so the exact-step GSSAM runs on a fixed-step discrete
+  solver.
+- `simulink/legacy/boost_control.slx` is being retired (`interleaved_3ph_converter` replaces it): shared subsystems may
+  change without keeping it working.
 
 ## Firmware (`Firmware/`, ESP-IDF 4.4)
 - Modes in `main/config.h` (`PWM_MODE_BOOST/BUCK/COMPLEMENTARY`); keep the simulation's Controller and MCPWM
@@ -45,17 +63,22 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   `Firmware/build/compile_commands.json` (its paths point to the old folder
   `/home/eric/Documents/Poli/VHF/Conversores`; map them), once per `PWM_MODE`.
 
-## Simulink diagram layout (the user's style)
-- Main signal path in one row, left to right: command → Controller → MCPWM (modulator) → power stage →
-  measurement bus → logging.
-- The power stage is the central, largest block.
-- Physical (Simscape) elements sit beside the physical ports they connect to, flipped so their ports face
-  them (sources/loads, Solver Configuration).
-- Feedback paths run right to left below the main path, with their blocks flipped (e.g. Sensors).
-- Utilities (Clock, t_end, progress printer) above the main path, out of the signal flow.
-- Outputs/logging at the right end, below the main path.
-- Signals between subsystems travel on named buses (`meas`, `adc`, `duty`); Bus Creators/Selectors as tall
-  as the ports they collect, right next to that block.
-- Inside subsystems: inports left, outports right; Bus Selector right after the inport, Bus Creator right
-  before the outport; constants/mode parameters below the main computation; several sinks stacked at the
-  right edge.
+## Simulink models: always use the Simulink skills
+- **Before creating, editing, rearranging or reviewing any `.slx` file, load both project skills**
+  (in `.claude/skills/`), alongside the MathWorks `building-simulink-models` /
+  `arranging-simulink-layouts` skills:
+  - `simulink-diagram-design`: general diagram rules, project-independent (signal flow left to right,
+    feedback below, naming, buses, no algebraic loops, no literals, hierarchy, Simscape placement;
+    based on the MAB guidelines) and the audit script `scripts/audit_simulink_model.m`.
+  - `conversores-simulink`: this project's conventions (Controller → Plant (MCPWM → `half_bridge_3ph`, or
+    the GSSAM) → `meas` path, `plant` variants, LV/HV sides, U/V/W phases, `meas`/`adc`/`duty` buses, `p` and component dictionaries,
+    `converter` variants, shared subsystem files, how to run the checks here).
+- Finish every model edit with the audit (including the algebraic-loop check with
+  `SimulationInput=simulate_switching(p, SimulationInputOnly=true)`, and `simulate_gssam(order, p,
+  SimulationInputOnly=true)` for the GSSAM plants) and `model_check`; fix new
+  findings, report pre-existing ones. No algebraic loops: models set the loop diagnostic to error.
+- Project-wide audit: `Matlab/simulink_audit/` (`run_model_audit` writes `report.md` / `findings.csv`;
+  status `open` = something wrong; exceptions only in `accepted_findings.csv`, with a reason and the
+  user's agreement). Rerun it after model changes and commit the report with them.
+- `Matlab/simulink/legacy/`: models no longer maintained (`boost_control` and what only it uses). Don't
+  fix them; new work goes in `interleaved_3ph_converter`.

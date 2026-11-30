@@ -24,13 +24,13 @@ for N = orders
     errA = 0; errB = 0;
     for r = 1:n_duties
         d = 0.05 + 0.9*rand(p.n_phases, 1);
-        [A_sym, B_sym] = gssam_ss(d, p.L, p.C, p.R_L, p.R_load, p.T);
+        [A_sym, B_sym] = gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T);
         [A_num, B_num] = gssam_matrices(d, N, p);
         errA = max(errA, norm(A_num - A_sym, 'fro')/norm(A_sym, 'fro'));
         errB = max(errB, norm(B_num - B_sym, 'fro')/norm(B_sym, 'fro'));
     end
     d = 0.5*ones(p.n_phases, 1);
-    t_sym = timeit(@() gssam_ss(d, p.L, p.C, p.R_L, p.R_load, p.T), 2);
+    t_sym = timeit(@() gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T), 2);
     t_num = timeit(@() gssam_matrices(d, N, p), 2);
     ok = errA < tol && errB < tol;
     fprintf("  order %2d (%2d states): max rel. error A %.1e, B %.1e | %s | gssam_ss %8.2f ms, numeric %6.3f ms (%5.0fx)\n", ...
@@ -45,19 +45,22 @@ cases = combinations(["Boost", "Buck"], [0 1], [2 3], [1 2]);
 cases.Properties.VariableNames = ["converter", "switch_mode", "n_phases", "order"];
 res2 = cases;
 res2.err_A = nan(height(cases), 1); res2.err_B = res2.err_A; res2.ok = false(height(cases), 1);
-syms Vin VD I_load L C R_L R_load T real
+syms VD I_load L R_L R_load T real
 for c = 1:height(cases)
     q = p;
     q.converter = cases.converter(c); q.switch_mode = cases.switch_mode(c);
+    [source_side, load_side] = bus_sides(q);          % symbols of interleavedConverterModel
+    q.("V_" + source_side) = 12;
+    V_src = sym("V_" + source_side, 'real');  C = sym("C_" + load_side, 'real');
     q.n_phases = cases.n_phases(c);   N = cases.order(c);
     X_dot = interleavedConverterModel(q.n_phases, N, q.converter, q.switch_mode, true);
     n_states = (2*N + 1)*(q.n_phases + 1);
     X = sym('X', [n_states 1]);  dsym = sym('d', [q.n_phases 1]);
-    A_s = jacobian(X_dot, X);  B_s = jacobian(X_dot, [Vin; VD; I_load]);
+    A_s = jacobian(X_dot, X);  B_s = jacobian(X_dot, [V_src; VD; I_load]);
     errA = 0; errB = 0;
     for r = 1:5
         d = 0.05 + 0.9*rand(q.n_phases, 1);
-        vals = [d; q.L; q.C; q.R_L; q.R_load; q.T];
+        vals = [d; q.L; load_capacitance(q); q.R_L; q.R_load; q.T];
         A_sym = double(subs(A_s, [dsym; L; C; R_L; R_load; T], vals));
         B_sym = double(subs(B_s, [dsym; L; C; R_L; R_load; T], vals));
         [A_num, B_num] = gssam_matrices(d, N, q);

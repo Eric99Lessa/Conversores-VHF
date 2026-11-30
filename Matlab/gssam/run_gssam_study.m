@@ -1,12 +1,13 @@
 %% GSSAM study: how many harmonics does the averaged model need?
 % Builds the GSSAM of the interleaved converter for the chosen approximation
 % orders, simulates it, simulates the same converter with Simscape switching
-% components (simulink/interleaved_switching.slx) and compares them.
-% The duty is updated at p.f_ctrl in every model.
+% components and compares them. Both run on simulink/interleaved_3ph_converter.slx
+% (same Controller, Sensors and Logging), with its Plant variant chosen by the
+% workspace string plant. The duty is updated at p.f_ctrl in every run.
 %
-% GSSAM model (A(d), B(d) from gssam_ss), chosen by `method` below:
-%   simulink/GSSAM_expint.slx: exact discrete step (exponential integrator), or
-%   simulink/GSSAM_sim.slx:    continuous, integrated by ode45.
+% GSSAM plant (A(d), B(d) from gssam_ss), chosen by `method` below:
+%   "expint": plant GSSAM_expint, exact discrete step (exponential integrator), or
+%   "ode45":  plant GSSAM, continuous, integrated by ode45.
 % Switching model: loaded from gssam/reference/ when a run with the same
 % parameters was saved (switching_reference), simulated otherwise.
 %
@@ -28,8 +29,8 @@ if load_model == "current"
     p.gssam_load = "current";   % only then, so saved resistor runs still match
 end
 orders = [1 3 6 9 12];  % approximation orders to compare
-method = "expint";      % "expint": exact discrete step T/p.expint_spp (simulink/GSSAM_expint.slx)
-                        % "ode45":  continuous model integrated by ode45 (simulink/GSSAM_sim.slx)
+method = "expint";      % "expint": exact discrete step T/p.expint_spp (plant GSSAM_expint)
+                        % "ode45":  continuous model integrated by ode45 (plant GSSAM)
 rebuild = false;        % true: derive the symbolic models again even if they exist
 rerun_switching = false;% true: simulate the switching model again even if a run with the same
                         % parameters is saved in reference/ (e.g. after changing the Simulink model)
@@ -120,8 +121,8 @@ end
 %% 3. Compare
 fprintf("[3/%d] Comparing with the switching model\n", n_steps);
 metrics = compare_gssam(gssam, sw, p);
-fprintf("\nSwitching ripple (p-p, final steady state): IL1 = %.3g A, Vout = %.3g V\n", ...
-        metrics.Properties.UserData.ripple_IL, metrics.Properties.UserData.ripple_Vout);
+fprintf("\nSwitching ripple (p-p, final steady state): IL1 = %.3g A, V_%s = %.3g V\n", ...
+        metrics.Properties.UserData.ripple_IL, metrics.Properties.UserData.V_side, metrics.Properties.UserData.ripple_V);
 disp(metrics);
 fprintf("Switching model: %.1f s\n", metrics.Properties.UserData.switching_time);
 

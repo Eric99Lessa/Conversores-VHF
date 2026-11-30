@@ -14,7 +14,7 @@ function w = gssam_windows(p)
 %   Figure windows (plot_gssam_comparison), one PWM period each:
 %     w.plot_initial, w.plot_step (centred on t_upd), w.plot_final
 %
-%   w.log  where simulink/GSSAM_sim.slx saves y at every solver step (y_win):
+%   w.log  where the GSSAM plant saves y at every solver step (y_win):
 %          all windows above plus T/2 of margin. Everywhere else y is saved
 %          every p.log_decimation steps only.
 

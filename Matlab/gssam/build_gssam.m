@@ -3,8 +3,11 @@ function info = build_gssam(order, p, options)
 %   info = BUILD_GSSAM(order, p) derives the symbolic GSSAM with
 %   interleavedConverterModel and writes it as a numeric function
 %
-%       [A, B] = gssam_ss(d, L, C, R_L, R_load, T)      x_dot = A*x + B*[Vin; VD; I_load]
+%       [A, B] = gssam_ss(d, L, C, R_L, R_load, T)      x_dot = A*x + B*[V_src; VD; I_load]
 %
+%   C is the load-side bus capacitance (load_capacitance(p): C_HV in the boost,
+%   C_LV in the buck) and V_src the source-side bus voltage (source_voltage(p):
+%   V_LV in the boost, V_HV in the buck), see bus_sides.
 %   R_L may be [R_L, R_closed, R_open] (inductor + device on-resistances, numeric files only).
 %
 %   to gssam/generated/<circuit>/order_<order>/gssam_ss.m. The file is reused
@@ -59,8 +62,11 @@ function info = build_gssam(order, p, options)
 
     X = sym('X', [info.n_states 1]);
     d = sym('d', [p.n_phases 1]);
-    syms Vin VD I_load L C R_L R_load T real
-    u = [Vin; VD; I_load];
+    [source_side, load_side] = bus_sides(p);
+    syms VD I_load L R_L R_load T real
+    V_src = sym("V_" + source_side, 'real');       % symbols of interleavedConverterModel
+    C = sym("C_" + load_side, 'real');
+    u = [V_src; VD; I_load];
 
     A = jacobian(X_dot, X);
     B = jacobian(X_dot, u);
@@ -82,6 +88,8 @@ end
 function write_numeric(file, order, p)
 %WRITE_NUMERIC gssam_ss.m of one order that calls gssam_matrices (same interface
 %   as the symbolic file; the circuit topology is fixed in the file).
+    [~, load_side] = bus_sides(p);
+    C_field = "C_" + load_side;
     lines = [
         "function [A, B] = gssam_ss(d, L, C, R_L, R_load, T)"
         "%GSSAM_SS A(d), B(d) of the GSSAM, order " + order + ", " + p.converter + ", " + ...
@@ -90,7 +98,7 @@ function write_numeric(file, order, p)
         "%   gssam/gssam_matrices.m (numerical harmonic balance)."
         "p = struct('converter', """ + p.converter + """, 'switch_mode', " + p.switch_mode + ...
             ", 'n_phases', " + p.n_phases + ", ..."
-        "           'L', L, 'C', C, 'R_L', R_L, 'R_load', R_load, 'T', T);"
+        "           'L', L, '" + C_field + "', C, 'R_L', R_L, 'R_load', R_load, 'T', T);   % C: load-side bus"
         "[A, B] = gssam_matrices(d, " + order + ", p);"
         "end"
         ];

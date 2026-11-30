@@ -1,6 +1,6 @@
 function dev = component_deviation(mode, options)
 %COMPONENT_DEVIATION Per-phase deviations of the components of the switching models.
-%   The switching model (simulink/interleaved_switching.slx) computes each value as
+%   The switching model (simulink/interleaved_3ph_converter.slx) computes each value as
 %   nominal * (1 + tol * deviation), e.g. the inductor of phase k:
 %
 %     l = inductor.L * (1 + inductor.tol.L * deviation.inductor.L(k))

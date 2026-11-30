@@ -9,9 +9,9 @@ function [J, R, jac_X, g, xi] = DE2pH(X_dot)
 
     %% Define Hamiltonian and jacobian
     if integrator
-        mult_X = sqrt([L*ones(n_phases, 1); C; 1/Ki]);
+        mult_X = sqrt([L*ones(n_phases, 1); C_load; 1/Ki]);   % C_load: load-side bus (recoverVarsExpr)
     else
-        mult_X = sqrt([L*ones(n_phases, 1); C]);
+        mult_X = sqrt([L*ones(n_phases, 1); C_load]);
     end
     Q = diag(mult_X);
 

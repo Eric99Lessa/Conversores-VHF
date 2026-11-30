@@ -12,7 +12,7 @@ Ts = 1/fs;
 %% Simulation - Teste 3 fases
 voltage_source = "DC";
 converter_mode = 0;
-control_str = "Open"; % "IDAPBC" "Krasovskii" "CascadeModelBased" "CascadeModelFree" "Open"
+control_str = "Open"; % "IDAPBC" "Krasovskii" "FeedbackLinearization" "FeedbackLinearizationModelFree" "Open"
 control_mode = map_control(control_str);
 var_LV = 0.1^2;
 var_HV = 0.1^2;

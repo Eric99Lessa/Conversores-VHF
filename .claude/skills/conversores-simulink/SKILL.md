@@ -1,0 +1,121 @@
+---
+name: conversores-simulink
+description: Conventions specific to the Conversores project's Simulink models (Matlab/*.slx) — interleaved converter signal path, LV/HV side naming, U/V/W phases, meas/adc/duty buses, p and component dictionaries, converter variants, shared subsystem files, simulate_switching checks. Use together with simulink-diagram-design (the general rules) whenever creating, editing, rearranging or reviewing a model in this repository.
+---
+
+# Conversores Simulink conventions
+
+Load **`simulink-diagram-design` first**: it holds the general rules (layout, naming, buses,
+algebraic loops, parameters, hierarchy, Simscape) and the audit script. This skill only adds what is
+specific to this project. The reference model is `Matlab/simulink/interleaved_3ph_converter.slx`.
+
+## Workflow in this project
+
+1. `openProject("Matlab/Conversores.prj")` first. New model files go in with the project API
+   (`addFile`), then `runChecks(currentProject)`; add them to the table in `Matlab/README.md`
+   (and `gssam/docs/index.html` if they belong to the GSSAM).
+2. Shared subsystem files: `half_bridge_3ph`, `sensor_noise`, `PWM_Shifter` (used by
+   the Simscape plant of `interleaved_3ph_converter` and by `legacy/boost_control`, which is being retired and may break).
+   `Matlab/simulink/legacy/` holds the unmaintained models (`boost_control`, `controller`,
+   `load_model`, `generator`, `simscape_model`, `boost_interleaved`): don't fix them, don't build on
+   them.
+3. **Memory (this PC has 7.6 GB RAM + 2 GB swap; MATLAB crashes when it runs out):**
+   - Save after each structural edit.
+   - **Only one model open at a time** unless the task needs two (e.g. a top model and the
+     subsystem file being edited). Before opening another model, save and `close_system` the
+     previous one; close what you opened when done (check `get_param(m, 'Dirty')` first: never
+     discard the user's unsaved changes).
+   - Prefer `load_system` over `open_system` (no editor window) when only reading or auditing a
+     model; open the editor only for the model being edited.
+   - Don't open subsystem-reference files (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`) on
+     their own unless editing them.
+   - Keep check simulations short (`p.t_end = 5e-3`); restart MATLAB (`exit`; the MCP server
+     starts a new session) before long runs or once it has grown past ~4 GB.
+4. Audit:
+   ```matlab
+   addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
+   p = gssam_params("Boost");                                    % "Buck"; Bidirectional=true
+   simIn = simulate_switching(p, SimulationInputOnly=true);       % or Controller=controller_settings(p, Mode="PI", ...)
+   % GSSAM plants: simIn = simulate_gssam(3, p, Method="ode45" | "expint", SimulationInputOnly=true)
+   audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
+   audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
+   ```
+   Run the loop check in each configuration touched: plants Simscape, GSSAM, GSSAM_expint; Boost,
+   Buck, Bidirectional; open loop and closed loop (PI, feedback linearization, observer on).
+5. Project-wide: `run_model_audit` (`Matlab/simulink_audit/`, see its README) regenerates
+   `report.md` / `findings.csv` for every model; `open` findings are problems. Exceptions go in
+   `accepted_findings.csv` with a reason, only with the user's agreement. Commit the regenerated
+   report with the model change.
+6. Behaviour-neutral edits: simulate a short run (`p.t_end = 5e-3`) of Boost and Buck before and
+   after (each plant touched: `simulate_switching`, `simulate_gssam(3, p, Method=...)`) and compare
+   `res.IL`, `res.V_LV`, `res.V_HV`: they must be identical.
+
+## Signal path and layout
+
+- Top level of `interleaved_3ph_converter`: duty / current reference → **Controller** (inputs
+  `d_cmd`, `IL_ref`, `adc`: the feedback enters the lowest port) → **Plant** (central, largest;
+  Variant Subsystem on `plant`, `duty` bus in, `meas` bus out) → **Logging**. Sensors
+  (`sensor_noise`, flipped) feed back below, right to left, into the Controller as the `adc` bus.
+- Simscape plant: `duty` → **MCPWM** (modulator, variant per mode) → **power stage**
+  `half_bridge_3ph` (central, largest) → `meas` Bus Creator → outport.
+- GSSAM plant: `duty` → Duty of u → Per-phase PWM latch → bus `inputs` (`d`, `u`) → State update
+  (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`) → GSSAM meas → `meas`.
+  Each logger that needs the time window has its own Clock + In log window beside it.
+- LV side / HV side subsystems (source or load) sit left of the power stage, each level with the
+  physical port it connects to; the Solver Configuration beside the LV connection.
+- Utilities above the main path, each right above the block it feeds (Clock and `t_end` next to
+  the Progress printer / Controller that use them), not gathered in a corner.
+- No crossing lines: e.g. order Bus Creator / Selector elements as the ports they face.
+- Inside `half_bridge_3ph`: gate-signal split top left, the three legs U, V, W stacked top to
+  bottom with identical internal layout, LV side left, HV side right, outputs at the right edge
+  through local Goto/From (`V_LV`, `V_HV`, `IL_U..W`, `I_LV`, `I_HV`). Physical nodes reached
+  from across a leg use Connection Labels (`HV`, `LV`, `SW_U..W`: the gate driver's emitter
+  reference to the switch node), so no physical line crosses the leg.
+
+## Names
+
+- **Bus quantities by side, never in/out**: `V_LV`, `V_HV`, `C_LV`, `C_HV`, `I_LV`, `I_HV`
+  (`common/bus_sides.m`). Boost: source on LV, load on HV; Buck / Bidirectional: source on HV,
+  load on LV.
+- Phase currents `IL` (vector) and `IL_U`, `IL_V`, `IL_W`; phases **U, V, W** in that order
+  (U at 0, V at T/3, W at 2T/3, as the firmware). Leg blocks `High U`, `Low U`, `L_U`,
+  `Enable U`, `Gate driver high U`; gate tags `D_Utop`, `D_Ubot`.
+- Buses: `meas` (continuous, noiseless measurements), `adc` (what the controller sees: through
+  `sensor_noise` + ZOH), `duty` (`D_bot`, `D_top`), `inputs` (GSSAM: `d`, `u`). The `meas`
+  element names are the result fields of `simulate_switching` (`res.V_HV`, ...); every plant
+  produces the same `meas` (conventions of `half_bridge_3ph`).
+- Duty: `d` is the main switch's duty (low IGBT in boost, high IGBT in buck); bidirectional
+  d = d_top, d_bot = 1 − d; MCPWM output A drives the LOW IGBT.
+
+## Parameters and data
+
+- Component values: data dictionaries `Matlab/components/*.sldd`, linked through
+  `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
+- Run values: `p` (`gssam_params`), plus the variables `converter_simulation_input` sets
+  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `IL0`, `V_LV0`, `V_HV0`) and, for the GSSAM,
+  `simulate_gssam` (`gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
+  computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
+- Selectors: workspace strings `plant` = "Simscape" | "GSSAM" | "GSSAM_expint" (Plant and State
+  update variants) and `converter` = "Boost" | "Buck" | "Bidirectional" (LV / HV side, Controller
+  duty logic, MCPWM).
+- Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in
+  `Matlab/simulink_audit/accepted_findings.csv`.
+- `1*(n_phases >= k)` in the phase-enable constants is the one expression left in a dialog.
+
+## Algebraic loops here
+
+- `interleaved_3ph_converter` has the loop diagnostics set to error. The measurement → controller
+  loop is broken physically by `sensor_noise` (discrete RC, forward Euler: no direct feedthrough)
+  and the ADC ZOH; keep it that way (no delays added to silence a loop).
+
+## Simscape here
+
+- Simscape plant: `ode23t` (the model's own solver), Simscape network on the global solver (local
+  solver off). Don't change without saying so: it changes the results compared in the GSSAM study.
+  `simulate_gssam` sets the solver of the GSSAM runs (ode45, or fixed-step discrete with step `h`).
+- The GSSAM only gets the measured load current as input, never load parameters.
+
+## Docs
+
+- Docs and comments in English. Keep `Matlab/README.md`, `gssam/README.md` and
+  `gssam/docs/index.html` in step with model changes.

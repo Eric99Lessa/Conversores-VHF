@@ -12,9 +12,11 @@ function [d_num, d_den, Kj_sol, Kr_sol, Ki_sol] = controlLawIDAPBCExpr(X_dot, in
     % [IL_ref, ~] = refExpr(X_dot);
 
     %% Add integrator
+    % V_load, V_load_ref: load-side bus voltage and its reference (recoverVarsExpr)
     if integrator
-        syms Ki Vout_ref positive
-        X_dot = [X_dot; X(n + 1) - Vout_ref];
+        syms Ki positive
+        assumeAlso(V_load_ref > 0);
+        X_dot = [X_dot; X(n + 1) - V_load_ref];
     end
 
     %% Get the pH matrixes
@@ -22,14 +24,15 @@ function [d_num, d_den, Kj_sol, Kr_sol, Ki_sol] = controlLawIDAPBCExpr(X_dot, in
 
     %%
     syms Kr Kj positive
-    syms e_Vout int_eVout real
+    e_V = sym("e_" + string(V_load), 'real');          % V_load error
+    int_eV = sym("int_e" + string(V_load), 'real');    % its integral
     syms e_IL [n, 1] real
     assume(Kr > 1); assume(Kj > 1);
 
-    err = [e_IL; e_Vout];
+    err = [e_IL; e_V];
     if integrator
-        X = [X; int_eVout];
-        err = [err; int_eVout];
+        X = [X; int_eV];
+        err = [err; int_eV];
     end
 
     %%
@@ -86,8 +89,7 @@ function [d_num, d_den, Kj_sol, Kr_sol, Ki_sol] = controlLawIDAPBCExpr(X_dot, in
     d_sol = simplify(d_sol);
 
     syms IL [n 1]
-    syms Vout
-    d_sol = subs(d_sol, X(1:n+1), [IL; Vout]);
+    d_sol = subs(d_sol, X(1:n+1), [IL; V_load]);
     [d_num, d_den] = numden(d_sol);
     
     d_num = simplify(d_num);
