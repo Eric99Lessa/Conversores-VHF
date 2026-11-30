@@ -79,7 +79,7 @@ title(sprintf("Run time, %.2f s simulated", p.t_end));
 nexttile
 names = T.plant(2:end);
 bar(categorical(names, names), [T.ripple_final_err_IL(2:end), T.ripple_final_err_V(2:end)]);
-legend("IL_U", V, 'Location', 'northeast'); ylabel("RMS ripple error, final window [% of p-p]"); grid on;
+legend("I_{L,U}", "V_{" + V_side + "}", 'Location', 'northeast'); ylabel("RMS ripple error, final window [% of p-p]"); grid on;
 title("Accuracy against Simscape");
 saveas(f, fullfile(out_dir, "benchmark.png"));
 fprintf("Results saved to %s\n", out_dir);

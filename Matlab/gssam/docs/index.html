@@ -109,7 +109,7 @@
 <nav><div class="wrap">
   <a href="#run">Run</a><a href="#switched">1 · Switched models</a><a href="#fourier">2 · PWM spectrum</a>
   <a href="#balance">3 · Harmonic balance</a><a href="#perconv">4 · Per converter</a><a href="#realbasis">5 · Real form</a>
-  <a href="#sim">6 · Simulation</a><a href="#results">Results</a><a href="#components">Components</a>
+  <a href="#sim">6 · Simulation</a><a href="#results">Results</a><a href="#benchmark">Benchmark</a><a href="#components">Components</a>
   <a href="#files">Files</a><a href="#notes">Notes</a>
 </div></nav>
 
@@ -420,7 +420,12 @@ run_gssam_study</code></pre>
         noise + RC filter (discrete, step T/30) + ADC (ZOH); the comparison uses the ideal continuous signals.
         The GSSAM runs on the same model with <code>plant = "GSSAM"</code> (ode45) or <code>"GSSAM_expint"</code> (exact step): the
         <b>Plant</b> variant swaps the MCPWM + power stage for the harmonic model (per-phase duty latch → state update →
-        <code>y = C(t)x</code> → the same <code>meas</code> bus), so both share the Controller, Sensors and Logging.</p>
+        <code>y = C(t)x</code> → the same <code>meas</code> bus), so both share the Controller, Sensors and Logging.
+        A second switching plant, <code>plant = "SPS"</code> (<code>simulate_switching(p, Plant="SPS")</code>), keeps the same MCPWM and
+        swaps the power stage for <code>half_bridge_3ph_sps</code>, built with the older Specialized Power Systems blocks (powergui
+        Continuous). It needs 100 kΩ resistive snubbers on the devices (<code>p.sps_R_snubber</code>), a 1 µΩ resistor in series with the
+        DC source (<code>p.sps_R_source</code>; SPS rejects an ideal source across a capacitor), and starts at \(t = T_{ctrl}\) (at \(t = 0\)
+        the PWM phase delay makes the solver step collapse); it always runs the three phases.</p>
     </div>
   </div>
 </section>
@@ -432,7 +437,7 @@ run_gssam_study</code></pre>
   <div class="grid g3">
     <div class="card stat"><div class="v">0.34 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
     <div class="card stat"><div class="v">1.1 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (bidirectional 0.75 %, boost 1.64 %)</div></div>
-    <div class="card stat"><div class="v">≈ 0.5 s</div><div class="l">GSSAM execution for 0.1 s at order 12 (switching model: 9–19 s + compile)</div></div>
+    <div class="card stat"><div class="v">9×</div><div class="l">Faster execution than Simscape: exact-step GSSAM, order 12, 0.1 s (4.2 s against 37.7 s; SPS 13.0 s) – <a href="#benchmark">plant benchmark</a></div></div>
   </div>
 
   <h3>Final steady-state ripple error vs order</h3>
@@ -485,8 +490,37 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
-    <figure><img src="img/bidir_timing.png" alt="Run time by part"><figcaption>Time of one run by part (bidirectional). Execution: 0.3–0.6 s for the GSSAM against 18.5 s for the switching model (9–10 s in boost and buck, without dead time); compile dominates the GSSAM runs.</figcaption></figure>
+    <figure><img src="img/bidir_timing.png" alt="Run time by part"><figcaption>Time of one run by part (bidirectional), study of 2026-11-29 with the previous separate models. Execution: 0.3–0.6 s for the GSSAM against 18.5 s for the switching model (9–10 s in boost and buck, without dead time); compile dominates the GSSAM runs. For the current single model see the <a href="#benchmark">plant benchmark</a>.</figcaption></figure>
   </div></div>
+
+  <h3 id="benchmark">Plant benchmark <span class="tag">2026-11-30 · <code>benchmark_plants.m</code></span></h3>
+  <div class="card">
+    <p style="margin:0 0 10px">Every <b>Plant</b> variant of <code>interleaved_3ph_converter</code> on the study case (bidirectional buck, 80 µH,
+      measured load current, duty step), 0.1 s simulated, one after the other in a fresh MATLAB session. Errors against Simscape, as in
+      <code>compare_gssam</code>: DC error RMS over the whole run, ripple error RMS in the final window (% of the ripple peak-to-peak).</p>
+    <table>
+      <tr><th>Plant</th><th class="num">States</th><th class="num">Compile [s]</th><th class="num">Execution [s]</th><th class="num">Total [s]</th>
+          <th class="num">DC err I<sub>L</sub> [A]</th><th class="num">DC err V<sub>LV</sub> <span style="text-transform:none">[mV]</span></th>
+          <th class="num">Ripple err I<sub>L</sub></th><th class="num">Ripple err V<sub>LV</sub></th></tr>
+      <tr><td>Simscape (reference)</td><td class="num">–</td><td class="num">460.4</td><td class="num">37.7</td><td class="num">503.0</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td></tr>
+      <tr><td>SPS</td><td class="num">–</td><td class="num">28.7</td><td class="num">13.0</td><td class="num">42.4</td><td class="num">0.037</td><td class="num">5.8</td><td class="num">0.20 %</td><td class="num">0.64 %</td></tr>
+      <tr><td>GSSAM ode45, order 3</td><td class="num">28</td><td class="num">16.8</td><td class="num">6.8</td><td class="num">24.7</td><td class="num">0.208</td><td class="num">37.0</td><td class="num">2.07 %</td><td class="num">7.00 %</td></tr>
+      <tr><td>GSSAM ode45, order 12</td><td class="num">100</td><td class="num">10.6</td><td class="num">19.0</td><td class="num">29.9</td><td class="num">0.208</td><td class="num">37.0</td><td class="num">0.34 %</td><td class="num">0.64 %</td></tr>
+      <tr><td>GSSAM exact step, order 3</td><td class="num">28</td><td class="num">5.8</td><td class="num">1.4</td><td class="num">7.8</td><td class="num">0.208</td><td class="num">37.0</td><td class="num">2.07 %</td><td class="num">6.95 %</td></tr>
+      <tr class="best"><td><b>GSSAM exact step, order 12</b></td><td class="num">100</td><td class="num">3.8</td><td class="num"><b>4.2</b></td><td class="num"><b>8.6</b></td><td class="num">0.208</td><td class="num">37.0</td><td class="num">0.34 %</td><td class="num">0.71 %</td></tr>
+    </table>
+    <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">Simscape's compile time is the first compile of the session (15–60 s in warm
+      sessions earlier the same day), so execution is the fairer comparison: SPS 2.9× faster than Simscape, exact step order 12 9×, ode45
+      order 12 2×. Results in <code>results/benchmarks/20261130_170239</code>.</p>
+  </div>
+  <div class="grid figs" style="margin-top:12px">
+    <figure><img src="img/benchmark.png" alt="Plant benchmark: run time and accuracy"><figcaption>Left: compile and execution time of each plant. Right: final-window ripple error against Simscape.</figcaption></figure>
+  </div>
+  <div class="callout ok"><b>Reading the benchmark</b>
+    SPS matches Simscape closely (DC 37 mA, ripple 0.2 % / 0.6 %): the two switching models differ only in device details (snubbers, gate
+    model). The GSSAM's DC error (0.21 A, 37 mV RMS over the whole run) is the same at every order, so it comes from the averaged model
+    itself, not from the truncation (e.g. the diode drop while a phase current crosses zero within a period after the step); its ripple
+    error falls from 2 % to 0.34 % with the order.</div>
 
   <div class="callout ok"><b>Takeaways</b>
     Order 12 is the working choice: beyond it nothing improves visibly. The averaged (DC) values are the same at every order, and with
@@ -535,11 +569,12 @@ run_gssam_study</code></pre>
       <tr><td><code>use_gssam_order.m</code></td><td>Put exactly one generated order on the path (and its folder)</td></tr>
       <tr><td><code>simulate_gssam.m</code></td><td>One GSSAM run from periodic steady state (<code>Method="expint"</code> or <code>"ode45"</code>, optional <code>LoadCurrent</code>, <code>Controller</code>)</td></tr>
       <tr><td><code>converter_simulation_input.m</code></td><td>The <code>SimulationInput</code> shared by both run functions (plant, mode, controller, initial values)</td></tr>
-      <tr><td><code>simulate_switching.m</code>, <code>switching_reference.m</code></td><td>Switching model run (nominal components), cached in <code>reference/</code></td></tr>
+      <tr><td><code>simulate_switching.m</code>, <code>switching_reference.m</code></td><td>Switching model run (nominal components; <code>Plant="Simscape"</code> or <code>"SPS"</code>), cached in <code>reference/</code></td></tr>
+      <tr><td><code>benchmark_plants.m</code></td><td>Run time and accuracy of every plant (Simscape, SPS, GSSAM ode45 and exact step), saved in <code>results/benchmarks/</code></td></tr>
       <tr><td><code>compare_gssam.m</code>, <code>plot_gssam_comparison.m</code>, <code>replot_gssam_study.m</code></td><td>Error metrics and figures</td></tr>
       <tr><td><code>gssam_windows.m</code>, <code>saved_runs.m</code></td><td>Comparison windows, run cache</td></tr>
       <tr><td><code>tools/test_gssam_matrices.m</code></td><td>Checks <code>gssam_matrices</code> against the symbolic model</td></tr>
-      <tr><td><code>../simulink/</code></td><td><code>interleaved_3ph_converter.slx</code> (plant variant: Simscape, GSSAM ode45, GSSAM exact step), <code>half_bridge_3ph.slx</code>, <code>PWM_Shifter.slx</code>, <code>sensor_noise.slx</code></td></tr>
+      <tr><td><code>../simulink/</code></td><td><code>interleaved_3ph_converter.slx</code> (plant variant: Simscape, SPS, GSSAM ode45, GSSAM exact step), <code>half_bridge_3ph.slx</code>, <code>half_bridge_3ph_sps.slx</code>, <code>PWM_Shifter.slx</code>, <code>sensor_noise.slx</code></td></tr>
       <tr><td><code>generated/</code>, <code>results/</code>, <code>reference/</code></td><td>Generated models, studies and switching runs – not tracked by git</td></tr>
     </table>
   </div>
@@ -564,7 +599,7 @@ run_gssam_study</code></pre>
 
 </main>
 
-<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261129_15*</code> (copied to <code>docs/img/</code>)</footer>
+<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261129_15*</code> and <code>results/benchmarks/20261130_170239</code> (copied to <code>docs/img/</code>)</footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
 <script>
