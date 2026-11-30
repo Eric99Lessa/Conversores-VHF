@@ -15,7 +15,8 @@ function issues = audit_simulink_model(model, options)
 %                    from the library default: the value should come from p or a dictionary
 %     overlap        two blocks whose rectangles overlap
 %     crossing       two different lines (signal or physical) that cross, or run on top of
-%                    each other, in the same diagram; branches of one line don't count
+%                    each other, in the same diagram; branches of one line, and physical lines
+%                    sharing a port (one electrical node), don't count
 %     unconnected    Simulink input or output port with no line
 %     description    model (or top-level subsystem) without a Description
 %     dictionary     top model not linked to a data dictionary (info; subsystem files take
@@ -212,8 +213,47 @@ for i = 1:n
     P = get_param(lines(i), 'Points');
     segs{i} = [P(1:end-1, :), P(2:end, :)];   % [x1 y1 x2 y2] per segment
 end
+% Physical lines that share a port are one electrical node (net): merge their trees, so wires
+% drawn over each other on the same node are not reported.
 trees = unique(root);
-treeSegs = arrayfun(@(t) vertcat(segs{root == t}), trees, 'UniformOutput', false);
+net = 1:numel(trees);
+ports = cell(numel(trees), 1);
+for i = 1:n
+    t = find(trees == root(i));
+    p = [get_param(lines(i), 'SrcPortHandle'), get_param(lines(i), 'DstPortHandle')'];
+    ports{t} = [ports{t}, p(p ~= -1)];
+end
+for i = 1:numel(trees)
+    for j = i+1:numel(trees)
+        if ~isempty(intersect(ports{i}, ports{j}))
+            net(net == net(j)) = net(i);
+        end
+    end
+end
+% a physical line may end on another line (a junction): same node
+treeSegsRaw = arrayfun(@(t) vertcat(segs{root == t}), trees, 'UniformOutput', false);
+for i = 1:n
+    if get_param(lines(i), 'SrcPortHandle') ~= -1 && all(get_param(lines(i), 'DstPortHandle') ~= -1)
+        continue
+    end
+    P = get_param(lines(i), 'Points');
+    ti = find(trees == root(i));
+    for e = [P(1, :); P(end, :)]'
+        for j = 1:numel(trees)
+            if j == ti || net(j) == net(ti), continue, end
+            S = treeSegsRaw{j};
+            onSeg = any(min(S(:, 1), S(:, 3)) <= e(1) & e(1) <= max(S(:, 1), S(:, 3)) & ...
+                        min(S(:, 2), S(:, 4)) <= e(2) & e(2) <= max(S(:, 2), S(:, 4)) & ...
+                        abs((S(:, 3) - S(:, 1)).*(e(2) - S(:, 2)) - (S(:, 4) - S(:, 2)).*(e(1) - S(:, 1))) < 1e-9);
+            if onSeg
+                net(net == net(j)) = net(ti);
+            end
+        end
+    end
+end
+roots = unique(net);
+treeSegs = arrayfun(@(r) vertcat(segs{ismember(root, trees(net == r))}), roots, 'UniformOutput', false);
+trees = arrayfun(@(r) trees(find(net == r, 1)), roots);
 for i = 1:numel(trees)
     for j = i+1:numel(trees)
         [hit, where, kind] = segmentsCross(treeSegs{i}, treeSegs{j});
@@ -321,7 +361,11 @@ end
 if isempty(simIn)
     simIn = Simulink.SimulationInput(model);
 end
-simIn = simIn.setModelParameter('StopTime', '0', 'AlgebraicLoopMsg', 'error', ...
+stopTime = '0';                      % zero-length run: stop at the run's own start time
+for mp = simIn.ModelParameters
+    if strcmp(mp.Name, 'StartTime'), stopTime = char(string(mp.Value)); end
+end
+simIn = simIn.setModelParameter('StopTime', stopTime, 'AlgebraicLoopMsg', 'error', ...
     'ArtificialAlgebraicLoopMsg', 'error');
 msg = "";
 try

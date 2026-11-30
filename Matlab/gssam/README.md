@@ -60,6 +60,30 @@ tolerance, not the on-resistance); the buck step-window V_LV ripple error reads 
 although the curves overlap in the figure (probably how the metric separates ripple from
 a fast-moving average – not verified).
 
+### Plant benchmark (2026-11-30, `benchmark_plants.m`)
+
+Study case (bidirectional buck, 80 µH, measured load current, duty step), 0.1 s simulated,
+every plant of `interleaved_3ph_converter` in one fresh MATLAB session
+(`results/benchmarks/20261130_170239`). Errors against Simscape, as in `compare_gssam`: DC error
+RMS over the whole run, ripple error RMS in the final window (% of the ripple peak-to-peak).
+
+| Plant | States | Compile [s] | Execution [s] | Total [s] | DC err IL [A] | DC err V_LV [mV] | Ripple err IL [%] | Ripple err V_LV [%] |
+|---|---|---|---|---|---|---|---|---|
+| Simscape (reference) | – | 460.4 | 37.7 | 503.0 | – | – | – | – |
+| SPS | – | 28.7 | 13.0 | 42.4 | 0.037 | 5.8 | 0.20 | 0.64 |
+| GSSAM ode45, order 3 | 28 | 16.8 | 6.8 | 24.7 | 0.208 | 37.0 | 2.07 | 7.00 |
+| GSSAM ode45, order 12 | 100 | 10.6 | 19.0 | 29.9 | 0.208 | 37.0 | 0.34 | 0.64 |
+| GSSAM exact step, order 3 | 28 | 5.8 | 1.4 | 7.8 | 0.208 | 37.0 | 2.07 | 6.95 |
+| GSSAM exact step, order 12 | 100 | 3.8 | 4.2 | 8.6 | 0.208 | 37.0 | 0.34 | 0.71 |
+
+- Simscape's compile time is the first compile of the session (it was 15–60 s in warm sessions
+  earlier the same day); execution times are the fairer comparison: SPS 2.9× faster than Simscape,
+  GSSAM exact step order 12 9× faster, ode45 order 12 2× faster.
+- SPS matches Simscape closely (DC 37 mA, ripple 0.2 % / 0.6 %): the two switching models differ
+  only in device details (snubbers, gate model). The GSSAM's DC error (0.21 A, 37 mV) is the same
+  at every order: the averaged model itself (e.g. the diode drop when a phase current crosses zero
+  within a period), not the truncation; its ripple error falls from 2 % to 0.34 % with the order.
+
 ## Files
 
 | File | What it does |
@@ -77,6 +101,7 @@ a fast-moving average – not verified).
 | `use_gssam_order.m` | Selects which generated order the GSSAM plant uses; also returns the folder of an order (`AddToPath=false`) |
 | `simulate_gssam.m` | Runs one order on `../simulink/interleaved_3ph_converter.slx`, starting in periodic steady state: `Method="expint"` (plant `GSSAM_expint`) or `"ode45"` (plant `GSSAM`); with expint it rebuilds the exact waveforms between steps inside the comparison windows. `Controller=` as `simulate_switching`; `SimulationInputOnly=true` |
 | `simulate_switching.m` | Runs `../simulink/interleaved_3ph_converter.slx` with plant `Simscape` (3 phases, built on `half_bridge_3ph.slx`) in the mode of `p` (workspace `converter`); initial conditions from the GSSAM steady state at t = 0. `SimulationInputOnly=true` returns the set-up `Simulink.SimulationInput` without running (used by the model audit's algebraic-loop check) |
+| `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every plant (Simscape, SPS, GSSAM ode45 and exact step, orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
 | `converter_simulation_input.m` | The `Simulink.SimulationInput` both run functions start from: workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, the initial values `IL0`, `V_LV0`, `V_HV0` from the GSSAM state at t = 0, nominal components |
 | `switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun) |
 | `gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
@@ -104,6 +129,16 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   diagram); its input is the `duty` bus (`D_bot`, `D_top`), its output the `meas` bus (`LV`, `HV`,
   `IL`, `I_LV`, `I_HV`, conventions of `half_bridge_3ph`):
   - `"Simscape"` (`simulate_switching`): MCPWM + LV / HV side + `half_bridge_3ph` (below).
+  - `"SPS"` (`simulate_switching(p, Plant="SPS")`): the same switching model with Specialized Power
+    Systems blocks (powerlib): the same MCPWM, and per converter (variant) the DC source and the load
+    resistor around `half_bridge_3ph_sps.slx` (same interface, parameters and conventions as
+    `half_bridge_3ph`; powergui Continuous, same solver). Differences needed by SPS: resistive
+    snubbers of 100 kΩ on every IGBT and diode, `p.sps_R_source` = 1 µΩ in series with the ideal
+    source (SPS rejects a source directly across the bus capacitor), no per-phase enable switch, and
+    the run starts at `t = p.T_ctrl` (the start is periodic; at t = 0 the SPS switch logic places an
+    event ~1e-30 s later, which the PWM blocks' phase delays reject). 6 ms against Simscape: boost IL
+    within 0.6 A (ripple 30 A p-p), V_HV within 14 mV; bidirectional IL within 1.9 A, V_LV 57 mV.
+    Timing and accuracy of every plant: `benchmark_plants.m`.
   - `"GSSAM"` / `"GSSAM_expint"` (`simulate_gssam`, Method `"ode45"` / `"expint"`): the GSSAM of the
     order on the path (`use_gssam_order`). Same Controller, Sensors and Logging as the switching
     runs; the Controller's dead-time compensation is off (`t_dead = 0`: the GSSAM has no dead time).

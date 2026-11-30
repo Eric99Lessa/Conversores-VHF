@@ -122,6 +122,13 @@ function p = gssam_params(converter, options)
                                 %   came out 13 % low and 17 deg shifted from what the model's own
                                 %   inductor currents give (I_C/(j w C)); 1e-8 agrees to 0.6 %
 
+    %% Switching model with Specialized Power Systems blocks (plant "SPS")
+    p.sps_R_source = 1e-6;      % [Ohm] resistance in series with the ideal DC source: SPS does not allow an
+                                %   ideal voltage source across the bus capacitor (simulation artifact; with
+                                %   the capacitor it is a ~ns time constant)
+    p.sps_R_snubber = 1e5;      % [Ohm] resistive snubber of every SPS IGBT and diode (continuous SPS needs
+                                %   a path when a switch opens; 1e-5 S leakage)
+
     %% Exponential integrator (plant GSSAM_expint, simulate_gssam Method="expint")
     p.expint_spp = 30;          % steps per PWM period, h = T/expint_spp. Multiple of n_phases, so
                                 %   each phase takes its new duty exactly at a step boundary

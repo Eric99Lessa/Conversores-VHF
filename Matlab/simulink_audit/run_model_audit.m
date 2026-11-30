@@ -16,7 +16,7 @@ function findings = run_model_audit(options)
 %
 %   RUN_MODEL_AUDIT(Models=["half_bridge_3ph", "PWM_Shifter"]) audits only those models and
 %   writes report_partial.md / findings_partial.csv instead (the full report is kept).
-%   RUN_MODEL_AUDIT(LoopConfigs=false) skips the per-configuration loop check (7 compiles).
+%   RUN_MODEL_AUDIT(LoopConfigs=false) skips the per-configuration loop check (8 compiles).
 %
 %   See README.md in this folder.
 
@@ -93,6 +93,7 @@ p = gssam_params("Buck");
 cfg(end+1, :) = {"Buck, open loop", simulate_switching(p, SimulationInputOnly=true)};
 p = gssam_params("Buck", Bidirectional=true);
 cfg(end+1, :) = {"Bidirectional, open loop", simulate_switching(p, SimulationInputOnly=true)};
+cfg(end+1, :) = {"SPS, Bidirectional, open loop", simulate_switching(p, Plant="SPS", SimulationInputOnly=true)};
 p = gssam_params("Boost");
 cfg(end+1, :) = {"GSSAM (ode45), Boost, PI", simulate_gssam(3, p, Method="ode45", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};

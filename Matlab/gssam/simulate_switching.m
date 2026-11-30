@@ -1,6 +1,7 @@
 function res = simulate_switching(p, options)
-%SIMULATE_SWITCHING Simulate the Simscape switching reference: simulink/interleaved_3ph_converter.slx
-%   with plant = "Simscape". One model for every mode, chosen by the workspace string converter:
+%SIMULATE_SWITCHING Simulate the switching model: simulink/interleaved_3ph_converter.slx with
+%   plant = "Simscape" (default) or "SPS" (Plant=: the same power stage with Specialized Power
+%   Systems blocks, half_bridge_3ph_sps). One model for every mode, chosen by the workspace string converter:
 %     "Boost"          source on LV, load on HV, low IGBTs switched
 %     "Buck"           source on HV, load on LV, high IGBTs switched
 %     "Bidirectional"  as Buck, both IGBTs of each leg switched (d_top = d, complementary
@@ -32,6 +33,7 @@ function res = simulate_switching(p, options)
         options.ICOrder (1,1) double {mustBeInteger, mustBeNonnegative} = 3
         options.Controller struct = struct([])
         options.SimulationInputOnly (1,1) logical = false
+        options.Plant (1,1) string {mustBeMember(options.Plant, ["Simscape", "SPS"])} = "Simscape"
     end
 
     % Initial conditions: periodic steady state at d0, evaluated at t = 0
@@ -44,18 +46,26 @@ function res = simulate_switching(p, options)
     if isempty(ctrl)
         ctrl = controller_settings(p);                 % open loop
     end
-    [simIn, ctrl] = converter_simulation_input(p, "Simscape", ctrl, x0, info.n_basis);
+    [simIn, ctrl] = converter_simulation_input(p, options.Plant, ctrl, x0, info.n_basis);
     converter = simIn.getVariable("converter");
     if isfield(p, 'sw_rel_tol')                       % runs saved before: the model's own RelTol 1e-4
         simIn = simIn.setModelParameter("RelTol", num2str(p.sw_rel_tol), "AbsTol", num2str(p.sw_abs_tol));
+    end
+    if options.Plant == "SPS"
+        % SPS: its switch logic places an event at the start (the initial currents move to the
+        % diodes), ~1e-30 s after t = 0, which the PWM blocks' phase delays (MCPWM) reject. The
+        % model is periodic in T_ctrl (a multiple of T) and starts in the periodic steady state,
+        % so the SPS run starts at t = p.T_ctrl: same PWM phases, controller samples and duty
+        % step; res.t starts at p.T_ctrl.
+        simIn = simIn.setModelParameter("StartTime", num2str(p.T_ctrl, 17));
     end
     if options.SimulationInputOnly
         res = simIn;     % set up, not run (e.g. for audit_simulink_model's algebraic-loop check)
         return
     end
 
-    fprintf("  Switching model (Simscape, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
-            converter, p.t_end, p.f_sw/1e3);
+    fprintf("  Switching model (%s, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
+            options.Plant, converter, p.t_end, p.f_sw/1e3);
     tic;
     out = sim(simIn);
     res.sim_time = toc;

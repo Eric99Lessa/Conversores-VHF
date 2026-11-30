@@ -2,12 +2,12 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
 %CONVERTER_SIMULATION_INPUT Simulink.SimulationInput of simulink/interleaved_3ph_converter.slx.
 %   [simIn, ctrl] = CONVERTER_SIMULATION_INPUT(p, plant, ctrl, x0, n_basis) sets the variables
 %   every plant needs:
-%     plant      "Simscape" | "GSSAM" | "GSSAM_expint" (the Plant variant)
+%     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
 %     converter  "Boost" | "Buck" | "Bidirectional" (from p)
 %     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 is set here to the
 %                average phase current of the initial state (bumpless closed-loop start)
-%     t_dead     dead time of the complementary gates (p.t_dead) for the Simscape plant in
-%                bidirectional mode; 0 for a GSSAM plant (no dead time in the model, so the
+%     t_dead     dead time of the complementary gates (p.t_dead) for a switching plant
+%                (Simscape or SPS) in bidirectional mode; 0 for a GSSAM plant (no dead time in the model, so the
 %                Controller's dead-time compensation is off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
 %     IL0, V_LV0, V_HV0
@@ -18,7 +18,7 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
 
     arguments
         p (1,1) struct
-        plant (1,1) string {mustBeMember(plant, ["Simscape", "GSSAM", "GSSAM_expint"])}
+        plant (1,1) string {mustBeMember(plant, ["Simscape", "SPS", "GSSAM", "GSSAM_expint"])}
         ctrl (1,1) struct
         x0 (:,1) double
         n_basis (1,1) double {mustBeInteger, mustBePositive}
@@ -34,7 +34,7 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
     t_dead = 0;
     if bidirectional
         converter = "Bidirectional";
-        if plant == "Simscape"
+        if ismember(plant, ["Simscape", "SPS"])
             t_dead = p.t_dead;
         end
     end

@@ -54,7 +54,10 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   Variant Subsystem on `plant`, `duty` bus in, `meas` bus out) → **Logging**. Sensors
   (`sensor_noise`, flipped) feed back below, right to left, into the Controller as the `adc` bus.
 - Simscape plant: `duty` → **MCPWM** (modulator, variant per mode) → **power stage**
-  `half_bridge_3ph` (central, largest) → `meas` Bus Creator → outport.
+  `half_bridge_3ph` (central, largest) → `meas` Bus Creator → outport. SPS plant: the same MCPWM →
+  **Power stage** (variant per converter: source + load around `half_bridge_3ph_sps`, powergui
+  Continuous) → `meas`. SPS does not support Connection Labels: lay its lines out so they don't
+  cross (one Ground block per device instead of a negative rail).
 - GSSAM plant: `duty` → Duty of u → Per-phase PWM latch → bus `inputs` (`d`, `u`) → State update
   (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`) → GSSAM meas → `meas`.
   Each logger that needs the time window has its own Clock + In log window beside it.
@@ -92,7 +95,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `IL0`, `V_LV0`, `V_HV0`) and, for the GSSAM,
   `simulate_gssam` (`gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
-- Selectors: workspace strings `plant` = "Simscape" | "GSSAM" | "GSSAM_expint" (Plant and State
+- Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
   update variants) and `converter` = "Boost" | "Buck" | "Bidirectional" (LV / HV side, Controller
   duty logic, MCPWM).
 - Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in

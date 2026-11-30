@@ -26,10 +26,11 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
 
 ## Converter conventions (decided, don't revisit without new data)
 - One test model, `Matlab/simulink/interleaved_3ph_converter.slx`: Controller → Plant → `meas` → Logging,
-  Sensors → `adc` back to the Controller. The workspace string `plant` = "Simscape" | "GSSAM" |
+  Sensors → `adc` back to the Controller. The workspace string `plant` = "Simscape" | "SPS" | "GSSAM" |
   "GSSAM_expint" selects the Plant variant: the switching model on the power stage `half_bridge_3ph.slx`
-  (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors), or the GSSAM (ode45 / exact
-  step), all with the same `duty` → `meas` interface. The workspace string `converter` = "Boost" | "Buck" |
+  (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors; Simscape), the same with
+  Specialized Power Systems blocks (`half_bridge_3ph_sps.slx`, `simulate_switching(p, Plant="SPS")`),
+  or the GSSAM (ode45 / exact step), all with the same `duty` → `meas` interface. The workspace string `converter` = "Boost" | "Buck" |
   "Bidirectional" selects the LV/HV side variants (source or load), the Controller's duty logic and the
   MCPWM variant. `simulate_switching` (Simscape) and `simulate_gssam` (GSSAM) set both from `p`
   (`gssam/converter_simulation_input.m`).
