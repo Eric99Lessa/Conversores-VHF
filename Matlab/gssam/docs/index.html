@@ -562,6 +562,29 @@ run_gssam_study</code></pre>
     from 0.203 to 0.012 A (buck) and from 0.208 to 0.046 A (bidirectional); at 24 V nothing changes relatively. Its ripple error falls
     from 2 % to 0.34 % with the order (benchmark run, before the gate-driver delay).</div>
 
+  <h3>Why the buck DC error is 30× the boost's</h3>
+  <div class="card">
+    <p style="margin:0 0 10px">Whole-run DC error (order 12): buck and bidirectional V<sub>LV</sub> 48 mV, I<sub>L</sub> 0.26 A; boost
+      V<sub>HV</sub> 1.5 mV, I<sub>L</sub> 9 mA. It is not a parameter error in the buck equations (shared by the bidirectional mode): split
+      by window, the buck's steady-state error is far below the boost's, and all of it sits in the 20 ms after the step.</p>
+    <table>
+      <tr><th>DC error, RMS</th><th class="num">Boost V / I<sub>L</sub></th><th class="num">Buck V / I<sub>L</sub></th><th class="num">Bidirectional V / I<sub>L</sub></th></tr>
+      <tr><td>Before the step (5–20 ms)</td><td class="num">0.28 mV / 1.6 mA</td><td class="num">0.12 mV / 1.1 mA</td><td class="num">0.76 mV / 6.6 mA</td></tr>
+      <tr class="best"><td>After the step (21–40 ms)</td><td class="num">0.38 mV / 1.4 mA</td><td class="num"><b>109 mV / 0.59 A</b></td><td class="num"><b>109 mV / 0.59 A</b></td></tr>
+      <tr><td>Final (60–100 ms)</td><td class="num">0.36 mV / 1.4 mA</td><td class="num">0.3 µV / 5 µA</td><td class="num">0.3 µV / 4 µA</td></tr>
+    </table>
+    <p style="margin:10px 0 0">A wrong parameter (R<sub>L</sub>, on-resistances, diode V<sub>f</sub>, dead time or its compensation,
+      gate-driver delay, source voltage) would leave a constant offset in steady state; the buck's is 1000× smaller than the boost's. After the
+      step the averaged current oscillates, and in the buck / bidirectional mode the phase current is small against its ripple (2.3 A average,
+      1.9 A p-p; boost 21.7 A, 3.8 A): the valley reaches zero (lowest I<sub>L</sub> 0 A in the buck, where the diode blocks: DCM;
+      −0.16 A in the bidirectional mode, where the dead time acts with the current sign; +7.95 A in the boost). The continuous-conduction
+      GSSAM keeps swinging to −1.2 A while the switching average stays near 0.8 A; the curves match until the valley reaches zero and rejoin
+      after ≈ 30 ms. So the gap comes from the operating point, not from each converter's model (a boost at light load would show the same);
+      confirmed with R<sub>load</sub> = 0.5 Ω (valley above zero: buck error ×17 smaller). The boost's own steady offset (0.36 mV, 1.4 mA)
+      is the one a parameter could explain (diode V<sub>f</sub> / R<sub>open</sub> in its conduction path, gate delay on the diode interval);
+      0.001 % of V<sub>HV</sub>, not investigated.</p>
+  </div>
+
   <h3>Choice of the order</h3>
   <div class="card">
     <p style="margin:0 0 10px">Truncation is not a boost-only problem: I<sub>L</sub> converges the same slowly in all three (0.26 % at

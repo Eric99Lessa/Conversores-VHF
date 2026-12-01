@@ -101,9 +101,32 @@ proportionally less (execution scales with the simulated time, compile does not)
 working choice until the threshold is agreed.
 
 DC error (RMS over the whole run): IL 0.26 A, V_LV 48 mV (buck and bidirectional), against 0.20 A /
-37 mV at 0.4 / 0.6: the step now takes the valley current further below zero (the GSSAM swings to
-−1.2 A while the switching model is clamped near zero), see *zero current* in `TODO.md`. Boost: IL 9 mA,
-V_HV 1.5 mV.
+37 mV at 0.4 / 0.6; boost IL 9 mA, V_HV 1.5 mV. The 30× gap between buck and boost is not a parameter
+error in the buck equations (which the bidirectional mode shares). DC error of the averaged values, order
+12, RMS per window:
+
+| Window | Boost V / IL | Buck V / IL | Bidirectional V / IL |
+|---|---:|---:|---:|
+| Before the step (5–20 ms) | 0.28 mV / 1.6 mA | 0.12 mV / 1.1 mA | 0.76 mV / 6.6 mA |
+| After the step (21–40 ms) | 0.38 mV / 1.4 mA | **109 mV / 0.59 A** | **109 mV / 0.59 A** |
+| Final (60–100 ms) | 0.36 mV / 1.4 mA | 0.3 µV / 5 µA | 0.3 µV / 4 µA |
+
+A wrong parameter (R_L, R_closed / R_open, `p.VD`, dead time or its compensation, gate-driver delay,
+source voltage) would leave a constant offset in steady state; the buck's final offset is 1000× smaller
+than the boost's, so its static model is right. All of the buck / bidirectional error is in the 20 ms
+after the step, where the current reaches zero: average IL per phase 2.3 A against a 1.9 A p-p ripple
+(boost: 21.7 A against 3.8 A), and the averaged current oscillates after the step. Lowest instantaneous
+IL after the step: 0 A in the buck (the diode blocks: DCM, the switching average stays near 0.8 A),
+−0.16 A in the bidirectional mode (the dead time acts with the current sign), +7.95 A in the boost. The
+GSSAM, a continuous-conduction model, keeps swinging (to −1.2 A); the curves match until the valley
+reaches zero and rejoin once the oscillation decays (≈ 30 ms). The gap comes from the operating point
+(phase current small against the ripple), not from the model of each converter: a boost at light load
+would show the same. Confirmed at 0.4 / 0.6 with R_load = 0.5 Ω (valley above zero): the buck error
+fell ×17. See *zero current* and the DCM study in `TODO.md`.
+
+The boost's own small steady offset (0.36 mV, 1.4 mA, before and after the step) is the one that could
+come from a parameter, e.g. the diode in its conduction path (`p.VD`, `R_open`) or the gate-driver delay
+on the diode interval; 0.001 % of V_HV, not investigated.
 
 Ripple error right after the step (order 12): V_LV 2.99 % (bidirectional), 2.73 % (buck), V_HV
 1.44 % (boost); IL 0.26 / 0.26 / 0.18 %. Until 2026-12-01 the buck step window read ≈ 195 %: the GSSAM's
