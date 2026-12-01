@@ -37,8 +37,13 @@ rerun_switching = false;% true: simulate the switching model again even if a run
 reuse_runs = true;      % true: load an order already simulated with the same parameters from
                         % results/runs/ instead of simulating it again (set false after
                         % changing the Simulink model)
+timing_runs = 10;       % runs of each order only to time its execution (simulate_gssam
+                        % TimingRuns): exec_time = their mean (one run is too noisy)
 save_raw = true;        % save the simulated signals too, so replot_gssam_study can redo the
                         % figures without simulating
+order_gain_min = 1;     % [%-points of ripple error per second of execution] choice of the
+                        % order: the highest order whose step still gains this much
+                        % (gssam_order_gain; figure order_choice)
 
 results_dir = fullfile(fileparts(mfilename('fullpath')), "results");
 if ~isfolder(results_dir)
@@ -101,7 +106,7 @@ for k = 1:numel(orders)
         end
     end
     try
-        gssam{k} = simulate_gssam(orders(k), p, gssam_options{:}, Method=method);
+        gssam{k} = simulate_gssam(orders(k), p, gssam_options{:}, Method=method, TimingRuns=timing_runs);
     catch err
         if err.identifier ~= "simulate_gssam:timeout"
             rethrow(err);
@@ -125,6 +130,11 @@ fprintf("\nSwitching ripple (p-p, final steady state): IL1 = %.3g A, V_%s = %.3g
         metrics.Properties.UserData.ripple_IL, metrics.Properties.UserData.V_side, metrics.Properties.UserData.ripple_V);
 disp(metrics);
 fprintf("Switching model: %.1f s\n", metrics.Properties.UserData.switching_time);
+metrics.Properties.UserData.order_gain_min = order_gain_min;
+[order_gain, best] = gssam_order_gain(metrics, GainMin=order_gain_min);
+disp(order_gain);
+fprintf("Suggested order (gain >= %g %%-points/s): %d (V: %d, IL: %d)%s\n", order_gain_min, best.order, ...
+        best.V, best.IL, repmat(" - highest order tested, gains continue", 1, ~best.converged));
 
 %% 4. Save, then plot
 fprintf("[4/%d] Saving data and plotting\n", n_steps);
@@ -136,6 +146,7 @@ if method ~= "expint", config = config + "_" + method; end
 study_dir = fullfile(results_dir, "studies", config, string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 mkdir(study_dir);
 writetable(metrics, fullfile(study_dir, "metrics.csv"));
+writetable(order_gain, fullfile(study_dir, "order_gain.csv"));
 data_file = fullfile(study_dir, "study.mat");
 if save_raw
     save(data_file, 'p', 'orders', 'method', 'metrics', 'gssam', 'sw', '-v7.3');
@@ -149,7 +160,7 @@ if save_raw
     replot_gssam_study(study_dir, struct('gssam', {gssam}, 'sw', sw, 'p', p, 'metrics', metrics));
 else
     figs = plot_gssam_comparison([], [], p, metrics);   % metric figures only
-    names = ["error_vs_order", "time_total", "time_by_part"];
+    names = ["error_vs_order", "time_total", "time_by_part", "order_choice"];
     for i = 1:numel(figs)
         save_figure_fullscreen(figs(i), fullfile(study_dir, names(i) + ".png"));
     end

@@ -74,10 +74,15 @@ function p = gssam_params(converter, options)
     p.("V_" + source_side) = 12;% [V]   source voltage: p.V_LV (boost) or p.V_HV (buck)
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
-    p.d0     = 0.40;            % duty before the step (all phases), of the main switch (low IGBT
-    p.d1     = 0.60;            %   in the boost, high IGBT in the buck); duty after the step.
+    p.d0     = 0.383;           % duty before the step (all phases), of the main switch (low IGBT
+    p.d1     = 0.617;           %   in the boost, high IGBT in the buck); duty after the step.
                                 %   The GSSAM switching function u has duty d (switch_mode 0,
-                                %   NO) or 1 - d (switch_mode 1, NC: u is the other switch)
+                                %   NO) or 1 - d (switch_mode 1, NC: u is the other switch).
+                                %   ~1 - 1/phi and 1/phi (golden ratio), not 0.4 / 0.6: the
+                                %   amplitude of harmonic n goes with sin(n*pi*d), which is 0 at
+                                %   every multiple of 5 for d = 0.4 / 0.6 (harmonics 15, 30, 45
+                                %   of the load voltage missing). Here |sin(n*pi*d)| >= 0.066 up
+                                %   to n = 45 (since 2026-12-01)
     % Test length follows the plant speed: with the 80 uH / 0.1 Ohm inductor the LC resonance
     % is ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step.
     t_before = 0.02;            % [s] steady state before the step

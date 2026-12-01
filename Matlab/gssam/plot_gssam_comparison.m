@@ -10,13 +10,16 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 %     4. Error metrics versus approximation order
 %     5. Total wall time of each run vs the switching model
 %     6. Wall time split into execution, compile, other
+%     7. Choice of the order: ripple error vs execution time, and the gain of each step
+%        (gssam_order_gain; threshold metrics.Properties.UserData.order_gain_min, default 1)
 %   Line color: order. Switching model: thick black line.
-%   figs = PLOT_GSSAM_COMPARISON([], [], p, metrics) creates only 4-6 (study saved
+%   figs = PLOT_GSSAM_COMPARISON([], [], p, metrics) creates only 4-7 (study saved
 %   without the simulated signals).
 
     if isempty(gssam)
         figs = plot_errors(metrics);
         [figs(2), figs(3)] = plot_timing(metrics);
+        figs(4) = plot_order_choice(metrics);
         return
     end
 
@@ -35,7 +38,7 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
     %% 1. Averaged signals
     figs(1) = figure('Name', 'GSSAM - averaged signals');
     tl = tiledlayout(2, 1, 'TileSpacing', 'compact');
-    title(tl, sprintf('Duty step %.2f \\rightarrow %.2f at t = %.3f s (duty updated at %.0f Hz)', ...
+    title(tl, sprintf('Duty step %g \\rightarrow %g at t = %.3f s (duty updated at %.0f Hz)', ...
           p.d0, p.d1, t_upd, p.f_ctrl));
     t_avg = (p.T/2:p.T:p.t_end - p.T/2).';
     sw_avg = period_average(sw.t, [sw.(V), sw.IL(:, 1)], p.T, t_avg + p.T/2);   % centred on t_avg (as compare_gssam)
@@ -103,6 +106,91 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 
     %% 5-6. Simulation time
     [figs(5), figs(6)] = plot_timing(metrics);
+
+    %% 7. Choice of the order
+    figs(7) = plot_order_choice(metrics);
+end
+
+function fig = plot_order_choice(metrics)
+%PLOT_ORDER_CHOICE Left: final ripple error of V and IL vs execution time (straight-line fit
+%   over n_states, see gssam_order_gain), one point per order. Right: gain of each step
+%   (error reduction per added second) against the threshold; the suggested order is marked.
+    gain_min = 1;
+    if isfield(metrics.Properties.UserData, 'order_gain_min')
+        gain_min = metrics.Properties.UserData.order_gain_min;
+    end
+    [g, best] = gssam_order_gain(metrics, GainMin=gain_min);
+    V_label = "V_{" + metrics.Properties.UserData.V_side + "}";
+    sig = ["V", "IL"]; lab = [V_label, "I_{L1}"]; mk = ["s-", "o-"];
+    col = [0.85 0.325 0.098; 0 0.447 0.741];
+
+    fig = figure('Name', 'GSSAM - choice of the order');
+    tl = tiledlayout(fig, 1, 3, 'TileSpacing', 'compact');
+    conv = "";
+    if ~best.converged
+        conv = " (highest order tested: gains continue)";
+    end
+    title(tl, sprintf('Choice of the order: suggested %d (%s: %d, I_{L1}: %d)%s', best.order, V_label, ...
+          best.V, best.IL, conv));
+    subtitle(tl, sprintf(['Execution time: %s (the differences between close orders are below ' ...
+             'the timing noise); threshold %g %%-points per second'], fit_text(g.Properties.UserData.fit), gain_min));
+
+    % Execution time measured vs the fit (outliers stand out here)
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
+    sd = zeros(height(metrics), 1);
+    if ismember('exec_time_std', metrics.Properties.VariableNames)
+        sd = metrics.exec_time_std;
+        sd(isnan(sd)) = 0;
+    end
+    errorbar(ax, g.n_states, g.exec_time, sd, 'ko', 'MarkerFaceColor', 'k', 'DisplayName', 'measured (mean ± std)');
+    n_fine = linspace(min(g.n_states), max(g.n_states), 200);
+    plot(ax, n_fine, polyval(g.Properties.UserData.fit, n_fine), 'k--', 'DisplayName', 'fit');
+    text(ax, g.n_states, g.exec_time, " " + string(g.order), 'FontSize', 8, 'VerticalAlignment', 'top');
+    xlabel(ax, 'Number of states'); ylabel(ax, 'Execution time [s]');
+    title(ax, 'Execution time (labels: order)');
+    legend(ax, 'Location', 'northwest');
+
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'YScale', 'log');
+    for s = 1:2
+        y = g.("ripple_final_err_" + sig(s));
+        plot(ax, g.exec_fit, y, mk(s), 'Color', col(s, :), 'LineWidth', 1.5, 'DisplayName', lab(s));
+        text(ax, g.exec_fit, y, " " + string(g.order), 'Color', col(s, :), 'FontSize', 8, ...
+             'VerticalAlignment', 'bottom');
+        k = g.order == best.(sig(s));
+        plot(ax, g.exec_fit(k), y(k), 'p', 'Color', col(s, :), 'MarkerSize', 14, ...
+             'MarkerFaceColor', col(s, :), 'HandleVisibility', 'off');
+    end
+    xlabel(ax, 'Execution time (fit) [s]'); ylabel(ax, 'Final ripple error [% of switching ripple]');
+    title(ax, 'Error vs cost (labels: order; star: suggested)');
+    legend(ax, 'Location', 'northeast');
+
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'YScale', 'log');
+    steps = categorical(string(g.order(1:end-1)) + "→" + string(g.order(2:end)));
+    steps = reordercats(steps, string(g.order(1:end-1)) + "→" + string(g.order(2:end)));
+    floor_ = 1e-3;                                   % non-positive gains drawn at the axis floor
+    gains = [g.gain_V(2:end), g.gain_IL(2:end)];
+    b = bar(ax, steps, max(gains, floor_), 'BaseValue', floor_);
+    for s = 1:2
+        b(s).FaceColor = col(s, :); b(s).DisplayName = lab(s);
+    end
+    yline(ax, gain_min, 'k--', sprintf('threshold %g', gain_min), 'HandleVisibility', 'off');
+    ylim(ax, [floor_, 2*max(gains(:))]);
+    xlabel(ax, 'Order step'); ylabel(ax, 'Gain [%-points of ripple error per second]');
+    title(ax, '-\Delta error / \Delta execution time');
+    legend(ax, 'Location', 'northeast');
+end
+
+function s = fit_text(c)
+%FIT_TEXT The fitted polynomial in n (number of states), in ms.
+    deg = numel(c) - 1;
+    terms = strings(1, deg + 1);
+    for i = 0:deg
+        terms(i + 1) = sprintf("%.3g", 1e3*c(end - i));
+        if i == 1, terms(i + 1) = terms(i + 1) + " n"; end
+        if i > 1, terms(i + 1) = terms(i + 1) + sprintf(" n^%d", i); end
+    end
+    s = "fit " + join(terms, " + ") + " [ms]";
+    s = replace(s, "+ -", "- ");
 end
 
 function fig = plot_errors(metrics)
@@ -166,7 +254,11 @@ function [fig_total, fig_parts] = plot_timing(metrics)
     sw_other = max(ud.switching_time - sw_init - sw_exec, 0);   % NaN without the breakdown
 
     labels = "Order " + string(metrics.order);
-    other = max(metrics.sim_time - metrics.init_time - metrics.exec_time, 0);
+    exec_main = metrics.exec_time;                      % the run whose sim_time is shown
+    if ismember('exec_time_main', metrics.Properties.VariableNames)
+        exec_main = metrics.exec_time_main;
+    end
+    other = max(metrics.sim_time - metrics.init_time - exec_main, 0);
 
     %% Total time
     fig_total = figure('Name', 'GSSAM - total time');
@@ -180,7 +272,11 @@ function [fig_total, fig_parts] = plot_timing(metrics)
     fig_parts = figure('Name', 'GSSAM - time by part');
     tl = tiledlayout(fig_parts, 1, 3, 'TileSpacing', 'compact');
     title(tl, 'Time of one run, by part');
-    parts = {'Execution', metrics.exec_time, sw_exec; ...
+    exec_name = 'Execution';
+    if ismember('exec_time_std', metrics.Properties.VariableNames) && any(~isnan(metrics.exec_time_std))
+        exec_name = 'Execution (mean of the timing runs)';
+    end
+    parts = {exec_name, metrics.exec_time, sw_exec; ...
              'Compile',   metrics.init_time, sw_init; ...
              'Others',    other,             sw_other};
     for i = 1:size(parts, 1)
@@ -197,7 +293,7 @@ function time_bars(ax, labels, values, sw_value)
 %   relative to the switching model (sw_value; omitted when NaN).
     hold(ax, 'on'); grid(ax, 'on');
     bar(ax, categorical(labels, labels), values, 'FaceColor', [0 0.447 0.741]);
-    txt = compose("%.1f s", values);
+    txt = compose("%.3g s", values);
     if ~isnan(sw_value)
         txt = txt + compose("\n(%.0f× faster)", sw_value./values);
     end

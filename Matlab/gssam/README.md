@@ -22,36 +22,91 @@ resonance ~280 Hz, settled ~10 ms after the step).
 ## Latest results
 
 80 µH / 0.1 Ω inductor, C = 12 mF, R_load = 1 Ω, measured load current as GSSAM input,
-duty step 0.4 → 0.6, 0.1 s, `method = "expint"` (exact step T/3), device on-resistance included.
-Studies of 2026-12-01 with `interleaved_3ph_converter` (`results/studies/buck_iload_80uH_R1/20261201_004302`,
-`boost_iload_80uH_R1/20261201_004652`, `buck_bidir_iload_80uH_R1/20261201_003920`), gate-driver
-delay in every plant (`p.t_gate_delay` = 50 ns, see below), `p.ic_order = 12`. Before the delay
-was in the GSSAM (studies `20261201_000*`) order 12 gave 0.70 / 1.01 / 1.65 % and IL 0.34 %. They reproduce
-the studies of 2026-11-29 (exact step T/30, then `interleaved_switching`) within 0.1 point of
-ripple error, and those the studies of 2026-11-25 made with the previous separate switching models.
+duty step 0.383 → 0.617, 0.1 s, `method = "expint"` (exact step T/3), device on-resistance included.
+Studies of 2026-12-01 with `interleaved_3ph_converter`, orders 1–45 (every multiple of 3), one fresh
+MATLAB session per converter (`results/studies/boost_iload_80uH_R1/20261201_082728`,
+`buck_iload_80uH_R1/20261201_084904`, `buck_bidir_iload_80uH_R1/20261201_091123`), gate-driver
+delay in every plant (`p.t_gate_delay` = 50 ns, see below), `p.ic_order = 12`.
 Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
 compensated in the simulated controller (see *Simulink models used*).
+
+Duties (since 2026-12-01): the amplitude of harmonic n of the switching function goes with
+sin(nπd). With the previous 0.4 / 0.6 it is zero at every multiple of 5, so the load-side voltage
+(multiples of 3 only) had no 15th, 30th or 45th harmonic and the boost gained nothing at 12 → 15,
+27 → 30, 42 → 45. 0.383 / 0.617 (≈ 1 − 1/φ, 1/φ) keep |sin(nπd)| ≥ 0.066 up to n = 45 (≥ 0.135 on
+the multiples of 3); the weakest are n = 13 and 34. The studies at 0.4 / 0.6 (`20261201_01*`,
+orders 1–24) gave at order 12 0.53 / 0.96 / 1.50 % (V) and 0.27 % (IL).
 
 Final steady-state ripple error (RMS, % of the switching ripple):
 
 | Order | States | Bidirectional V_LV | Buck V_LV | Boost V_HV | IL (all three) |
 |---:|---:|---:|---:|---:|---:|
-| 1 | 12 | 34.0 % | 33.6 % | 29.0 % | 5.23 % |
-| 3 | 28 | 6.93 % | 6.67 % | 11.9 % | 2.06 % |
-| 6 | 52 | 2.01 % | 1.92 % | 5.22 % | 0.69 % |
-| 9 | 76 | 0.77 % | 1.03 % | 2.22 % | 0.38 % |
-| **12** | 100 | **0.53 %** | **0.96 %** | **1.50 %** | **0.27 %** |
+| 1 | 12 | 33.2 % | 33.6 % | 29.1 % | 5.73 % |
+| 3 | 28 | 7.66 % | 7.46 % | 13.6 % | 2.17 % |
+| 6 | 52 | 2.76 % | 2.67 % | 7.35 % | 0.76 % |
+| 9 | 76 | 1.16 % | 1.37 % | 3.95 % | 0.40 % |
+| **12** | 100 | **0.64 %** | **1.09 %** | **2.08 %** | **0.26 %** |
+| 15 | 124 | 0.50 % | 1.08 % | 1.32 % | 0.20 % |
+| 18 | 148 | 0.48 % | 1.09 % | 1.22 % | 0.16 % |
+| 24 | 196 | 0.48 % | 1.07 % | 1.09 % | 0.10 % |
+| 30 | 244 | 0.47 % | 1.05 % | 0.67 % | 0.072 % |
+| 36 | 292 | 0.46 % | 1.04 % | 0.47 % | 0.056 % |
+| 45 | 364 | 0.46 % | 1.04 % | 0.42 % | 0.041 % |
 
-Execution of one GSSAM run (0.1 s): 0.06–0.19 s at any order (Simscape: 10–21 s); compile
-(about 2–20 s, longer at the first run of a session) is now most of a run's time.
+Switching ripple: IL 3.8 A p-p (boost), 1.9 A (buck, bidirectional); V_HV 3.8 mV (boost), V_LV
+57–59 µV (buck, bidirectional). No limit of machine precision up to order 45 (the errors still fall
+or stay flat; nothing grows).
 
-Order 12 is the working choice. The DC (averaged) values are the same at every order.
-Higher orders (boost, 2026-11-30, before the gate-driver delay was in the GSSAM): V_HV ripple
-error 1.65 % (15), 1.47 % (18), 1.18 % (21), IL 0.29, 0.26, 0.24 %. The V_HV ripple has only multiples of 3·f_sw and the 15th is nearly empty in the
-switching run (10 µV), so order 15 adds nothing; the 18th–24th still carry ≈ 50 µV each.
+Truncation is not a boost-only problem: IL converges the same slowly in all three (0.26 % at 12,
+0.10 % at 24, 0.041 % at 45; its triangle has every harmonic). The load-side voltage ripple has only
+multiples of 3·f_sw (the three phases cancel the rest), so it gains only at orders 3k:
+- boost V_HV (diode current pulses, a sawtooth) falls until about order 36 and then stays at
+  0.42–0.47 %;
+- buck and bidirectional V_LV stop at a floor from order 12 / 15 (1.04 % and 0.46 %, ≈ 0.6 / 0.3 µV
+  of the 57 µV ripple): not truncation (no order changes it); cause not verified.
 
-Ripple error right after the step (order 12): V_LV 1.68 % (bidirectional), 1.76 % (buck), V_HV 1.10 %
-(boost); IL 0.28 / 0.28 / 0.20 %. Until 2026-12-01 the buck step window read ≈ 195 %: the GSSAM's
+Execution of one GSSAM run (0.1 s): 0.09 s at order 1 to 0.94–0.96 s at order 45. The time between
+close orders differs by less than the run-to-run noise, so each order is run 10 more times only to
+time it (`simulate_gssam` `TimingRuns`, `run_gssam_study` `timing_runs = 10`): exec_time is the
+mean of those runs; the main run is left out (it carries first-call costs: up to 3 s instead of
+0.2 s at the first run of a session), and a sample above 1.25× the median of the others is run
+again (up to 3 times). Compile: ≈ 200 s at the first run of a session, then 1–30 s; Fast Restart
+does not shorten it further, accelerator mode gains less than the noise. The DC (averaged) values
+are the same at every order.
+
+Timing caveat (2026-12-01): from about 09:10 the laptop's firmware held the CPU at 400 MHz on the
+charger (Dell adapter not recognised; on battery it runs normally), so runs became ≈ 3× slower. The
+three studies above ran before that; a few timings in them are noisy and were not redone
+(bidirectional 21: 0.39 ± 0.07 s, 30: 0.62 ± 0.17 s; buck 36: 0.62 ± 0.13 s), but the fit below
+absorbs them and no suggested order depends on them.
+
+Choice of the order (`gssam_order_gain`, figure `order_choice.png`, table `order_gain.csv` in each
+study): the gain of each step is −Δ(final ripple error) / Δ(execution time) [percentage points per
+second]. Δt comes from a fit of the mean execution time over the number of states: a quadratic
+with non-negative coefficients (`lsqnonneg`), so it always increases with the order (a straight
+line does not fit from 12 to 364 states; an unconstrained quadratic dips at low orders). Fits:
+boost 119 ms + 0.0064 ms·n², buck 102 ms + 0.0063 ms·n², bidirectional 85 ms + 0.55 ms·n +
+0.0048 ms·n². The figure also shows the measured mean ± std per order against the fit, where
+outliers stand out. Suggested order: the highest whose step still gains at least
+`order_gain_min` (`run_gssam_study`, default 1 %-point/s), per signal, and the larger of V and IL:
+
+| | V | IL | Suggested |
+|---|---:|---:|---:|
+| Boost | 33 | 15 | 33 |
+| Buck | 12 | 15 | 15 |
+| Bidirectional | 15 | 15 | 15 |
+
+The gains are per second of execution of a 0.1 s run: for a longer run the same threshold means
+proportionally less (execution scales with the simulated time, compile does not). Order 12 stays the
+working choice until the threshold is agreed.
+
+DC error (RMS over the whole run): IL 0.26 A, V_LV 48 mV (buck and bidirectional), against 0.20 A /
+37 mV at 0.4 / 0.6: the step now takes the valley current further below zero (the GSSAM swings to
+−1.2 A while the switching model is clamped near zero), see *zero current* in `TODO.md`. Boost: IL 9 mA,
+V_HV 1.5 mV.
+
+Ripple error right after the step (order 12): V_LV 2.99 % (bidirectional), 2.73 % (buck), V_HV
+1.44 % (boost); IL 0.26 / 0.26 / 0.18 %. Until 2026-12-01 the buck step window read ≈ 195 %: the GSSAM's
 ripple was y − y_dc while the switching one is y − (period average centred on t). While y curves
 (V_LV right after the step) the two differ by ≈ 0.14 mV, booked as ripple error and divided by
 the 74 µV final ripple. `compare_gssam` now uses the centred period average on both sides.
@@ -64,7 +119,7 @@ known), used by every plant: the Simscape Gate Driver blocks, the SPS MCPWM (`PW
 `t_gate_delay`: exact PWM edges; a Transport Delay on the gates lands on the next solver step,
 ≈ 1 µs late) and the GSSAM (each pulse starts at t_i + `p.t_gate_delay` in `gssam_matrices`).
 Remaining offset GSSAM – Simscape: < 0.4 ns. Order 12 errors fell from 0.70 / 1.01 / 1.65 % (V) and
-0.34 % (IL) to 0.53 / 0.96 / 1.50 % and 0.27 %. The Simscape runs changed by < 1 mA (their initial
+0.34 % (IL) to 0.53 / 0.96 / 1.50 % and 0.27 % (duties 0.4 / 0.6). The Simscape runs changed by < 1 mA (their initial
 state comes from the GSSAM, now with the delay).
 
 Device on-resistance in the GSSAM (`p.R_closed`, `p.R_open`, order 12, DC error of the load-side bus voltage; studies of
@@ -137,13 +192,14 @@ RMS over the whole run, ripple error RMS in the final window (% of the ripple pe
 | `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the generated `gssam_ss` files and `interleavedConverterModel` |
 | `build_gssam.m` | Writes `[A, B] = gssam_ss(d, L, C, R_L, R_load, T)` for one order (`x_dot = A x + B [V_src; VD; I_load]`, `V_src = source_voltage(p)`, `C = load_capacitance(p)`): by default a short file calling `gssam_matrices` (instant at any order); `Source="symbolic"` derives it symbolically (minutes at order 10) |
 | `use_gssam_order.m` | Selects which generated order the GSSAM plant uses; also returns the folder of an order (`AddToPath=false`) |
-| `simulate_gssam.m` | Runs one order on `../simulink/interleaved_3ph_converter.slx`, starting in periodic steady state: `Method="expint"` (plant `GSSAM_expint`) or `"ode45"` (plant `GSSAM`); with expint it rebuilds the exact waveforms between steps inside the comparison windows. `Controller=` as `simulate_switching`; `SimulationInputOnly=true` |
+| `simulate_gssam.m` | Runs one order on `../simulink/interleaved_3ph_converter.slx`, starting in periodic steady state: `Method="expint"` (plant `GSSAM_expint`) or `"ode45"` (plant `GSSAM`); with expint it rebuilds the exact waveforms between steps inside the comparison windows. `Controller=` as `simulate_switching`; `SimulationInputOnly=true`; `TimingRuns=N` reruns it N times only to time the execution (mean, std) |
 | `simulate_switching.m` | Runs `../simulink/interleaved_3ph_converter.slx` with plant `Simscape` (3 phases, built on `half_bridge_3ph.slx`) in the mode of `p` (workspace `converter`); initial conditions from the GSSAM steady state at t = 0. `SimulationInputOnly=true` returns the set-up `Simulink.SimulationInput` without running (used by the model audit's algebraic-loop check) |
 | `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every plant (Simscape, SPS, GSSAM ode45 and exact step, orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
 | `converter_simulation_input.m` | The `Simulink.SimulationInput` both run functions start from: workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, the initial values `IL0`, `V_LV0`, `V_HV0` from the GSSAM state at t = 0, nominal components |
 | `switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun) |
 | `gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
-| `compare_gssam.m` | Error metrics per order (table); the voltage metrics (`*_V`) are of the load-side bus, named in `UserData.V_side` |
+| `compare_gssam.m` | Error metrics per order (table; execution time = mean of the timing runs, with its std); the voltage metrics (`*_V`) are of the load-side bus, named in `UserData.V_side` |
+| `gssam_order_gain.m` | Choice of the order: gain of each step, −Δ(ripple error)/Δ(execution time, quadratic fit over n_states with non-negative coefficients), and the suggested order for a threshold |
 | `plot_gssam_comparison.m` | Comparison figures: averages, the load-side bus voltage (`V_LV` / `V_HV`) and IL1 over one PWM period (steady state and duty step), ripple/DC error versus order, time per run (total and by part: execution / compile / others) |
 | `generated/` | Output of `build_gssam` – regenerated automatically, not tracked by git |
 | `results/studies/` | One folder per study (see above) – not tracked by git |

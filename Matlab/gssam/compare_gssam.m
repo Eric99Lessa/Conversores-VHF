@@ -37,6 +37,10 @@ function metrics = compare_gssam(gssam, sw, p)
 %                           previous order, % of the ripple: when it is small,
 %                           adding harmonics no longer changes the model
 %   n_states, init_time (compile), exec_time (solver), sim_time (wall time of sim()) [s]
+%   exec_time_std, exec_time_main [s]: with timing runs (simulate_gssam TimingRuns) exec_time is
+%                           the mean of the timing runs, exec_time_std their standard deviation
+%                           and exec_time_main the main run's (part of sim_time); without them
+%                           std is NaN and exec_time_main = exec_time
 %   UserData: switching_time / _init / _exec [s]; ripple_IL, ripple_V (final),
 %   ripple_init_IL, ripple_init_V [A], [V]; V_side ("LV" / "HV", side of V)
 
@@ -69,7 +73,7 @@ function metrics = compare_gssam(gssam, sw, p)
     ripple_init_err_IL = z; ripple_init_err_V = z; ripple_step_err_IL = z; ripple_step_err_V = z;
     ripple_final_err_IL = z; ripple_final_err_V = z;
     change_IL = nan(n, 1);
-    init_time = nan(n, 1); exec_time = nan(n, 1);
+    init_time = nan(n, 1); exec_time = nan(n, 1); exec_time_std = nan(n, 1); exec_time_main = nan(n, 1);
     IL_prev = [];            % previous order's final IL ripple
 
     rms = @(e) sqrt(mean(e.^2, 1, 'omitnan'));
@@ -79,6 +83,11 @@ function metrics = compare_gssam(gssam, sw, p)
         n_states(k) = g.n_states;
         sim_time(k) = g.sim_time;
         if isfield(g, 'init_time'), init_time(k) = g.init_time; exec_time(k) = g.exec_time; end
+        exec_time_main(k) = exec_time(k);
+        if isfield(g, 'exec_times')
+            exec_time_std(k) = g.exec_time_std;
+            exec_time_main(k) = g.exec_time_main;
+        end
 
         g_dc = @(t) [interp1(g.t_dc, g.IL_avg(:, 1), t), interp1(g.t_dc, g.(V + "_avg"), t)];
         g_y = @(t) [interp1(g.win.t, g.win.IL(:, 1), t), interp1(g.win.t, g.win.(V), t)];
@@ -106,11 +115,11 @@ function metrics = compare_gssam(gssam, sw, p)
         IL_prev = r.final(:, 1);
     end
 
-    metrics = table(order, n_states, init_time, exec_time, sim_time, ...
+    metrics = table(order, n_states, init_time, exec_time, exec_time_std, exec_time_main, sim_time, ...
         dc_err_V, dc_err_IL, dc_init_err_V, dc_init_err_IL, dc_step_err_V, dc_step_err_IL, ...
         ripple_init_err_V, ripple_init_err_IL, ripple_step_err_V, ripple_step_err_IL, ...
         ripple_final_err_V, ripple_final_err_IL, change_IL);
-    metrics.Properties.VariableUnits = [{'', '', 's', 's', 's'}, repmat({'V', 'A'}, 1, 3), ...
+    metrics.Properties.VariableUnits = [{'', '', 's', 's', 's', 's', 's'}, repmat({'V', 'A'}, 1, 3), ...
         repmat({'% ripple'}, 1, 7)];
     metrics.Properties.UserData = struct('ripple_IL', ripple_final(1), 'ripple_V', ripple_final(2), ...
         'ripple_init_IL', ripple_init(1), 'ripple_init_V', ripple_init(2), 'V_side', V_side, ...

@@ -26,7 +26,7 @@ function replot_gssam_study(study_dir, data)
 
     fprintf("  plotting...\n");
     figs = plot_gssam_comparison(data.gssam, data.sw, data.p, data.metrics);
-    names = ["averaged", "waveform_V", "waveform_IL", "error_vs_order", "time_total", "time_by_part"];
+    names = ["averaged", "waveform_V", "waveform_IL", "error_vs_order", "time_total", "time_by_part", "order_choice"];
     for i = 1:numel(figs)
         file = fullfile(study_dir, names(i) + ".png");
         fprintf("  saving %s\n", file);

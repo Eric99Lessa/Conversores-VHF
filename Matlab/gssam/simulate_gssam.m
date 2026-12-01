@@ -53,6 +53,13 @@ function res = simulate_gssam(order, p, options)
 %   simIn = SIMULATE_GSSAM(order, p, SimulationInputOnly=true) returns the
 %   Simulink.SimulationInput, with every variable set, without simulating.
 %
+%   TimingRuns=N > 0: after the run, simulate the same input N more times (outputs discarded)
+%   only to time the execution, which varies run to run by more than the difference between
+%   close orders. A sample over 1.25x the median of the others is run again (up to 3 times; a
+%   memory or OS hiccup). res.exec_times = the N samples [s], res.exec_time = their mean,
+%   res.exec_time_std, res.exec_time_main = the main run's (it includes first-call costs:
+%   the first run of a MATLAB session takes several times longer). Default 0: one run.
+%
 %   SimulationMode="normal" (default), "accelerator" or "rapid-accelerator".
 %   StepsPerPeriod=N > 0 uses a fixed-step RK4 solver (ode4) with step T/N
 %   instead of the variable-step ode45 of the model. The harmonic states
@@ -69,6 +76,7 @@ function res = simulate_gssam(order, p, options)
         options.LoadCurrent (1,1) struct = struct()
         options.Controller struct = struct([])
         options.SimulationInputOnly (1,1) logical = false
+        options.TimingRuns (1,1) double {mustBeInteger, mustBeNonnegative} = 0
         options.MaxRunTime (1,1) double {mustBePositive} = ...
             max(60, interp1([1 10], p.max_run_time, order, "linear", "extrap"))
     end
@@ -223,6 +231,44 @@ function res = simulate_gssam(order, p, options)
     y_dc = as_rows(out.y_dc.signals.values, numel(res.t_dc));
     res.IL_avg = y_dc(:, 1:p.n_phases);
     res = bus_voltages(res, y_dc(:, end), p, "_avg");
+
+    if options.TimingRuns > 0
+        clear out
+        res.exec_time_main = res.exec_time;
+        res.exec_times = timing_runs(simIn, options.TimingRuns);
+        res.exec_time = mean(res.exec_times);
+        res.exec_time_std = std(res.exec_times);
+        fprintf("    execution over %d timing runs: %.3f +- %.3f s (min %.3f, max %.3f)\n", ...
+                options.TimingRuns, res.exec_time, res.exec_time_std, min(res.exec_times), max(res.exec_times));
+    end
+end
+
+function t = timing_runs(simIn, n)
+%TIMING_RUNS Execution wall time of n runs of simIn [s]; a sample over 1.25x the median of the
+%   others is run again, up to 3 times.
+    t = zeros(n, 1);
+    for k = 1:n
+        t(k) = exec_once(simIn);
+    end
+    if n < 3
+        return
+    end
+    for k = 1:n
+        for retry = 1:3
+            if t(k) <= 1.25*median(t([1:k-1, k+1:n]))
+                break
+            end
+            fprintf("    timing run %d: %.3f s (median %.3f s): run again\n", k, t(k), median(t));
+            t(k) = exec_once(simIn);
+        end
+    end
+end
+
+function t = exec_once(simIn) %#ok<INUSD> (used inside evalc)
+%EXEC_ONCE Execution wall time of one run of simIn [s] (progress messages suppressed).
+    out = [];
+    evalc('out = sim(simIn);');
+    t = out.SimulationMetadata.TimingInfo.ExecutionElapsedWallTime;
 end
 
 function s = bus_voltages(s, V_load, p, suffix)
