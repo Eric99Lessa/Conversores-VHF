@@ -30,20 +30,21 @@
 % Saves metrics.csv, results.mat (runs resampled to 20 points per PWM period) and the
 % figures to converter_control/results/<stamp>/.
 % To add a controller: a law in current_control_duty, a mode in controller_settings,
-% its name in laws below and its gains in law_gains.
+% its name in laws below and its gains in current_control_gains.
 
 clear; clc; close all;
 t_total = tic;
 
 %% Settings
 laws = ["PI", "FeedbackLinearization"];
-convs = ["Boost", "Buck", "Bidirectional"];
+convs = ["Boost", "Buck"];       % "Bidirectional" too
 V_LV = 24;          % [V] LV side (boost source; buck / bidirectional load side, nominal)
 V_HV = 48;          % [V] HV side (buck / bidirectional source; boost load side, nominal)
 IL_ref = 5;         % [A] current reference per phase after the step
 t_end = 0.3;        % [s] (step at p.t_step = 20 ms; the PI needs ~200 ms to settle)
 f_ctrl = 2e3;       % [Hz] control and ADC rate (p.f_ctrl; must divide f_sw)
-observers = ["None", "Kalman"];   % "None": ADC sample; or ObserverMethod of controller_settings
+observers = ["None", "Kalman", "LowPass"];   % "None": ADC sample; or ObserverMethod of controller_settings
+lowpass_fc = 25;    % [Hz] cutoff of the "LowPass" observer (every signal)
 
 design.method = "FrequencyResponse";   % or "PolePlacement"
 design.fc_fblin = 100;      % [Hz] crossover, feedback linearization (FrequencyResponse)
@@ -58,33 +59,31 @@ design.IL_ref = IL_ref;     % [A] operating point of the PI plant
 results_dir = fullfile(fileparts(mfilename('fullpath')), "results", ...
                        string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 
-%% Generated laws and gains (control_design)
-ensure_generated();
-
 %% Simulations
 % cases: every law with every observer
 [obs_grid, law_grid] = meshgrid(observers, laws);
 cases = table(law_grid(:), obs_grid(:), 'VariableNames', ["law", "observer"]);
 cases = sortrows(cases, "law", "descend");             % PI first
-cases.label = cases.law + " (" + replace(cases.observer, "None", "ADC") + ")";
+cases.label = cases.law + " (" + replace(replace(cases.observer, "None", "ADC"), "LowPass", ...
+              "LowPass " + lowpass_fc + " Hz") + ")";
 n_c = numel(convs); n_l = height(cases);
 res = cell(n_c, n_l);
 P = cell(n_c, 1);
 k = 0;
 for c = 1:n_c
-    p = operating_point(convs(c), V_LV, V_HV, IL_ref, f_ctrl);
+    p = current_test_point(convs(c), V_LV, V_HV, IL_ref, f_ctrl);
     p.t_end = t_end;
     P{c} = p;
     for l = 1:n_l
         k = k + 1;
         law = cases.law(l);  obs = cases.observer(l);
-        [Kp_i, Ki_i, note] = law_gains(law, convs(c), p, V_HV, design);
+        [Kp_i, Ki_i, note] = current_control_gains(law, convs(c), p, V_HV, design);
         fprintf("[%d/%d] %s, %s: Kp_i = %.4g, Ki_i = %.4g (%s)\n", k, n_c*n_l, convs(c), cases.label(l), Kp_i, Ki_i, note);
         if obs == "None"
             ctrl = controller_settings(p, Mode=law, Kp_i=Kp_i, Ki_i=Ki_i, IL_ref=IL_ref);
         else
             ctrl = controller_settings(p, Mode=law, Kp_i=Kp_i, Ki_i=Ki_i, IL_ref=IL_ref, ...
-                                       Observer=true, ObserverMethod=obs);
+                                       Observer=true, ObserverMethod=obs, LowPassCutoff=lowpass_fc);
         end
         res{c, l} = compact_result(simulate_switching(p, Controller=ctrl), p);
     end
@@ -105,7 +104,7 @@ disp(rows);
 mkdir(results_dir);
 writetable(rows, fullfile(results_dir, "metrics.csv"));
 settings = struct('laws', laws, 'observers', observers, 'cases', cases, 'convs', convs, ...
-                  'V_LV', V_LV, 'V_HV', V_HV, 'IL_ref', IL_ref, 'f_ctrl', f_ctrl, ...
+                  'V_LV', V_LV, 'V_HV', V_HV, 'IL_ref', IL_ref, 'f_ctrl', f_ctrl, 'lowpass_fc', lowpass_fc, ...
                   'design', design, 't_end', t_end);
 save(fullfile(results_dir, "results.mat"), 'res', 'P', 'rows', 'settings', '-v7.3');
 bdclose('all');
@@ -116,81 +115,6 @@ end
 fprintf("Results saved to %s\nTotal time: %.1f min\n", results_dir, toc(t_total)/60);
 
 %% Local functions
-function p = operating_point(conv, V_LV, V_HV, IL_ref, f_ctrl)
-%OPERATING_POINT Parameters of one converter at the test operating point.
-    if conv == "Bidirectional"
-        p = gssam_params("Buck", Bidirectional=true);   % buck model, both IGBTs switched
-    else
-        p = gssam_params(conv);
-    end
-    assert(abs(p.f_sw/f_ctrl - round(p.f_sw/f_ctrl)) < 1e-9, "f_ctrl must divide f_sw.");
-    p.f_ctrl = f_ctrl;
-    p.T_ctrl = 1/f_ctrl;
-    I_total = p.n_phases*IL_ref;
-    if p.converter == "Boost"
-        p.V_LV = V_LV;                         % source
-        p.R_load = V_HV^2/(V_LV*I_total);      % HV ~ V_HV at IL_ref (lossless)
-    else
-        p.V_HV = V_HV;                         % source
-        p.R_load = V_LV/I_total;               % LV ~ V_LV at IL_ref
-    end
-end
-
-function [Kp_i, Ki_i, note] = law_gains(law, conv, p, V_HV, design)
-%LAW_GAINS Gains of a law, in the controller's convention (complementary PI: low IGBT).
-    if design.method == "PolePlacement"
-        switch law
-            case "PI"        % depends on dIL_dot/dd = (V_HV + VD)/L (both sides: V_HV)
-                g = generated_function("PICurrent", "PICurrent_gains", conv);
-                gains = g(p.L, p.R_L, p.VD, V_HV, design.ts, design.zeta);
-            case "FeedbackLinearization"
-                g = generated_function("FeedbackLinearization", "FeedbackLinearization_gains", conv);
-                gains = g(design.ts, design.zeta);
-        end
-        Kp_i = gains(1);  Ki_i = gains(2);
-        note = sprintf("pole placement, ts %g s, zeta %g", design.ts, design.zeta);
-        return
-    end
-    % Frequency response (PI_design of cascaded_PI_Bacon): ZOH (half sample) + sensor RC
-    ext = @(s) exp(-s*p.T_ctrl/2)./(1 + s/(2*pi*p.f_sensor));
-    switch law
-        case "PI"
-            [A, B, C] = currentPlantSmallSignal(conv, p, design.IL_ref);
-            wc = 2*pi*design.fc_pi;
-            if design.pi_discrete
-                % plant + sensor RC (on IL_1), ZOH-discretized at the control period
-                n = size(A, 1);  wf = 2*pi*p.f_sensor;  Ts = p.T_ctrl;
-                [Ad, Bd] = zoh_discretize([A, zeros(n, 1); wf*C, -wf], [B; 0], Ts);
-                Cd = [zeros(1, n), 1];
-                G = @(z) Cd*((z*eye(n + 1) - Ad)\Bd);
-                PM = rad2deg(angle(G(exp(1j*wc*Ts)))) + 180 + design.pi_phase;
-                [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM, Ts=Ts);
-                [~, rho] = piClosedLoopPolesDiscrete(Ad, Bd, Cd, Kp_i, Ki_i, Ts);
-                if rho >= 1
-                    error("compare_current_control:unstable", ...
-                          "%s PI (fc %g Hz, PI phase %g deg) is unstable: max |pole| = %.3f.", ...
-                          conv, design.fc_pi, design.pi_phase, rho);
-                end
-                note = sprintf("discrete frequency response, fc %g Hz, PM %.0f deg, max |pole| %.4f", ...
-                               design.fc_pi, PM, rho);
-            else
-                G = @(s) C*((s*eye(size(A)) - A)\B)*ext(s); % main-switch duty -> phase current
-                PM = rad2deg(angle(G(1j*wc))) + 180 + design.pi_phase;
-                [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
-                note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_pi, PM);
-            end
-        case "FeedbackLinearization"
-            G = @(s) ext(s)./s;                              % imposed IL_dot -> IL
-            wc = 2*pi*design.fc_fblin;
-            PM = design.PM_fblin;
-            [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
-            note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_fblin, PM);
-    end
-    if law == "PI" && conv == "Bidirectional"
-        Kp_i = -Kp_i;  Ki_i = -Ki_i;                    % law written for u = 1 - duty_top
-    end
-end
-
 function r = compact_result(r, p)
 %COMPACT_RESULT Resample a switching run to 20 points per PWM period (memory, file size).
     t = (0:p.T/20:r.t(end)).';
@@ -200,42 +124,6 @@ function r = compact_result(r, p)
         r.(f) = interp1(tu, x(iu, :), t);
     end
     r.t = t;
-end
-
-function f = generated_function(group, base, conv)
-%GENERATED_FUNCTION Handle to the generated function of conv: <base>.m (same for every
-%   converter) or <base>_<conv1>_<conv2>....m (saveDistinctExpressions).
-    files = dir(fullfile(generated_dir(group), base + "*.m"));
-    for k = 1:numel(files)
-        name = erase(string(files(k).name), ".m");
-        cases = split(extractAfter(name, strlength(base)), "_");
-        if name == base || any(cases == conv)
-            f = str2func(name);
-            return
-        end
-    end
-    error("compare_current_control:missing", "No %s for %s in %s.", base, conv, generated_dir(group));
-end
-
-function d = generated_dir(group)
-    d = fullfile(fileparts(fileparts(mfilename('fullpath'))), "control_design", "generated", group);
-end
-
-function ensure_generated()
-%ENSURE_GENERATED Put the generated laws on the path; run their scripts if missing.
-    scripts = dictionary(["PICurrent", "FeedbackLinearization"], ...
-                         ["script_PICurrentControl", "script_FeedbackLinearization"]);
-    for group = keys(scripts).'
-        if isempty(dir(fullfile(generated_dir(group), "*.m")))
-            fprintf("Generating the %s laws (%s)...\n", group, scripts(group));
-            run_script(scripts(group));
-        end
-        addpath(generated_dir(group));
-    end
-end
-
-function run_script(name)
-    run(which(name));      % in this function's workspace (the scripts start with clear)
 end
 
 function m = step_metrics(r, p)

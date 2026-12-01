@@ -49,6 +49,23 @@ Gains (`design.method` in the script):
     firmware Kalman filter (calibration.h covariances) makes buck / bidirectional unusable
     (PI: sustained ±0.7 A oscillation; feedback linearization: slow ~6 Hz oscillation,
     not settled) and the boost feedback linearization overshoot 46 %.
+    Same study with the ADC noise on (placeholder 3 counts, mean of 4; 2026-12-01,
+    `results/20261201_134009`; the model also has the gate-driver delay since then): the PI
+    with the ADC samples is unaffected (no visible noise; settles 205–260 ms); feedback
+    linearization with the ADC samples carries a ±0.5–1 A noise on the current (the measured
+    voltages enter the duty directly) and never stays within ±2 %; with the Kalman filter the
+    results are as without noise (unusable in buck / bidirectional).
+    With a digital low-pass on every signal (`observers = ["None", "Kalman", "LowPass"]`,
+    boost and buck, 2026-12-01, `results/20261201_140807`): feedback linearization keeps
+    about two thirds of the noise of the ADC case (overshoot 35 % / 49 % instead of 54 % /
+    61 %, still never within ±2 % in buck); the PI is unchanged in the boost but in the buck
+    the filter's lag makes it oscillate (±0.2 A, 10 % overshoot, never settles), where with
+    the ADC samples it settles in 205 ms.
+    With the low-pass at 25 Hz (`lowpass_fc`, `results/20261201_143120`): the noise is gone
+    but the lag behaves as the Kalman filter's: feedback linearization swings slowly (45 % /
+    53 % overshoot, not settled, −2.9 % / +2.0 % at 300 ms) and the buck PI oscillates ±0.5 A;
+    only the boost PI, too slow to notice, is unchanged. Filtering the current is what hurts:
+    the voltages and the current need different cutoffs.
 - `"PolePlacement"`: the generated gain functions of `../control_design` (ts, ζ). Their PI
   assumes a frozen load-side voltage, wrong here: the PI barely moves (study 2026-11-29).
 
@@ -65,9 +82,32 @@ clamp [0, 0.7] → dead-time compensation (bidirectional, simulation only). It r
 
 | File | What it does |
 |---|---|
-| `compare_current_control.m` | The comparison (settings at the top). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its name in `laws` and its gains in `law_gains` |
-| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only) |
+| `compare_current_control.m` | The comparison (settings at the top). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its name in `laws` and its gains in `current_control_gains` |
+| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only), `"LowPass"` (first-order digital low-pass on every signal, `LowPassCutoff` for the currents (default 200 Hz) and `LowPassCutoffV` for the voltages (default the same); simulation only), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the firmware's Adam load identification, exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
 | `controller/current_control_duty.m` | The laws, written as in `control.c` (main-switch duty, affine in the error integral). Checked against the generated functions |
+| `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables). The *Control logic* block only calls it, and `simulate_controller_casadi` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
+| `compare_filters.m` | The observers' filtering only, without the loop: one open-loop switching run per converter (duty step, ADC noise on) saves the ADC samples and the true PWM-period averages (`data.mat`); every filter then runs offline on them through `control_task` (noise left in steady state, error and lag after the step) |
+| `current_control_gains.m` | Gains of a law (frequency response or pole placement), shared by the comparison and the CasADi script |
+| `current_test_point.m` | `p` at the test operating point (24 / 48 V, load resistor for `IL_ref`, `f_ctrl`) |
+| `simulate_controller_casadi.m` | The controller (`control_task`) on a CasADi averaged plant, in the style of `../external/cascaded_PI_Bacon/T3_PI_SC.m`: settings at the top (converter, law, observer, identification, ADC noise), one control period per iteration, ~1 s per run |
+| `casadi_converter_plant.m` | The CasADi plant: averaged model (order 0 of `interleavedConverterModel`, component values from the data dictionaries through `gssam_params`), load resistor, sensor RC filters; CVODES over one control period with the duty held |
+
+## Controller on a CasADi plant
+
+`simulate_controller_casadi.m` runs the firmware controller (`control_task`, the code of the
+Simulink block) on an averaged plant integrated with CasADi: no ripple and no dead time (the
+controller gets `t_dead = 0`, as with the GSSAM plants), ADC noise as `sensor_noise`
+(`p.var_*/p.adc_samples`, `noise = false` to switch it off). Without noise it reproduces the
+switching study at 2 kHz (`results/20261129_220457`): overshoot / settling, e.g. boost
+feedback linearization 6.2 % / 66 ms (switching 7.3 % / 73 ms), buck PI 0 % / 130 ms (0 % /
+130 ms). With the ADC noise placeholder (3 counts) the feedback linearization moves the boost
+current by about ±1 A: its feed-forward of the measured voltages passes their noise to the duty.
+
+CasADi is not in the repository (~260 MB, a different build per OS / MATLAB). The scripts
+call `setup_casadi` (`../common/`), which finds it on the path, in the folder saved on that
+machine (`getpref("Conversores", "casadi_path")`), in `CASADI_PATH`, or in
+`~/Documents/casadi-*`, and saves what it found. On a new machine: download the MATLAB build
+from https://web.casadi.org/get/ and run `setup_casadi("<folder>")` once.
 
 Currents in the controller are in the control direction: boost as measured (LV → switch
 node), buck / bidirectional toward the load (the sign of the GSSAM buck states).
@@ -82,3 +122,83 @@ plots the ideal signals and the ADC samples, and (`save_data = true`) overwrites
 `boost_data.mat` is still the dataset of the former `boost_control` model (3 s, load steps); the
 older controller code it used (`controller/controller_0107.m`, `matlabfunction_0207_ukf.m`) is
 kept but no longer called; `controller_mtlbfun.m` is used by `../observers/test_observer.m`.
+
+## Measurement filters (compare_filters)
+
+Open-loop duty step 0.38 → 0.62, ADC noise 3 counts (mean of 4), 2 kHz
+(`results/filters_20261201_162218`, data from `filters_20261201_155146`). Noise = std of the
+error in steady state; step = RMS error in the 10 ms after the step (boost / buck):
+
+| Filter | IL1 noise | IL1 step | load-side V noise | load-side V step |
+|---|---|---|---|---|
+| ADC sample | 0.026 / 0.026 A | 3.0 / 3.4 A | 0.068 / 0.045 V | 0.50 / 0.58 V |
+| Kalman (per signal, firmware) | 0.040 / 0.010 A | 24 / 14 A | 0.052 / 0.022 V | 6.5 / 4.8 V |
+| Low-pass 200 Hz | 0.014 A | 11 / 9.5 A | 0.033 / 0.022 V | 2.1 / 2.0 V |
+| Low-pass I 200 Hz, V 100 Hz | 0.014 A | 11 / 9.5 A | 0.021 / 0.015 V | 3.9 / 3.2 V |
+| Low-pass 25 Hz | 0.009 / 0.004 A | 26 / 15 A | 0.006 V | 9.9 / 6.5 V |
+| Model Kalman | 0.019 / 0.021 A | 0.14 / 0.55 A | 0.011 / 0.005 V | 0.06 / 0.94 V |
+
+Only the model-based filter removes noise without lag: it predicts the step from the duty,
+and with the sensor RC in its model it estimates the current ahead of the lagging ADC
+sample. Without the RC states its source-voltage estimate dipped 0.7 V at the step. Its buck
+voltage error comes from discontinuous conduction after the current peak (the averaged
+model is continuous-conduction only). At 10 kHz (`filters_10kHz_20261201_160718`) the
+low-pass filters remove about √5 more noise for the same lag, and the per-signal Kalman
+(covariances per update) becomes about as good as the 200 Hz low-pass.
+
+Load of the model-based filter (2026-12-01, same data): first a random-walk load current
+(the table above); now I_load = G·V_load + IDC with [G, IDC] from the Adam load
+identification of the firmware (`load_id_update`), on the differences of the estimates.
+With the firmware rates (`alpha_load = [1, 100]·Ts`) G and IDC are not separable while the
+voltage is constant: IDC takes the load current and G drifts to 0 (boost) / 0.43 S (buck,
+true 0.625); the boost load-voltage noise rises to 0.048 V. With both rates ÷10, now the
+default (`controller_settings`, and the firmware's `observer.c`; the old rates were
+calibrated for another inductance), the boost gives 0.014 V and the right load current at
+the end (G 0.141 S, true 0.156).
+Source voltage in the model-based filter: a random walk (`ModelKalmanQ(2)`). Through the
+model it is correlated with the currents, so a current prediction error at a duty step
+(per-phase PWM latch, gate delay, switch resistances: not in the model) moved it: 0.10 V
+dip in the boost at 0.002 V per update. Default now 0.0005 V: dip 0.047 V (below the ADC's
+own step error), voltages cleaner (boost V_HV noise 0.0055 V); it tracks real source
+changes more slowly (~50 ms alone). `results/filters_20261201_171636`.
+Plant identification (R_L, VD; firmware `plant_id_update`, Adam `[0.08, 0.1]·Ts`) with the
+model-based filter, same data: the simulated plant has the nominal R_L, VD, so there is
+nothing to correct; the identification drifts slightly (R_L 0.096 Ω, VD 0.791 V after
+0.1 s) and the voltage biases grow (boost load side 0.006 → 0.047 V). The current bias
+(+0.02–0.04 A) is the ripple sampling offset, not a parameter error. With wrong nominal
+values in the filter (R_L 0.15 Ω, VD 1.0 V) the source voltage is biased by 0.35–0.42 V and
+the step errors grow 2–10×; the identification moves the right way but at the firmware rates
+only by 0.005 Ω / 0.01 V in 0.1 s (≥ 2 V/s would be needed to matter here).
+Plant identification with the model-based filter now regresses on the *measured* voltages
+(`control_task`): on the filter's estimates it drifted (R_L 0.5 Ω, VD 1.7 V at 100× the
+rates), because the filter's source voltage absorbs an R_L / VD error. With the measured
+voltages, filter started at R_L 0.15 Ω / VD 1.0 V (true 0.1 / 0.8) on the switching data:
+source-voltage bias 0.42 → 0.007 V (boost) in 0.1 s at the firmware rates. Long run on the
+CasADi plant (`results/plant_id_casadi_20261201`, plant R_L 0.13 Ω / VD 1.0 V, filter
+starting at the nominal 0.1 / 0.8, duty steps every 2 s, 10 s): R_L and VD separate only at
+operating-point changes (one operating point fixes only R_L·IL + VD·(1−d)); at the firmware
+rates they reach 0.141 / 0.872 after 10 s (voltage biases 0.02–0.04 V), at 10× 0.132 / 0.996
+(biases ≤ 0.004 V; identification off: 0.11–0.17 V).
+30 s boost run, same setup (`results/plant_id_casadi_30s_20261201`): at the firmware rates
+R_L / VD reach 0.135 Ω / 0.937 V after 30 s (biases 0.014–0.018 V); at 10× they are within
+0.01 Ω / 0.05 V of the truth after 5 s and then wander around it (0.126 Ω / 1.02 V at the
+end) with voltage biases below 0.001 V; off: 0.12–0.16 V.
+Same test on the GSSAM (order 3, exact step; `results/plant_id_gssam_30s_20261201`; duty
+profile `p.duty_profile`, a step every 2 s): the GSSAM has the nominal 0.1 Ω / 0.8 V, the
+filter starts at 0.13 / 1.0. Identification off: voltage biases 0.12–0.16 V; firmware rates:
+VD still 0.87 V after 30 s (biases 0.012–0.019 V); 10×: R_L 0.094 Ω / VD 0.824 V (the GSSAM's
+switch resistances and gate delay make its equivalent values differ slightly from nominal),
+biases ≤ 0.002 V. Same conclusion as the CasADi run.
+**Plant-identification rates are now 10× the first ones** (`controller_settings`
+`plant_alpha = [0.8, 1.0]·T_ctrl`, and `alpha_sys` in `Firmware/main/observer.c`), from these
+runs. In the runs below "×1" means the first rates.
+Buck, same tests (CasADi and GSSAM results in the same folders, `*_buck.*`). CasADi (plant
+0.13 Ω / 1.0 V, filter from 0.1 / 0.8): off: voltage biases 0.15–0.17 V; ×1: R_L 0.143 Ω /
+VD 0.891 V after 30 s, biases 0.016–0.017 V; ×10: 0.123 Ω / 1.04 V (wanders around the
+truth, as in the boost), biases < 0.001 V. GSSAM (nominal 0.1 / 0.8, filter from
+0.13 / 1.0): off: biases 0.15–0.17 V; ×1: 0.086 Ω / 0.908 V, biases 0.012–0.014 V; ×10:
+0.083 Ω / 0.914 V, biases ≤ 0.003 V. In the buck GSSAM the identified values don't settle on
+one pair: they switch with the duty (R_L 0.08 / 0.09 Ω, VD 0.91 / 0.96 V at the two
+operating points), the averaged model's buck error (see `gssam/README.md`, error near zero
+current) taken up by the equivalent R_L / VD. The voltages stay unbiased; after each duty step
+the load-side error peaks at about 0.08 V for ~0.5 s while the parameters move.

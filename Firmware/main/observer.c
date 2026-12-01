@@ -51,7 +51,9 @@ void kf_predict_states(float x_pred[], float x_dot_pred[], const float x_val[], 
 #define ADAM_EPS 1e-8f
 
 #if PLANT_ID == PLANT_ID_ON
-static const float alpha_sys[PARAMS_SYS_COUNT] = {0.08f * ID_TS, 0.1f * ID_TS};
+// 10x the first rates (0.08, 0.1) since 2026-12-01: at those, VD was still converging after
+// 30 s (Matlab, model-based Kalman filter on CasADi and GSSAM runs, converter_control/README.md)
+static const float alpha_sys[PARAMS_SYS_COUNT] = {0.8f * ID_TS, 1.0f * ID_TS};
 static const float beta1_sys = 0.94f;
 static const float beta2_sys = 0.999f;
 static const float theta_sys_min[PARAMS_SYS_COUNT] = {RL_MIN, VD_MIN};
@@ -90,7 +92,10 @@ void plant_id_update(plant_id_state_t *state,
 #endif
 
 #if LOAD_ID == LOAD_ID_ON
-static const float alpha_load[PARAMS_LOAD_COUNT] = {1.0f * ID_TS, 100.0f * ID_TS};
+// Recalibrated 2026-12-01 (were 1, 100, calibrated for another inductance: with the 80 uH
+// inductors G and IDC were not separable and IDC took the whole load current), from the
+// model-based Kalman filter tests in Matlab (converter_control/compare_filters)
+static const float alpha_load[PARAMS_LOAD_COUNT] = {0.1f * ID_TS, 10.0f * ID_TS};
 static const float beta1_load = 0.94f;
 static const float beta2_load = 0.99f;
 static const float theta_load_min[PARAMS_LOAD_COUNT] = {0.0f, 0.0f};

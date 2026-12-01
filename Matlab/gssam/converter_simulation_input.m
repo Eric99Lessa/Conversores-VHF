@@ -10,6 +10,11 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
 %                (Simscape or SPS) in bidirectional mode; 0 for a GSSAM plant (no dead time in the model, so the
 %                Controller's dead-time compensation is off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
+%     duty_profile
+%                duty command of the main switch (block Duty, From Workspace, held between
+%                points): p.duty_profile = struct('t', t, 'd', d) (t column [s], d one row per
+%                time, 1 or n_phases columns) if p has it, else the duty step p.d0 -> p.d1 at
+%                p.t_step
 %     IL0, V_LV0, V_HV0
 %                initial values (inductor currents, bus voltages; sensor filters) from the
 %                GSSAM state x0 (n_basis = 2*order + 1): its waveforms at t = 0 for a
@@ -64,9 +69,27 @@ function [simIn, ctrl] = converter_simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("ctrl", ctrl);
     simIn = simIn.setVariable("t_dead", t_dead);
     simIn = simIn.setVariable("T_pwm", p.T);
+    simIn = simIn.setVariable("duty_profile", duty_profile_of(p));
     simIn = simIn.setVariable("IL0", IL0);
     simIn = simIn.setVariable("V_LV0", V0.LV);
     simIn = simIn.setVariable("V_HV0", V0.HV);
+end
+
+function prof = duty_profile_of(p)
+%DUTY_PROFILE_OF From Workspace structure of the duty command (held between the points).
+    if isfield(p, 'duty_profile')
+        t = p.duty_profile.t(:);
+        d = p.duty_profile.d;
+        if size(d, 2) == 1
+            d = repmat(d, 1, p.n_phases);
+        end
+    else
+        t = [0; p.t_step];
+        d = [p.d0; p.d1]*ones(1, p.n_phases);
+    end
+    prof.time = t;
+    prof.signals.values = d;
+    prof.signals.dimensions = p.n_phases;
 end
 
 function [IL, V_load] = waveforms_at_t0(x, n_basis, n_phases)

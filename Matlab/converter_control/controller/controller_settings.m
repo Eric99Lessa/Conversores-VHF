@@ -18,6 +18,16 @@ function ctrl = controller_settings(p, options)
 %     window of 2*ObserverWindow + 1 samples, estimate at the newest sample;
 %     observers/derivative_filters, savgol_coeffs (degree 1) / alg_est_coeffs; simulation
 %     only, not in the firmware). ObserverWindow default 12 (SG_alg_est_filter_test).
+%     "LowPass": first-order digital low-pass on every signal, alpha = 1 - exp(-2*pi*fc*T_ctrl);
+%     cutoff LowPassCutoff (default 200 Hz) for the currents (IL, I_HIGH) and LowPassCutoffV
+%     (default: LowPassCutoff) for the voltages (V_LOW, V_HIGH); derivative by backward
+%     difference of the filtered value (simulation only).
+%     "ModelKalman": one Kalman filter on the averaged converter model (control_task),
+%     x = [IL; V_LV; V_HV], load current G*V_load + IDC from the load identification (Adam,
+%     run with this filter even if LoadID is false). Process noise ModelKalmanQ = std per
+%     update of [IL, source voltage, load-side voltage]; measurement noise from the ADC noise of p
+%     (std of the averaged reading, p.var_*/p.adc_samples). ModelKalmanSensor (default true):
+%     the model includes the sensor RC filters (p.f_sensor), measured by the ADC.
 
     arguments
         p (1,1) struct
@@ -26,8 +36,12 @@ function ctrl = controller_settings(p, options)
         options.Ki_i (1,1) double = 0
         options.IL_ref (1,1) double = 0
         options.Observer (1,1) logical = false
-        options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator"])} = "Kalman"
+        options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator", "LowPass", "ModelKalman"])} = "Kalman"
         options.ObserverWindow (1,1) double {mustBeInteger, mustBePositive} = 12
+        options.LowPassCutoff (1,1) double {mustBePositive} = 200
+        options.LowPassCutoffV (1,1) double = NaN
+        options.ModelKalmanQ (1,3) double {mustBeNonnegative} = [0.05, 0.0005, 0.01]
+        options.ModelKalmanSensor (1,1) logical = true
         options.PlantID (1,1) logical = false
         options.LoadID (1,1) logical = false
     end
@@ -51,7 +65,8 @@ function ctrl = controller_settings(p, options)
     % Observer per signal [IL1..ILn, V_LOW, V_HIGH, I_HIGH]
     n_sig = p.n_phases + 3;
     ctrl.observer = options.Observer;
-    methods = dictionary("Kalman", 0, "SavitzkyGolay", 1, "AlgebraicEstimator", 2);
+    methods = dictionary("Kalman", 0, "SavitzkyGolay", 1, "AlgebraicEstimator", 2, "LowPass", 3, ...
+                         "ModelKalman", 4);
     ctrl.observer_name = char(options.ObserverMethod);
     ctrl.observer_method = methods(options.ObserverMethod);
     % Window estimators: [value; derivative] = fir_coeffs*window (window oldest first)
@@ -65,6 +80,23 @@ function ctrl = controller_settings(p, options)
             c_val = zeros(1, 2*m + 1);  c_der = c_val;      % not used
     end
     ctrl.fir_coeffs = [c_val; c_der];
+    % Low-pass per signal [IL1..ILn, V_LOW, V_HIGH, I_HIGH]: y[k] = y[k-1] + lpf_alpha.*(z[k] - y[k-1])
+    fc_V = options.LowPassCutoffV;
+    if isnan(fc_V)
+        fc_V = options.LowPassCutoff;
+    end
+    ctrl.lpf_fc = [options.LowPassCutoff*ones(p.n_phases, 1); fc_V; fc_V; options.LowPassCutoff];
+    ctrl.lpf_alpha = 1 - exp(-2*pi*ctrl.lpf_fc*p.T_ctrl);
+    % Model-based Kalman filter: process noise of [IL (n); V_LV; V_HV] and measurement
+    % noise of [IL (n); V_LV; V_HV] (std per update)
+    q = options.ModelKalmanQ;
+    [source_side, ~] = bus_sides(p);
+    q_V = [q(3), q(3)];  q_V(1 + (source_side == "HV")) = q(2);   % [LV, HV]
+    ctrl.mkf_q = [q(1)*ones(p.n_phases, 1); q_V(:)];
+    ctrl.mkf_sensor = options.ModelKalmanSensor;
+    ctrl.f_sensor = p.f_sensor;
+    r_min = 1e-3;                  % floor: no ADC noise would make the filter trust the samples blindly
+    ctrl.mkf_r = max(r_min, sqrt([p.var_IL*ones(p.n_phases, 1); p.var_LV; p.var_HV]/p.adc_samples));
     % Kalman filter (calibration.h)
     ctrl.R_meas = 0.01*ones(n_sig, 1);
     ctrl.Q_val = 1e-4*ones(n_sig, 1);
@@ -72,7 +104,9 @@ function ctrl = controller_settings(p, options)
 
     % Plant identification [R_L, VD] (observer.c, calibration.h)
     ctrl.plant_id = options.PlantID;
-    ctrl.plant_alpha = [0.08, 0.1]*p.T_ctrl;
+    % 10x the first firmware rates (0.08, 0.1): at those VD was still converging after 30 s
+    % (CasADi and GSSAM 30 s runs, README); observer.c has the same since 2026-12-01
+    ctrl.plant_alpha = [0.8, 1.0]*p.T_ctrl;
     ctrl.plant_beta1 = 0.94;
     ctrl.plant_beta2 = 0.999;
     ctrl.plant_min = [0.001, 0.7];
@@ -80,7 +114,7 @@ function ctrl = controller_settings(p, options)
 
     % Load identification [G, IDC] (observer.c, calibration.h)
     ctrl.load_id = options.LoadID;
-    ctrl.load_alpha = [1.0, 100.0]*p.T_ctrl;
+    ctrl.load_alpha = [0.1, 10.0]*p.T_ctrl;   % observer.c (recalibrated 2026-12-01, were [1, 100])
     ctrl.load_beta1 = 0.94;
     ctrl.load_beta2 = 0.99;
     ctrl.load_w = [1.0, 0.0003];

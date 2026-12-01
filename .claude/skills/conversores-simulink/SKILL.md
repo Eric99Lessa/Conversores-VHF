@@ -95,7 +95,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Component values: data dictionaries `Matlab/components/*.sldd`, linked through
   `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
 - Run values: `p` (`gssam_params`), plus the variables `converter_simulation_input` sets
-  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `IL0`, `V_LV0`, `V_HV0`) and, for the GSSAM,
+  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`) and, for the GSSAM,
   `simulate_gssam` (`gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
 - Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
