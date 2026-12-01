@@ -25,22 +25,23 @@ function res = simulate_switching(p, options)
 %
 %   The initial state is the instantaneous value at t = 0 of each inductor
 %   current and of the load-side bus voltage, taken from the steady state of the GSSAM of order
-%   'ICOrder' (default 3). Starting every phase at the average current
-%   instead leaves a per-phase DC offset that decays only with L/R_L.
+%   p.ic_order (12). Starting every phase at the average current
+%   instead leaves a per-phase DC offset that decays only with L/R_L; a low order rounds off
+%   the corner of the current triangle at t = 0 (order 3: IL 0.09 A low in bidirectional mode,
+%   whose period starts at the peak), which also leaves an offset of the average.
 
     arguments
         p (1,1) struct
-        options.ICOrder (1,1) double {mustBeInteger, mustBeNonnegative} = 3
         options.Controller struct = struct([])
         options.SimulationInputOnly (1,1) logical = false
         options.Plant (1,1) string {mustBeMember(options.Plant, ["Simscape", "SPS"])} = "Simscape"
     end
 
     % Initial conditions: periodic steady state at d0, evaluated at t = 0
-    info = build_gssam(options.ICOrder, p, Verbose=false);
-    use_gssam_order(options.ICOrder, p);
+    info = build_gssam(p.ic_order, p, Verbose=false);
+    use_gssam_order(p.ic_order, p);
     d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of the GSSAM u (NC: 1 - d)
-    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, load_capacitance(p), [p.R_L, p.R_closed, p.R_open], p.R_load, p.T);
+    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, load_capacitance(p), [p.R_L, p.R_closed, p.R_open], p.R_load, p.T, p.t_gate_delay);
     x0 = -A\(B*[source_voltage(p); p.VD; 0]);
     ctrl = options.Controller;
     if isempty(ctrl)

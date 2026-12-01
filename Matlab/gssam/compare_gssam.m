@@ -9,7 +9,12 @@ function metrics = compare_gssam(gssam, sw, p)
 %     y_dc(t)   GSSAM: the DC state (output y_dc of the model)
 %               switching: mean of y over one PWM period centred on t,
 %               [t - T/2, t + T/2] (period_average evaluated at t + T/2)
-%     ripple(t) = y(t) - y_dc(t)
+%     ripple(t) = y(t) - (mean of y over [t - T/2, t + T/2]), the same operator
+%               for both models (also the GSSAM's ripple uses the centred period
+%               average of its own y, not y_dc: while y curves, e.g. right after the
+%               duty step, the period average differs from the DC state, ~0.14 mV in
+%               the buck V_LV, which would be counted as ripple error; until
+%               2026-12-01 this read ~195 % in the buck step window)
 %   so the average-model error (order 0) and the ripple error are measured
 %   separately, also during transients (the step response is in y_dc only).
 %   Centred, not the trailing window [t - T, t] of the dynamic-phasor
@@ -77,6 +82,7 @@ function metrics = compare_gssam(gssam, sw, p)
 
         g_dc = @(t) [interp1(g.t_dc, g.IL_avg(:, 1), t), interp1(g.t_dc, g.(V + "_avg"), t)];
         g_y = @(t) [interp1(g.win.t, g.win.IL(:, 1), t), interp1(g.win.t, g.win.(V), t)];
+        g_avg = @(t) period_average(g.win.t, [g.win.IL(:, 1), g.win.(V)], p.T, t + p.T/2);   % centred
 
         e = rms(g_dc(t_dc) - sw_dc);
         dc_err_IL(k) = e(1); dc_err_V(k) = e(2);
@@ -84,7 +90,7 @@ function metrics = compare_gssam(gssam, sw, p)
         r = struct(); e_dc = struct(); e_r = struct();
         for wn = names
             dc = g_dc(tw.(wn));
-            r.(wn) = g_y(tw.(wn)) - dc;
+            r.(wn) = g_y(tw.(wn)) - g_avg(tw.(wn));    % same ripple operator as the switching side
             e_dc.(wn) = rms(dc - sw_w.(wn).dc);
             e_r.(wn) = 100*rms(r.(wn) - sw_w.(wn).ripple)./norm.(wn);
         end

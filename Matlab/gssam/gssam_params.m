@@ -16,10 +16,10 @@ function p = gssam_params(converter, options)
 %   dictionaries of the components (components/, see
 %   build_component_dictionaries), chosen by name:
 %     GSSAM_PARAMS(..., Inductor="inductor_IT80_75")   (default "inductor_80uH")
-%     Capacitor="capacitor", Diode="diode", IGBT="igbt"
+%     Capacitor="capacitor", Diode="diode", IGBT="igbt", GateDriver="gate_driver"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
-%   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on are copies
+%   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
 %   used by the GSSAM.
 %
 %   Bus voltages and capacitances are named by side (bus_sides): the source
@@ -34,6 +34,7 @@ function p = gssam_params(converter, options)
         options.Capacitor (1,1) string = "capacitor"
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
+        options.GateDriver (1,1) string = "gate_driver"
     end
 
     %% Converter
@@ -43,7 +44,7 @@ function p = gssam_params(converter, options)
 
     % Components (Simulink data dictionaries): IGBT + antiparallel diode per switch
     names = struct('inductor', options.Inductor, 'capacitor', options.Capacitor, ...
-                   'diode', options.Diode, 'igbt', options.IGBT);
+                   'diode', options.Diode, 'igbt', options.IGBT, 'gate_driver', options.GateDriver);
     for type = string(fieldnames(names)).'
         p.components.(type) = read_component(names.(type), type);
     end
@@ -55,6 +56,9 @@ function p = gssam_params(converter, options)
     p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (fixed value: no IGBT
                                             %       datasheet data yet, see diode.sldd)
     p.R_on   = p.components.igbt.R_on;      % [Ohm] switch on-resistance
+    p.t_gate_delay = p.components.gate_driver.t_delay;  % [s] gate-driver propagation delay: every
+                                            %   switching edge comes this long after the PWM edge
+                                            %   (Simscape Gate Driver, SPS gate delay, GSSAM pulse start)
     % On-resistance of the device that carries the phase current while the switch is
     % closed / open (the GSSAM gets R_L argument [p.R_L, p.R_closed, p.R_open])
     p.R_closed = p.components.igbt.R_on;    % IGBT
@@ -81,6 +85,12 @@ function p = gssam_params(converter, options)
     p.t_step = t_before + p.T/2;% [s] not on a sample instant on purpose: every model applies
                                 %     the new duty at the next duty update (k*T_ctrl). A step
                                 %     exactly on a sample instant is ambiguous in floating point.
+
+    %% Switching model initial state (simulate_switching)
+    p.ic_order = 12;            % GSSAM order whose periodic steady state at t = 0 sets the initial
+                                %   inductor currents and load-side voltage of the switching runs.
+                                %   3 until 2026-11-30: it rounded off the triangle's corner at t = 0
+                                %   (bidirectional: IL 0.09 A low, a start-up bump of ~5 ms)
 
     %% Simulation limits and logging (GSSAM plants)
     p.max_run_time = [120 1500];% [s] wall-time limit of one GSSAM run at order 1 and at order 10

@@ -10,6 +10,9 @@ function [A, B] = gssam_matrices(d, order, p)
 %   buck V_src = V_HV, state V_LV.
 %   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.R_L, p.R_load, p.T and the
 %   load-side capacitance (load_capacitance(p): p.C_HV in the boost, p.C_LV in the buck).
+%   p.t_delay (optional, default 0) [s]: gate-driver propagation delay; every switching
+%   edge comes t_delay after the PWM edge, so each pulse starts at t_i + t_delay
+%   (duty unchanged: the waveforms are shifted by t_delay).
 %   p.R_L is the inductor resistance, or [R_L, R_closed, R_open]:
 %   the series resistance of a phase is R_L + R_closed while its switch is closed and
 %   R_L + R_open while it is open (on-resistance of the device that conducts: switch /
@@ -17,7 +20,7 @@ function [A, B] = gssam_matrices(d, order, p)
 %   one more PWM product of the harmonic balance.
 %
 %   Method (harmonic balance in complex form, exact for the truncated model):
-%     - Each PWM signal u_i(t) is 1 on [t_i, t_i + d_i*T), t_i = (i-1)*T/n_phases.
+%     - Each PWM signal u_i(t) is 1 on [t_i, t_i + d_i*T), t_i = (i-1)*T/n_phases + t_delay.
 %       Its complex Fourier coefficients are known in closed form:
 %         U_0 = d_i,   U_k = exp(-j*k*w*t_i)*(1 - exp(-j*2*pi*k*d_i))/(j*2*pi*k)
 %       and are truncated to |k| <= N, like approxPWM.
@@ -31,6 +34,10 @@ function [A, B] = gssam_matrices(d, order, p)
 
     N = order;
     nph = p.n_phases;
+    t_delay = 0;
+    if isfield(p, 't_delay')
+        t_delay = p.t_delay;
+    end
     nh = 2*N + 1;                  % harmonics -N..N (complex) = DC + N cos + N sin (real)
     n_eq = nph + 1;                % inductor currents, then the load-side voltage V_load
     C = load_capacitance(p);
@@ -74,7 +81,7 @@ function [A, B] = gssam_matrices(d, order, p)
     D = diag(1j*m*w);                               % derivative of the basis
 
     for i = 1:nph
-        U = pwm_coefficients(d(i), i, nph, N, p.T);  % U(k + 2N + 1) = U_k, k = -2N..2N (|k|>N zero)
+        U = pwm_coefficients(d(i), i, nph, N, p.T, t_delay);  % U(k + 2N + 1) = U_k, k = -2N..2N (|k|>N zero)
         Tu = toeplitz(U(2*N + 1 + (0:2*N)), U(2*N + 1 - (0:2*N)));   % Tu(m,k) = U_(m-k)
         Ui = U(2*N + 1 + m);                        % U_m, |m| <= N (DC input times u)
 
@@ -112,12 +119,12 @@ function [A, B] = gssam_matrices(d, order, p)
 
 end
 
-function U = pwm_coefficients(d, i, nph, N, T)
+function U = pwm_coefficients(d, i, nph, N, T, t_delay)
 %PWM_COEFFICIENTS Complex Fourier coefficients of phase i's PWM, k = -2N..2N.
 %   Harmonics above N are set to zero (the PWM is truncated at the model
 %   order, as in approxPWM).
     k = (-2*N:2*N).';
-    t_i = (i - 1)*T/nph;
+    t_i = (i - 1)*T/nph + t_delay;      % pulse start: phase shift + gate-driver delay
     U = zeros(size(k));
     nz = k ~= 0 & abs(k) <= N;
     U(nz) = exp(-1j*k(nz)*2*pi*t_i/T).*(1 - exp(-1j*2*pi*k(nz)*d))./(1j*2*pi*k(nz));

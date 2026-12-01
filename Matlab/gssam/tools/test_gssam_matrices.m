@@ -24,13 +24,13 @@ for N = orders
     errA = 0; errB = 0;
     for r = 1:n_duties
         d = 0.05 + 0.9*rand(p.n_phases, 1);
-        [A_sym, B_sym] = gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T);
+        [A_sym, B_sym] = gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T, 0);
         [A_num, B_num] = gssam_matrices(d, N, p);
         errA = max(errA, norm(A_num - A_sym, 'fro')/norm(A_sym, 'fro'));
         errB = max(errB, norm(B_num - B_sym, 'fro')/norm(B_sym, 'fro'));
     end
     d = 0.5*ones(p.n_phases, 1);
-    t_sym = timeit(@() gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T), 2);
+    t_sym = timeit(@() gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T, 0), 2);
     t_num = timeit(@() gssam_matrices(d, N, p), 2);
     ok = errA < tol && errB < tol;
     fprintf("  order %2d (%2d states): max rel. error A %.1e, B %.1e | %s | gssam_ss %8.2f ms, numeric %6.3f ms (%5.0fx)\n", ...

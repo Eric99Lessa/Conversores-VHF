@@ -409,7 +409,12 @@ run_gssam_study</code></pre>
     <div class="card">
       <h3 style="margin-top:0">Initial state</h3>
       <p style="margin:0">Periodic steady state at \(d_0\): \(\mathbf x_0 = -A^{-1}B\,\mathbf u\). The switching model starts from the GSSAM
-        waveforms at \(t = 0\) (in <code>simulate_switching</code>), otherwise each phase keeps a DC offset that decays only with \(L/R_L\).</p>
+        waveforms at \(t = 0\) (in <code>simulate_switching</code>, order <code>p.ic_order</code> = 12), otherwise each phase keeps a DC offset
+        that decays only with \(L/R_L\). Order 3 (until 2026-11-30) rounded off the corner of the current triangle at \(t = 0\) (the
+        bidirectional period starts at the peak): every phase started 0.09 A low, a start-up bump of ≈ 5 ms. A smaller bump remains
+        (accepted): the MCPWM's PWM blocks set each phase by <code>InitialDelay</code> and output 0 before it, so phases V and W miss
+        the end of the period that began before \(t = 0\) (in complementary mode W's high gate is on for its first 33 µs). Fixes that
+        add that pulse were exact but made the Simscape runs 15–80 % slower; the windowed metrics start after the bump has decayed.</p>
     </div>
     <div class="card">
       <h3 style="margin-top:0">Switching reference</h3>
@@ -442,8 +447,8 @@ run_gssam_study</code></pre>
   <h2>Results <span class="tag">80 µH / 0.1 Ω · C 12 mF · R<sub>load</sub> 1 Ω · measured load current</span></h2>
 
   <div class="grid g3">
-    <div class="card stat"><div class="v">0.34 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
-    <div class="card stat"><div class="v">1.0 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (bidirectional 0.70 %, boost 1.65 %)</div></div>
+    <div class="card stat"><div class="v">0.27 %</div><div class="l">Inductor-current ripple error at order 12 (all converters)</div></div>
+    <div class="card stat"><div class="v">0.96 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (bidirectional 0.53 %, boost 1.50 %)</div></div>
     <div class="card stat"><div class="v">≈ 190×</div><div class="l">Faster execution than Simscape: exact-step GSSAM (step T/3), order 12, 0.1 s (0.10 s against 18.4 s; SPS 9.0 s) – <a href="#benchmark">plant benchmark</a></div></div>
   </div>
 
@@ -454,16 +459,29 @@ run_gssam_study</code></pre>
           <th class="num">Bidirectional V<sub>LV</sub></th><th class="num">Buck V<sub>LV</sub></th>
           <th class="num">Boost V<sub>HV</sub></th><th class="num">I<sub>L</sub> (all three)</th></tr>
       <tr><td class="num">1</td><td class="num">12</td><td class="num">34.0 %</td><td class="num">33.6 %</td><td class="num">29.0 %</td><td class="num">5.23 %</td></tr>
-      <tr><td class="num">3</td><td class="num">28</td><td class="num">6.94 %</td><td class="num">6.68 %</td><td class="num">11.9 %</td><td class="num">2.07 %</td></tr>
-      <tr><td class="num">6</td><td class="num">52</td><td class="num">2.06 %</td><td class="num">1.95 %</td><td class="num">5.28 %</td><td class="num">0.72 %</td></tr>
-      <tr><td class="num">9</td><td class="num">76</td><td class="num">0.89 %</td><td class="num">1.08 %</td><td class="num">2.32 %</td><td class="num">0.43 %</td></tr>
-      <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>0.70 %</b></td><td class="num">1.01 %</td><td class="num">1.65 %</td><td class="num">0.34 %</td></tr>
+      <tr><td class="num">3</td><td class="num">28</td><td class="num">6.93 %</td><td class="num">6.67 %</td><td class="num">11.9 %</td><td class="num">2.06 %</td></tr>
+      <tr><td class="num">6</td><td class="num">52</td><td class="num">2.01 %</td><td class="num">1.92 %</td><td class="num">5.22 %</td><td class="num">0.69 %</td></tr>
+      <tr><td class="num">9</td><td class="num">76</td><td class="num">0.77 %</td><td class="num">1.03 %</td><td class="num">2.22 %</td><td class="num">0.38 %</td></tr>
+      <tr class="best"><td class="num"><b>12</b></td><td class="num">100</td><td class="num"><b>0.53 %</b></td><td class="num">0.96 %</td><td class="num">1.50 %</td><td class="num">0.27 %</td></tr>
     </table>
-    <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y − y<sub>dc</sub>) over the last periods, in % of the
+    <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y minus its period average centred on t, the same for both models) over the last periods, in % of the
       switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, bidirectional), 3.7 A (boost); load-side bus voltage 74 µV (buck, V<sub>LV</sub>),
-      4.5 mV (boost). Order 15 gave no further gain. Studies of 2026-11-30 with <code>interleaved_3ph_converter</code>, exact step T/3
-      (<code>buck_iload_80uH_R1/20261130_194106</code>, <code>boost_iload_80uH_R1/20261130_194348</code>,
-      <code>buck_bidir_iload_80uH_R1/20261130_193751</code>); within 0.1 point of the studies of 2026-11-29 (step T/30).</p>
+      4.5 mV (boost). Higher orders (boost, before the gate-driver delay was in the GSSAM): V<sub>HV</sub> 1.65 % (15), 1.47 % (18), 1.18 % (21), I<sub>L</sub> 0.29 / 0.26 / 0.24 %; the
+      V<sub>HV</sub> ripple has only multiples of 3·f<sub>sw</sub> and the 15th is nearly empty (10 µV), so order 15 adds nothing.
+      Studies of 2026-12-01 with <code>interleaved_3ph_converter</code>, exact step T/3, gate-driver delay in every plant
+      (<code>buck_iload_80uH_R1/20261201_004302</code>, <code>boost_iload_80uH_R1/20261201_004652</code>,
+      <code>buck_bidir_iload_80uH_R1/20261201_003920</code>; <code>p.ic_order</code> = 12). Without the delay in the GSSAM order 12 gave
+      0.70 / 1.01 / 1.65 % and I<sub>L</sub> 0.34 %.</p>
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Right after the step (order 12): V<sub>LV</sub> 1.68 % (bidirectional),
+      1.76 % (buck), V<sub>HV</sub> 1.10 % (boost). Until 2026-12-01 the buck read ≈ 195 % there: the GSSAM's ripple was y − y<sub>dc</sub>
+      and the switching one y − (centred period average); while V<sub>LV</sub> curves after the step these differ by ≈ 0.14 mV, which was
+      booked as ripple error and divided by the 74 µV final ripple. <code>compare_gssam</code> now uses the centred average on both sides.</p>
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Gate-driver delay (2026-12-01): the Simscape waveforms lagged the GSSAM
+      and SPS by 50 ns at every harmonic and every order, the propagation delay of the Simscape Gate Driver (block default; a pure delay,
+      duty unchanged). It is now the component value <code>gate_driver.t_delay</code> (50 ns until the real driver's is known), used by every
+      plant: the Simscape Gate Driver blocks, the SPS MCPWM (<code>PWM_Shifter</code> mask <code>t_gate_delay</code>; a Transport Delay on the
+      gates landed ≈ 1 µs late, on the next solver step) and the GSSAM (pulses start at t<sub>i</sub> + <code>p.t_gate_delay</code>).
+      Remaining offset: &lt; 0.4 ns.</p>
     <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Bidirectional: IGBT + diode legs, GSSAM by the low IGBT
       (NC), dead time compensated in the simulated controller; DC error before the step 0.4 µV, as the buck. Boost and buck reproduce
       the studies of 2026-11-25 made with the previous separate switching models.</p>
@@ -476,7 +494,7 @@ run_gssam_study</code></pre>
   </div>
 
   <div class="pane on" id="res-sync"><div class="grid figs">
-    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>LV</sub> and I<sub>L1</sub>. Right after the step the phase currents cross zero within the period: the dead time then acts with the current sign (the compensation is not exact there).</figcaption></figure>
+    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>LV</sub> and I<sub>L1</sub>. Right after the step the valley current reaches zero: the dead time then acts with the sign of the current at each edge and holds the valley near zero for ≈ 1.2 ms, which the GSSAM (no dead time) does not model.</figcaption></figure>
     <figure><img src="img/bidir_IL.png" alt="Bidirectional inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM described by the low IGBT and the dead time compensated, the triangles line up.</figcaption></figure>
     <figure><img src="img/bidir_Vout.png" alt="Bidirectional LV bus voltage"><figcaption>V<sub>LV</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
     <figure><img src="img/bidir_errors.png" alt="Bidirectional error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
@@ -493,7 +511,7 @@ run_gssam_study</code></pre>
     <figure><img src="img/boost_averaged.png" alt="Boost averaged response"><figcaption>Duty step 0.4 → 0.6: averaged V<sub>HV</sub> and I<sub>L1</sub>.</figcaption></figure>
     <figure><img src="img/boost_IL.png" alt="Boost inductor current"><figcaption>Phase-1 inductor current over one PWM period: order 1 is a sinusoid, from order 6 the triangle is followed closely.</figcaption></figure>
     <figure><img src="img/boost_Vout.png" alt="Boost HV bus voltage"><figcaption>V<sub>HV</sub>: sawtooth from the diode current pulses.</figcaption></figure>
-    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>V<sub>HV</sub> ripple error stops at ≈ 1.65 % from order 12.</figcaption></figure>
+    <figure><img src="img/boost_errors.png" alt="Boost error vs order"><figcaption>Ripple and DC error vs order; V<sub>HV</sub> keeps falling slowly beyond order 12 (1.18 % at 21).</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
@@ -518,7 +536,8 @@ run_gssam_study</code></pre>
     </table>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">Simscape's compile time is the first compile of the session (15–60 s in warm
       sessions), so execution is the fairer comparison: SPS 2× faster than Simscape, exact step order 12 ≈ 190×, ode45 order 12 ≈ 2×.
-      Results in <code>results/benchmarks/20261130_194623</code>. The first benchmark of the day (exact step T/30) gave that run 4.2 s
+      Results in <code>results/benchmarks/20261130_194623</code>, before the gate-driver delay was in SPS and the GSSAM (their ripple
+      errors here include the 50 ns offset; not rerun). The first benchmark of the day (exact step T/30) gave that run 4.2 s
       (0.82 s rerun alone). ode45: the GSSAM's Sensors now step at T/3 instead of T/30, so ode45 no longer has to stop every T/30:
       order 12 runs in 10 s instead of 19 s, but the V<sub>LV</sub> ripple error rose (order 3: 7.0 → 9.9 %; order 12: 0.64 → 0.72 %),
       probably its tolerance against the 74 µV ripple (not verified).</p>
@@ -529,17 +548,18 @@ run_gssam_study</code></pre>
   <div class="callout ok"><b>Reading the benchmark</b>
     SPS matches Simscape closely (DC 37 mA, ripple 0.2 % / 0.6 %): the two switching models differ only in device details (snubbers, gate
     model). The GSSAM's DC error (0.21 A, 37 mV RMS over the whole run) is the same at every order, so it comes from the averaged model
-    itself, not from the truncation (e.g. the diode drop while a phase current crosses zero within a period after the step); its ripple
-    error falls from 2 % to 0.34 % with the order.</div>
+    itself, not from the truncation: after the step the valley current reaches zero (DCM in the buck, dead time acting with the current
+    sign in the bidirectional mode). Confirmed: with R<sub>load</sub> = 0.5 Ω (valley above zero) the whole-run I<sub>L</sub> error falls
+    from 0.203 to 0.012 A (buck) and from 0.208 to 0.046 A (bidirectional); at 24 V nothing changes relatively. Its ripple error falls
+    from 2 % to 0.34 % with the order (benchmark run, before the gate-driver delay).</div>
 
   <div class="callout ok"><b>Takeaways</b>
-    Order 12 is the working choice: beyond it nothing improves visibly. The averaged (DC) values are the same at every order, and with
+    Order 12 is the working choice: beyond it only the boost V<sub>HV</sub> ripple improves, slowly. The averaged (DC) values are the same at every order, and with
     the device on-resistance in the GSSAM the steady-state DC error is below 1 µV.</div>
   <div class="callout warn"><b>Open points</b>
-    Boost V<sub>HV</sub> ripple plateau at 1.65 % (not the solver tolerance, not the on-resistance) ·
-    buck step-window V<sub>LV</sub> ripple error reads ≈ 195 % although the curves overlap (probably how the metric separates ripple
-    from a fast-moving average, not verified) · the buck leaves CCM for one oscillation after the step · in bidirectional mode the
-    dead-time compensation is not exact while a phase current crosses zero within a period.</div>
+    The GSSAM does not model zero current: DCM in the buck, the dead time in the bidirectional mode (the cause of its averaged
+    error after the step) · <code>gate_driver.t_delay</code> = 50 ns is the Simscape block default, not the real driver's · the boost
+    V<sub>HV</sub> ripple converges slowly with the order.</div>
 </section>
 
 <!-- ===================================================================== COMPONENTS -->
@@ -553,6 +573,7 @@ run_gssam_study</code></pre>
       <tr><td><code>capacitor.sldd</code></td><td><code>capacitor.C</code> = 12 mF</td><td>Bus capacitors of <code>half_bridge_3ph</code> (output side with <code>deviation</code>)</td></tr>
       <tr><td><code>diode.sldd</code></td><td><code>diode.Vf</code>, <code>diode.R_on</code></td><td>Antiparallel diodes of <code>half_bridge_3ph</code></td></tr>
       <tr><td><code>igbt.sldd</code></td><td><code>igbt.R_on</code></td><td>IGBTs of <code>half_bridge_3ph</code></td></tr>
+      <tr><td><code>gate_driver.sldd</code></td><td><code>gate_driver.t_delay</code> = 50 ns (Simscape block default, until the real driver's value is known)</td><td>Gate-driver propagation delay: Simscape Gate Driver blocks, SPS (<code>PWM_Shifter</code> mask <code>t_gate_delay</code>), GSSAM pulse start (<code>p.t_gate_delay</code>)</td></tr>
       <tr><td><code>mosfet.sldd</code></td><td><code>mosfet.R_ds</code>, <code>.Vth</code>, <code>.G_off</code>, <code>.body_Vf</code>, <code>.body_R_on</code></td><td>not used (the switching models use IGBTs)</td></tr>
     </table>
   </div>
@@ -609,7 +630,7 @@ run_gssam_study</code></pre>
 
 </main>
 
-<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261130_19*</code> and <code>results/benchmarks/20261130_194623</code> (copied to <code>docs/img/</code>)</footer>
+<footer>GSSAM · interleaved converter study · figures from <code>results/studies/*/20261201_00[34]*</code> (run time: <code>20261130_193751</code>) and <code>results/benchmarks/20261130_194623</code> (copied to <code>docs/img/</code>)</footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
 <script>

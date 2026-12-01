@@ -107,7 +107,7 @@ end
 
 function fig = plot_errors(metrics)
 %PLOT_ERRORS Errors versus approximation order (from compare_gssam).
-%   Left: ripple error (y - y_dc) in the initial, step and final windows,
+%   Left: ripple error (y - its centred period average) in the initial, step and final windows,
 %   % of the switching ripple. Right: DC (averaged model) error.
     V_label = "V_{" + metrics.Properties.UserData.V_side + "}";   % load-side bus voltage
     fig = figure('Name', 'GSSAM - error vs order');
@@ -128,7 +128,7 @@ function fig = plot_errors(metrics)
     end
     set(ax, 'YScale', 'log'); xticks(ax, unique(metrics.order));
     xlabel(ax, 'Approximation order'); ylabel(ax, 'RMS ripple error [% of switching ripple]');
-    title(ax, 'Ripple (y - y_{dc})');
+    title(ax, 'Ripple (y - its period average)');
     legend(ax, 'Location', 'southoutside', 'NumColumns', 2);
 
     ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');

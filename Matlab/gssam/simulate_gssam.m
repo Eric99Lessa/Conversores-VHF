@@ -78,7 +78,7 @@ function res = simulate_gssam(order, p, options)
 
     % gssam_ss arguments; C is the load-side bus capacitance (C_HV boost, C_LV buck)
     [~, load_side] = bus_sides(p);
-    gssam_p = struct('L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, ...
+    gssam_p = struct('L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', p.t_gate_delay, ...
                      'n', info.n_states, 'n_basis', info.n_basis, 'n_phases', p.n_phases);
     gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
     gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
@@ -119,7 +119,7 @@ function res = simulate_gssam(order, p, options)
 
     % Start in the periodic steady state of the initial duty
     d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of u (NC: 1 - d)
-    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, gssam_p.C, gssam_p.R_L, gssam_p.R_load, p.T);
+    [A, B] = gssam_ss(d_u*ones(p.n_phases, 1), p.L, gssam_p.C, gssam_p.R_L, gssam_p.R_load, p.T, gssam_p.t_delay);
     if any(~isfinite(A), 'all') || any(~isfinite(B), 'all')
         error("simulate_gssam:nonfinite", "gssam_ss of order %d is not finite with R_load = %g " + ...
               "(rebuild it with build_gssam(%d, p, Force=true)).", order, gssam_p.R_load, order);
@@ -271,7 +271,7 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
     X = zeros(n_k*n_sub, n);
     t = reshape(t_k.' + tau.', [], 1);              % step by step, n_sub points each
     for i = 1:size(d_u, 1)
-        [A, B] = gssam_ss(d_u(i, :).', gssam_p.L, gssam_p.C, gssam_p.R_L, gssam_p.R_load, gssam_p.T);
+        [A, B] = gssam_ss(d_u(i, :).', gssam_p.L, gssam_p.C, gssam_p.R_L, gssam_p.R_load, gssam_p.T, gssam_p.t_delay);
         steps = find(which == i);
         for j = 1:n_sub
             M = zeros(n + 2*m);

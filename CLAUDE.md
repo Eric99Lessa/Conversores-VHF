@@ -43,6 +43,12 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   high gate is the complement, with dead time 2 µs (`PWM_DEADTIME_RED/FED = 20`). The simulation reproduces
   this, so the bidirectional GSSAM uses `switch_mode = 1` (NC: u = low IGBT, duty 1 - d).
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
+- Gate-driver propagation delay `gate_driver.t_delay` (`components/gate_driver.sldd`, 50 ns placeholder =
+  the Simscape block default, until the real driver's datasheet value): every switching edge comes that
+  long after the PWM edge, in every plant. Simscape: the Gate Driver blocks of `half_bridge_3ph`
+  (`Devices.t_delay`); SPS: the `PWM_Shifter` mask parameter `t_gate_delay` of its MCPWM (exact PWM
+  edges; a Transport Delay on the gates is not, it lands on the next solver step); GSSAM: pulses start
+  at t_i + `p.t_gate_delay` (`gssam_matrices`, argument `t_delay` of `gssam_ss`).
 - Dead-time compensation (`D_top = d - sign(IL)*t_dead/T`) exists only in the simulation's Controller, and
   only with the Simscape plant (`t_dead = 0` for a GSSAM plant, which has no dead time). Not in
   the firmware until bench tests (would need a ramp instead of sign, a calibrated magnitude, and the model /
@@ -75,6 +81,9 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   - `conversores-simulink`: this project's conventions (Controller → Plant (MCPWM → `half_bridge_3ph`, or
     the GSSAM) → `meas` path, `plant` variants, LV/HV sides, U/V/W phases, `meas`/`adc`/`duty` buses, `p` and component dictionaries,
     `converter` variants, shared subsystem files, how to run the checks here).
+- Validate first, prettify after: while a model change is still being tested (works? accurate? fast
+  enough?), keep it functional only; spend time on layout, crossings and labels only once the method is
+  accepted (then before committing).
 - Finish every model edit with the audit (including the algebraic-loop check with
   `SimulationInput=simulate_switching(p, SimulationInputOnly=true)`, and `simulate_gssam(order, p,
   SimulationInputOnly=true)` for the GSSAM plants) and `model_check`; fix new

@@ -11,6 +11,9 @@ function build_component_dictionaries(options)
 %     diode.sldd             diode.Vf, diode.R_on
 %     igbt.sldd              igbt.R_on
 %     mosfet.sldd            mosfet.R_ds, .Vth, .G_off, .body_Vf, .body_R_on
+%     gate_driver.sldd       gate_driver.t_delay: propagation delay of the gate driver (50 ns,
+%                            the Simscape Gate Driver block default, until the real driver's
+%                            datasheet value is known)
 %
 %   Every entry also has a field tol: the relative tolerance of each value
 %   (tol.L = 0.10 means +-10 %), 0 where no data exists yet. The nominal values are
@@ -37,7 +40,7 @@ function build_component_dictionaries(options)
 
     % Units: L [H], R [Ohm] series resistance, C [F], Vf [V] forward voltage,
     % R_on / R_ds [Ohm] on-resistance, Vth [V] gate threshold, G_off [S] off conductance,
-    % body_Vf [V] / body_R_on [Ohm] MOSFET body diode.
+    % body_Vf [V] / body_R_on [Ohm] MOSFET body diode, t_delay [s] gate-driver propagation delay.
     % Tolerances not given here are 0 (with_tol).
     comps = {
         "inductor_80uH",    "inductor",  with_tol(struct('L', 80e-6, 'R', 0.1))
@@ -47,6 +50,7 @@ function build_component_dictionaries(options)
         "igbt",             "igbt",      with_tol(struct('R_on', 1e-4))
         "mosfet",           "mosfet",    with_tol(struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...
                                                          'body_Vf', 0.8, 'body_R_on', 1e-4))
+        "gate_driver",      "gate_driver", with_tol(struct('t_delay', 50e-9))
     };
     folder = fileparts(mfilename('fullpath'));
     Simulink.data.dictionary.closeAll('-discard');
@@ -72,7 +76,7 @@ function build_component_dictionaries(options)
         if isfile(file), delete(file); end
         dd = Simulink.data.dictionary.create(file);
         dd.EnableAccessToBaseWorkspace = true;   % the models also read p, IL0, ... from the workspace
-        for name = ["inductor_80uH", "capacitor", "diode", "igbt"]
+        for name = ["inductor_80uH", "capacitor", "diode", "igbt", "gate_driver"]
             addDataSource(dd, name + ".sldd");
         end
         addEntry(getSection(dd, 'Design Data'), 'deviation', component_deviation("nominal", Apply=false));

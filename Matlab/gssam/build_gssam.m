@@ -3,12 +3,14 @@ function info = build_gssam(order, p, options)
 %   info = BUILD_GSSAM(order, p) derives the symbolic GSSAM with
 %   interleavedConverterModel and writes it as a numeric function
 %
-%       [A, B] = gssam_ss(d, L, C, R_L, R_load, T)      x_dot = A*x + B*[V_src; VD; I_load]
+%       [A, B] = gssam_ss(d, L, C, R_L, R_load, T, t_delay)   x_dot = A*x + B*[V_src; VD; I_load]
 %
 %   C is the load-side bus capacitance (load_capacitance(p): C_HV in the boost,
 %   C_LV in the buck) and V_src the source-side bus voltage (source_voltage(p):
 %   V_LV in the boost, V_HV in the buck), see bus_sides.
 %   R_L may be [R_L, R_closed, R_open] (inductor + device on-resistances, numeric files only).
+%   t_delay [s]: gate-driver delay, every pulse starts t_delay later (numeric files only; the
+%   symbolic file accepts it and ignores it). A file written before t_delay existed is rebuilt.
 %
 %   to gssam/generated/<circuit>/order_<order>/gssam_ss.m. The file is reused
 %   if it already exists (Force=true rebuilds it; Verbose=false hides the
@@ -39,7 +41,7 @@ function info = build_gssam(order, p, options)
     info.n_states = info.n_basis*(p.n_phases + 1);
     info.file = file;
 
-    if isfile(file) && ~options.Force
+    if isfile(file) && ~options.Force && contains(fileread(file), "t_delay")
         if options.Verbose
             fprintf("  GSSAM order %d (%d states): using existing model\n", order, info.n_states);
         end
@@ -63,7 +65,7 @@ function info = build_gssam(order, p, options)
     X = sym('X', [info.n_states 1]);
     d = sym('d', [p.n_phases 1]);
     [source_side, load_side] = bus_sides(p);
-    syms VD I_load L R_L R_load T real
+    syms VD I_load L R_L R_load T t_delay real
     V_src = sym("V_" + source_side, 'real');       % symbols of interleavedConverterModel
     C = sym("C_" + load_side, 'real');
     u = [V_src; VD; I_load];
@@ -79,7 +81,7 @@ function info = build_gssam(order, p, options)
 
     fprintf("    writing gssam_ss.m...\n");
     matlabFunction(A, B, 'File', file, ...
-        'Vars', {d, L, C, R_L, R_load, T}, ...
+        'Vars', {d, L, C, R_L, R_load, T, t_delay}, ...
         'Outputs', {'A', 'B'}, 'Optimize', true);
     info.X_dot = X_dot;
     fprintf("    done in %.1f s\n", toc(t_build));
@@ -91,14 +93,14 @@ function write_numeric(file, order, p)
     [~, load_side] = bus_sides(p);
     C_field = "C_" + load_side;
     lines = [
-        "function [A, B] = gssam_ss(d, L, C, R_L, R_load, T)"
+        "function [A, B] = gssam_ss(d, L, C, R_L, R_load, T, t_delay)"
         "%GSSAM_SS A(d), B(d) of the GSSAM, order " + order + ", " + p.converter + ", " + ...
             p.n_phases + " phases, switch mode " + p.switch_mode + "."
         "%   Written by gssam/build_gssam.m (Source=""numeric""): evaluates"
         "%   gssam/gssam_matrices.m (numerical harmonic balance)."
         "p = struct('converter', """ + p.converter + """, 'switch_mode', " + p.switch_mode + ...
             ", 'n_phases', " + p.n_phases + ", ..."
-        "           'L', L, '" + C_field + "', C, 'R_L', R_L, 'R_load', R_load, 'T', T);   % C: load-side bus"
+        "           'L', L, '" + C_field + "', C, 'R_L', R_L, 'R_load', R_load, 'T', T, 't_delay', t_delay);   % C: load-side bus"
         "[A, B] = gssam_matrices(d, " + order + ", p);"
         "end"
         ];

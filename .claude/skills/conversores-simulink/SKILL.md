@@ -104,6 +104,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in
   `Matlab/simulink_audit/accepted_findings.csv`.
 - `1*(n_phases >= k)` in the phase-enable constants is the one expression left in a dialog.
+- Gate-driver delay `gate_driver.t_delay` (`gate_driver.sldd`): Simscape Gate Driver blocks read
+  `Devices.t_delay`; SPS has no driver model, so its MCPWM's `PWM_Shifter` instances get it as the
+  mask parameter `t_gate_delay` (0 in the Simscape MCPWM, which would otherwise count it twice).
 
 ## Algebraic loops here
 

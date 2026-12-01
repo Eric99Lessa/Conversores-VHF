@@ -22,6 +22,10 @@ fixing it is the task.
 2. For a design choice (new block, signal, subsystem, interface) explain what / where / why first.
 3. Edit with `model_edit`; save after each structural edit. Layout: selective (only the blocks
    you touched); ask before a full re-layout of a hand-arranged diagram.
+   **Validate first, prettify after.** While a new block structure or method is still being
+   validated (does it work, is it accurate, is it fast enough), build it functional only: no time
+   on layout, crossings, label placement or descriptions. Make it pretty (layout, no crossings,
+   names, descriptions, the audit's style rules) only once it is accepted, and before committing.
 4. Check:
    - `audit_simulink_model(model)` (`scripts/`, add the folder to the path) on the model and on
      every subsystem file you changed;
