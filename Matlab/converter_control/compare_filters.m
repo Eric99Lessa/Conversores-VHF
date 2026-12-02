@@ -1,6 +1,6 @@
 %% Compare the measurement filters (observers) of the controller, without closing the loop
 % One open-loop switching run per converter (simulink/interleaved_3ph_converter.slx, Simscape
-% plant, simulate_switching) with a duty step p.d0 -> p.d1 and the ADC noise on. The ADC
+% plant, simulate_converter) with a duty step p.d0 -> p.d1 and the ADC noise on. The ADC
 % samples the controller sees (sensor RC + noise, every p.T_ctrl) and the true PWM-period
 % averages are saved; then every filter runs offline on the same samples, through the
 % controller's own code (control_task, open loop: the filters do not change the duty).
@@ -125,41 +125,20 @@ fprintf("Results saved to %s\n", results_dir);
 
 %% Local functions
 function d = adc_run(p)
-%ADC_RUN Open-loop switching run logging the ADC outputs (the controller's inputs).
-    mdl = 'interleaved_3ph_converter';
-    simIn = simulate_switching(p, SimulationInputOnly=true);
-    load_system(mdl);
-    names = ["LV", "HV", "IL"];
-    for k = 1:3
-        ph = get_param([mdl '/Sensors/ADC ' char(names(k))], 'PortHandles');
-        set_param(ph.Outport(1), 'DataLogging', 'on', 'DataLoggingNameMode', 'Custom', ...
-                  'DataLoggingName', char(names(k) + "_adc"));
-    end
-    simIn = simIn.setModelParameter('SignalLogging', 'on', 'SignalLoggingName', 'logsout');
-    out = sim(simIn);
-    close_system(mdl, 0);                           % logging was only for this run
+%ADC_RUN Open-loop switching run: the ADC outputs (the controller's inputs) and the true averages.
+    res = simulate_converter(p, Plant="Simscape");
     Ts = p.T_ctrl;
     tk = (0:Ts:p.t_end - Ts).';
-    held = @(name) hold_value(out.logsout.get(name).Values, tk + Ts/2);   % value held over [tk, tk + Ts)
+    held = @(v) interp1(res.adc.t, v, tk + Ts/2, 'previous', 'extrap');   % value held over [tk, tk + Ts)
     d.p = p;  d.tk = tk;
-    d.LV = held("LV_adc");  d.HV = held("HV_adc");  d.IL = held("IL_adc");
+    d.LV = held(res.adc.LV);  d.HV = held(res.adc.HV);  d.IL = held(res.adc.IL);
     d.d_cmd = p.d0 + (tk > p.t_step)*(p.d1 - p.d0); % duty latched at the first update after t_step
     d.t_step_k = tk(find(tk > p.t_step, 1));
     % true PWM-period averages (centred) at the sample instants
-    t = out.IL.Time;  IL = squeeze(out.IL.Data);
-    if size(IL, 1) ~= numel(t), IL = IL.'; end
-    V_LV = interp1(out.V_LV.Time, squeeze(out.V_LV.Data), t);
-    V_HV = interp1(out.V_HV.Time, squeeze(out.V_HV.Data), t);
     tc = tk + p.T/2;                                % window [tk - T/2, tk + T/2]
-    d.true.IL1 = period_average(t, IL(:, 1), p.T, tc);
-    d.true.V_LV = period_average(t, V_LV, p.T, tc);
-    d.true.V_HV = period_average(t, V_HV, p.T, tc);
-end
-
-function y = hold_value(ts, tq)
-    v = squeeze(ts.Data);
-    if size(v, 1) ~= numel(ts.Time), v = v.'; end
-    y = interp1(ts.Time, v, tq, 'previous', 'extrap');
+    d.true.IL1 = period_average(res.t, res.IL(:, 1), p.T, tc);
+    d.true.V_LV = period_average(res.t, res.V_LV, p.T, tc);
+    d.true.V_HV = period_average(res.t, res.V_HV, p.T, tc);
 end
 
 function m = filter_metrics(tk, x, x_true, t_step, p)

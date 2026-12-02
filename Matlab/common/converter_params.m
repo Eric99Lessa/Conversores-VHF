@@ -1,7 +1,8 @@
-function p = gssam_params(converter, options)
-%GSSAM_PARAMS Converter and test parameters shared by the GSSAM and switching simulations.
-%   p = GSSAM_PARAMS() for the boost, GSSAM_PARAMS("Buck") for the buck.
-%   GSSAM_PARAMS(..., Bidirectional=true): complementary gate signals (both
+function p = converter_params(converter, options)
+%CONVERTER_PARAMS Converter and test parameters of every simulation (all plants of simulate_converter,
+%   control design, component dictionaries).
+%   p = CONVERTER_PARAMS() for the boost, CONVERTER_PARAMS("Buck") for the buck.
+%   CONVERTER_PARAMS(..., Bidirectional=true): complementary gate signals (both
 %   switches of each leg driven), so the phase current can reverse and the
 %   converter never enters DCM; p.bidirectional = true. The legs are IGBTs with
 %   antiparallel diodes (as the hardware): an IGBT conducts only collector ->
@@ -15,7 +16,7 @@ function p = gssam_params(converter, options)
 %   Component values are not set here: they are read from the Simulink data
 %   dictionaries of the components (components/, see
 %   build_component_dictionaries), chosen by name:
-%     GSSAM_PARAMS(..., Inductor="inductor_IT80_75")   (default "inductor_80uH")
+%     CONVERTER_PARAMS(..., Inductor="inductor_IT80_75")   (default "inductor_80uH")
 %     Capacitor="capacitor", Diode="diode", IGBT="igbt", GateDriver="gate_driver"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
@@ -91,7 +92,7 @@ function p = gssam_params(converter, options)
                                 %     the new duty at the next duty update (k*T_ctrl). A step
                                 %     exactly on a sample instant is ambiguous in floating point.
 
-    %% Switching model initial state (simulate_switching)
+    %% Switching model initial state (simulate_converter, switching plants)
     p.ic_order = 12;            % GSSAM order whose periodic steady state at t = 0 sets the initial
                                 %   inductor currents and load-side voltage of the switching runs.
                                 %   3 until 2026-11-30: it rounded off the triangle's corner at t = 0
@@ -100,7 +101,7 @@ function p = gssam_params(converter, options)
     %% Simulation limits and logging (GSSAM plants)
     p.max_run_time = [120 1500];% [s] wall-time limit of one GSSAM run at order 1 and at order 10
                                 %   (execution only, compile not counted; linear in between, at least 60 s): order 3 ~430 s,
-                                %   order 5 ~730 s. simulate_gssam stops a run that exceeds it
+                                %   order 5 ~730 s. simulate_converter stops a run that exceeds it
     p.log_decimation = 1;       % save the instantaneous IL, load-side V (y) every N solver steps over the
                                 %   whole run. Inside the comparison windows (gssam_windows) y is
                                 %   also saved at every step, separately (y_win). 1: the exact step
@@ -120,7 +121,7 @@ function p = gssam_params(converter, options)
                                 %   it at T_ctrl would alias the ripple). Switching plants (Simscape, SPS)
     p.sensor_spp_gssam = 3;     % the same with a GSSAM plant, whose Sensors filter the averaged outputs (y_dc:
                                 %   no switching ripple to alias), so T_sensor = T/3 is enough
-                                %   (simulate_gssam). The exact step needs expint_spp to be a multiple of
+                                %   (simulate_converter). The exact step needs expint_spp to be a multiple of
                                 %   it (fixed-step discrete solver)
     % ADC noise, added after the RC at each conversion (sensor_noise). The firmware averages
     % ADC_SAMPLES_PER_CH back-to-back readings (adc.c adc_read_avg): the variance of the mean of
@@ -148,7 +149,7 @@ function p = gssam_params(converter, options)
     p.sps_R_snubber = 1e5;      % [Ohm] resistive snubber of every SPS IGBT and diode (continuous SPS needs
                                 %   a path when a switch opens; 1e-5 S leakage)
 
-    %% Exponential integrator (plant GSSAM_expint, simulate_gssam Method="expint")
+    %% Exponential integrator (plant GSSAM_expint, simulate_converter Plant="GSSAM_expint")
     p.expint_spp = 3;           % steps per PWM period, h = T/expint_spp. Multiple of n_phases, so
                                 %   each phase takes its new duty exactly at a step boundary; 3 is the
                                 %   least (30 until 2026-11-30: same results, 7x the execution time). The
@@ -172,17 +173,17 @@ function c = read_component(name, type)
 %READ_COMPONENT Values of the entry <type> of components/<name>.sldd.
     file = which(name + ".sldd");
     if isempty(file)
-        error("gssam_params:noDictionary", "Data dictionary %s.sldd not found " + ...
+        error("converter_params:noDictionary", "Data dictionary %s.sldd not found " + ...
               "(run build_component_dictionaries).", name);
     end
     dd = Simulink.data.dictionary.open(file);
     sec = getSection(dd, 'Design Data');
     if ~exist(sec, type)
-        error("gssam_params:noEntry", "%s.sldd has no entry '%s'.", name, type);
+        error("converter_params:noEntry", "%s.sldd has no entry '%s'.", name, type);
     end
     c = getValue(getEntry(sec, type));
     if isfield(c, 'tol')
-        c = rmfield(c, 'tol');   % the GSSAM uses the nominal values (simulate_switching too)
+        c = rmfield(c, 'tol');   % the GSSAM uses the nominal values (simulate_converter too)
     end
     c.dictionary = name;
 end

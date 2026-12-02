@@ -4,6 +4,8 @@ Interleaved 3-phase DC-DC converter (IGBT half-bridge legs, ESP32 controller): M
 GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.md`; GSSAM:
 `Matlab/gssam/README.md` and `Matlab/gssam/docs/index.html`.
 
+Coding style for every change: @AGENTS.md
+
 ## How the user works
 - Explain each change (what, where, why) before making it when it is a design choice; propose the minimal
   option first. Ask before any decision that changes the physics or the user's conventions (e.g. never swap
@@ -29,11 +31,12 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   Sensors → `adc` back to the Controller. The workspace string `plant` = "Simscape" | "SPS" | "GSSAM" |
   "GSSAM_expint" selects the Plant variant: the switching model on the power stage `half_bridge_3ph.slx`
   (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors; Simscape), the same with
-  Specialized Power Systems blocks (`half_bridge_3ph_sps.slx`, `simulate_switching(p, Plant="SPS")`),
+  Specialized Power Systems blocks (`half_bridge_3ph_sps.slx`, `simulate_converter(p, Plant="SPS")`),
   or the GSSAM (ode45 / exact step), all with the same `duty` → `meas` interface. The workspace string `converter` = "Boost" | "Buck" |
   "Bidirectional" selects the LV/HV side variants (source or load), the Controller's duty logic and the
-  MCPWM variant. `simulate_switching` (Simscape) and `simulate_gssam` (GSSAM) set both from `p`
-  (`gssam/converter_simulation_input.m`).
+  MCPWM variant. `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
+  both from `p`. Every converter simulation goes through it, including `Plant="CasADi"` (the firmware
+  controller in a MATLAB loop on the averaged model, CVODES; no Simulink).
 - Bus quantities are named by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`common/bus_sides.m`).
   Boost: source on LV, load (capacitor state) on HV; Buck / Bidirectional: source on HV, load on LV. `p` has
   only the source side's voltage (`p.V_LV` or `p.V_HV`) and both capacitances; results have `V_LV` and `V_HV`.
@@ -48,7 +51,7 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   long after the PWM edge, in every plant. Simscape: the Gate Driver blocks of `half_bridge_3ph`
   (`Devices.t_delay`); SPS: the `PWM_Shifter` mask parameter `t_gate_delay` of its MCPWM (exact PWM
   edges; a Transport Delay on the gates is not, it lands on the next solver step); GSSAM: pulses start
-  at t_i + `p.t_gate_delay` (`gssam_matrices`, argument `t_delay` of `gssam_ss`).
+  at t_i + `p.t_gate_delay` (`gssam_matrices`, field `t_delay` of its parameter struct).
 - Dead-time compensation (`D_top = d - sign(IL)*t_dead/T`) exists only in the simulation's Controller, and
   only with the Simscape plant (`t_dead = 0` for a GSSAM plant, which has no dead time). Not in
   the firmware until bench tests (would need a ramp instead of sign, a calibrated magnitude, and the model /
@@ -85,8 +88,8 @@ GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.m
   enough?), keep it functional only; spend time on layout, crossings and labels only once the method is
   accepted (then before committing).
 - Finish every model edit with the audit (including the algebraic-loop check with
-  `SimulationInput=simulate_switching(p, SimulationInputOnly=true)`, and `simulate_gssam(order, p,
-  SimulationInputOnly=true)` for the GSSAM plants) and `model_check`; fix new
+  `SimulationInput=simulate_converter(p, Plant=..., SimulationInputOnly=true)` for each plant touched:
+  `"Simscape"`, `"SPS"`, `"GSSAM"`, `"GSSAM_expint"`) and `model_check`; fix new
   findings, report pre-existing ones. No algebraic loops: models set the loop diagnostic to error.
 - Project-wide audit: `Matlab/simulink_audit/` (`run_model_audit` writes `report.md` / `findings.csv`;
   status `open` = something wrong; exceptions only in `accepted_findings.csv`, with a reason and the

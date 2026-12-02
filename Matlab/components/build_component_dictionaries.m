@@ -27,7 +27,7 @@ function build_component_dictionaries(options)
 %   Two dictionaries of the same type (inductor_80uH, inductor_IT80_75) define the
 %   same entry, so only one of them is referenced at a time.
 %
-%   gssam_params reads the same dictionaries, so the GSSAM always uses the values of
+%   converter_params reads the same dictionaries, so the GSSAM always uses the values of
 %   the components the switching model simulates. To add a variant (another inductor,
 %   ...) add a line to the table below and run this again.
 %

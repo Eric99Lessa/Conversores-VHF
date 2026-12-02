@@ -10,7 +10,7 @@ function [A, B, C, op] = currentPlantSmallSignal(conv, p, IL_op)
 %   common to all phases). Unlike the frozen-voltage design, the load-side capacitor and
 %   the load are in the model, so the LC resonance and the voltage that follows the duty
 %   are taken into account. Currents in the control direction (buck: toward the load).
-%   Values from p (gssam_params): p.L, p.R_L, p.VD, p.R_load, source_voltage(p),
+%   Values from p (converter_params): p.L, p.R_L, p.VD, p.R_load, source_voltage(p),
 %   load_capacitance(p). op: steady state (op.d main-switch duty, op.V_load).
 %   G(s) = C*((s*I - A)\B).
 

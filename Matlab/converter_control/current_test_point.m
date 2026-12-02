@@ -1,14 +1,14 @@
 function p = current_test_point(conv, V_LV, V_HV, IL_ref, f_ctrl)
 %CURRENT_TEST_POINT Parameters of one converter at the current-control test operating point.
-%   p = CURRENT_TEST_POINT(conv, V_LV, V_HV, IL_ref, f_ctrl): gssam_params of conv ("Boost",
+%   p = CURRENT_TEST_POINT(conv, V_LV, V_HV, IL_ref, f_ctrl): converter_params of conv ("Boost",
 %   "Buck", "Bidirectional"; component values from the data dictionaries), control rate
 %   f_ctrl, source voltage V_LV (boost) or V_HV (buck / bidirectional) and the load resistor
 %   that gives about V_HV (boost) or V_LV (buck) at IL_ref per phase (lossless).
 %   Used by compare_current_control and simulate_controller_casadi.
     if conv == "Bidirectional"
-        p = gssam_params("Buck", Bidirectional=true);   % buck model, both IGBTs switched
+        p = converter_params("Buck", Bidirectional=true);   % buck model, both IGBTs switched
     else
-        p = gssam_params(conv);
+        p = converter_params(conv);
     end
     assert(abs(p.f_sw/f_ctrl - round(p.f_sw/f_ctrl)) < 1e-9, "f_ctrl must divide f_sw.");
     p.f_ctrl = f_ctrl;

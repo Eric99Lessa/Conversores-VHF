@@ -1,6 +1,7 @@
 %% Validate gssam_matrices (numeric construction) against the symbolic GSSAM
-% 1. Boost, 3 phases, NO: against the generated gssam_ss files of every
-%    order already built (gssam/generated/...), plus time per evaluation.
+% 1. Boost, 3 phases, NO: against the symbolic gssam_ss files of every
+%    order already built (build_symbolic_gssam; order 1 is built if missing),
+%    plus time per evaluation.
 % 2. Every converter and switch mode, 2 and 3 phases, orders 1 and 2:
 %    against interleavedConverterModel derived on the spot.
 % Comparison at random duties, different in each phase. Error = relative
@@ -11,16 +12,16 @@ rng(1);
 n_duties = 20;
 tol = 1e-10;
 
-%% 1. Against the generated gssam_ss files
-p = gssam_params();
-fprintf("[1/2] Boost, %d phases, NO: numeric vs generated gssam_ss\n", p.n_phases);
-gen_dir = fileparts(use_gssam_order(0, p, AddToPath=false));
-listing = dir(fullfile(gen_dir, "order_*"));
-orders = sort(cellfun(@(s) sscanf(s, 'order_%d'), {listing.name}));
+%% 1. Against the symbolic gssam_ss files
+p = converter_params();
+fprintf("[1/2] Boost, %d phases, NO: numeric vs symbolic gssam_ss (build_symbolic_gssam)\n", p.n_phases);
+gen_dir = fileparts(fileparts(build_symbolic_gssam(1, p)));   % builds order 1 if missing
+listing = dir(fullfile(gen_dir, "order_*", "gssam_ss.m"));
 res1 = table();
-for N = orders
-    if ~isfile(fullfile(use_gssam_order(N, p, AddToPath=false), "gssam_ss.m")), continue; end
-    use_gssam_order(N, p);
+for f = listing.'
+    N = sscanf(f.folder(find(f.folder == filesep, 1, 'last') + 1:end), 'order_%d');
+    addpath(f.folder);                              % every order defines gssam_ss
+    cleanup = onCleanup(@() rmpath(f.folder));
     errA = 0; errB = 0;
     for r = 1:n_duties
         d = 0.05 + 0.9*rand(p.n_phases, 1);
@@ -32,6 +33,7 @@ for N = orders
     d = 0.5*ones(p.n_phases, 1);
     t_sym = timeit(@() gssam_ss(d, p.L, load_capacitance(p), p.R_L, p.R_load, p.T, 0), 2);
     t_num = timeit(@() gssam_matrices(d, N, p), 2);
+    clear cleanup
     ok = errA < tol && errB < tol;
     fprintf("  order %2d (%2d states): max rel. error A %.1e, B %.1e | %s | gssam_ss %8.2f ms, numeric %6.3f ms (%5.0fx)\n", ...
             N, size(A_sym, 1), errA, errB, string(ifelse(ok, "OK", "MISMATCH")), 1e3*t_sym, 1e3*t_num, t_sym/t_num);
@@ -73,7 +75,7 @@ for c = 1:height(cases)
             string(ifelse(res2.ok(c), "OK", "MISMATCH")));
 end
 
-fprintf("\nSummary: %d/%d generated orders match, %d/%d other cases match (tolerance %.0e)\n", ...
+fprintf("\nSummary: %d/%d symbolic orders match, %d/%d other cases match (tolerance %.0e)\n", ...
         sum(res1.ok), height(res1), sum(res2.ok), height(res2), tol);
 
 function out = ifelse(cond, a, b)

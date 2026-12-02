@@ -1,5 +1,5 @@
 %% Compare the current controllers on the switching model
-% Runs simulink/interleaved_3ph_converter.slx (simulate_switching) for every converter
+% Runs simulink/interleaved_3ph_converter.slx (simulate_converter) for every converter
 % with each current-control law of control_design, as the controller of the
 % firmware would run them (Controller > Control logic at f_ctrl, sensors + ADC), each with
 % every observer of observers ("None": the ADC samples directly; "Kalman": the firmware's
@@ -85,7 +85,7 @@ for c = 1:n_c
             ctrl = controller_settings(p, Mode=law, Kp_i=Kp_i, Ki_i=Ki_i, IL_ref=IL_ref, ...
                                        Observer=true, ObserverMethod=obs, LowPassCutoff=lowpass_fc);
         end
-        res{c, l} = compact_result(simulate_switching(p, Controller=ctrl), p);
+        res{c, l} = compact_result(simulate_converter(p, Plant="Simscape", Controller=ctrl), p);
     end
 end
 

@@ -48,7 +48,7 @@ function ind = estimate_inductor_IT80_75(options)
     d_wire  = 6e-3;         % [m] Litz bundle diameter
     lead    = 60e-3;        % [m] length of each lead
     I_dc    = 75;           % [A] rated current
-    f_sw    = 20e3;         % [Hz] converter PWM frequency (gssam_params: p.f_sw), skin-depth check
+    f_sw    = 20e3;         % [Hz] converter PWM frequency (converter_params: p.f_sw), skin-depth check
     dims = [89 37 51; ...   % [mm] finished OD, ID, height: datasheet
             87 31 48] * 1e-3;   %                          supplier validation
 

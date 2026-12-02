@@ -2,7 +2,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %CONTROL_TASK One update of the converter controller, written as the firmware control task (control.c).
 %   The code of the Controller > Control logic block of simulink/interleaved_3ph_converter.slx
 %   (the block only calls this function) and of the CasADi simulation
-%   (converter_control/simulate_controller_casadi.m), so both run the same algorithm.
+%   (simulate_converter, Plant="CasADi"), so both run the same algorithm.
 %   It keeps its state in persistent variables (static in the firmware): run
 %   "clear control_task" before a new simulation outside Simulink.
 %   x_est, x_dot_est: the observer's estimates (value, derivative) of [IL (control
@@ -14,7 +14,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node
 %   pwm_mode    0 boost, 1 buck, 2 complementary (firmware config.h PWM_MODE_*), from the
 %               workspace string converter ("Boost", "Buck", "Bidirectional")
-%   ctrl        controller settings (simulate_switching, default: open loop):
+%   ctrl        controller settings (simulate_converter, default: open loop):
 %               .mode 0 open (duty_open), 1 PI, 2 feedback linearization (firmware
 %               CTRL_OPEN / CTRL_CASCADE (a PI of the currents) / CTRL_FBLIN);
 %               .Kp_i, .Ki_i, .L, .R_L, .VD, .C, .Ts, .int_method; the flags .observer

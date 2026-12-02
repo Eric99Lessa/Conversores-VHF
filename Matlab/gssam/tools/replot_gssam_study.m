@@ -14,7 +14,7 @@ function replot_gssam_study(study_dir, data)
         data struct = struct()
     end
     if ~isfolder(study_dir)
-        study_dir = fullfile(fileparts(mfilename('fullpath')), "results", "studies", study_dir);
+        study_dir = fullfile(fileparts(fileparts(mfilename('fullpath'))), "results", "studies", study_dir);   % gssam/results
     end
     if isempty(fieldnames(data))
         fprintf("  loading %s...\n", fullfile(study_dir, "study.mat"));
@@ -26,7 +26,7 @@ function replot_gssam_study(study_dir, data)
 
     fprintf("  plotting...\n");
     figs = plot_gssam_comparison(data.gssam, data.sw, data.p, data.metrics);
-    names = ["averaged", "waveform_V", "waveform_IL", "error_vs_order", "time_total", "time_by_part", "order_choice"];
+    names = ["averaged", "waveform_V", "waveform_IL", "error_vs_order", "time_total", "time_by_part", "order_choice", "order_cost"];
     for i = 1:numel(figs)
         file = fullfile(study_dir, names(i) + ".png");
         fprintf("  saving %s\n", file);

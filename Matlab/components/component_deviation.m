@@ -18,7 +18,7 @@ function dev = component_deviation(mode, options)
 %   COMPONENT_DEVIATION("nominal") sets every deviation to 0.
 %   COMPONENT_DEVIATION(..., Apply=false) only returns the struct.
 %
-%   The GSSAM always uses the nominal values; simulate_switching sets "nominal"
+%   The GSSAM always uses the nominal values; simulate_converter sets "nominal"
 %   before each run so the GSSAM / switching comparisons stay valid.
 %
 %   Example (Monte Carlo on the switching model):

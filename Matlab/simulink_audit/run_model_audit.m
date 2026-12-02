@@ -83,24 +83,24 @@ end
 function t = switchingLoopRows()
 % Algebraic-loop check of interleaved_3ph_converter in each run configuration.
 cfg = {};
-p = gssam_params("Boost");
-cfg(end+1, :) = {"Boost, open loop", simulate_switching(p, SimulationInputOnly=true)};
-cfg(end+1, :) = {"Boost, PI + observer", simulate_switching(p, SimulationInputOnly=true, ...
+p = converter_params("Boost");
+cfg(end+1, :) = {"Boost, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
+cfg(end+1, :) = {"Boost, PI + observer", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5, Observer=true))};
-cfg(end+1, :) = {"Boost, feedback linearization", simulate_switching(p, SimulationInputOnly=true, ...
+cfg(end+1, :) = {"Boost, feedback linearization", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="FeedbackLinearization", IL_ref=5))};
-p = gssam_params("Buck");
-cfg(end+1, :) = {"Buck, open loop", simulate_switching(p, SimulationInputOnly=true)};
-p = gssam_params("Buck", Bidirectional=true);
-cfg(end+1, :) = {"Bidirectional, open loop", simulate_switching(p, SimulationInputOnly=true)};
-cfg(end+1, :) = {"SPS, Bidirectional, open loop", simulate_switching(p, Plant="SPS", SimulationInputOnly=true)};
-p = gssam_params("Boost");
-cfg(end+1, :) = {"GSSAM (ode45), Boost, PI", simulate_gssam(3, p, Method="ode45", SimulationInputOnly=true, ...
+p = converter_params("Buck");
+cfg(end+1, :) = {"Buck, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
+p = converter_params("Buck", Bidirectional=true);
+cfg(end+1, :) = {"Bidirectional, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
+cfg(end+1, :) = {"SPS, Bidirectional, open loop", simulate_converter(p, Plant="SPS", SimulationInputOnly=true)};
+p = converter_params("Boost");
+cfg(end+1, :) = {"GSSAM (ode45), Boost, PI", simulate_converter(p, Plant="GSSAM", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
-p = gssam_params("Buck", Bidirectional=true);
-cfg(end+1, :) = {"GSSAM_expint, Bidirectional, open loop", simulate_gssam(3, p, Method="expint", SimulationInputOnly=true)};
-p = gssam_params("Boost");
-cfg(end+1, :) = {"GSSAM_expint, Boost, PI", simulate_gssam(3, p, Method="expint", SimulationInputOnly=true, ...
+p = converter_params("Buck", Bidirectional=true);
+cfg(end+1, :) = {"GSSAM_expint, Bidirectional, open loop", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true)};
+p = converter_params("Boost");
+cfg(end+1, :) = {"GSSAM_expint, Boost, PI", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
 t = table(string.empty(0, 1), string.empty(0, 1), string.empty(0, 1), 'VariableNames', ["Rule", "Path", "Detail"]);
 for i = 1:size(cfg, 1)

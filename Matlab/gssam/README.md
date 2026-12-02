@@ -6,7 +6,7 @@ Derives the GSSAM of the interleaved converter for several harmonic
 (approximation) orders and compares it with a switching Simscape simulation,
 to find the order at which adding harmonics no longer improves the model.
 
-**Run:** `run_gssam_study` (with `Conversores.prj` open). Edit `gssam_params.m` to change
+**Run:** `run_gssam_study` (with `Conversores.prj` open). Edit `../common/converter_params.m` to change
 the circuit or the test; edit at the top of the script `converter` (`"Boost"` or
 `"Buck"`), `bidirectional` (complementary gates: the current can reverse, no DCM), `load_model`
 (`"resistor"`: R_load inside A(d); `"current"`: R_load removed and the load current
@@ -16,16 +16,17 @@ measured in the switching model fed to the GSSAM as input), `orders` and `method
 figures), with `<config>` = `<converter>[_bidir][_iload]_<inductor>_R<R_load>[_ode45]`,
 e.g. `buck_bidir_iload_80uH_R1`; reruns of the same configuration sit side by side.
 `replot_gssam_study("<config>/<date_time>")` redoes the figures of a saved study.
-The test (`gssam_params`): duty step at 20 ms, end at 0.1 s (80 µH / 0.1 Ω inductor:
+The test (`converter_params`): duty step at 20 ms, end at 0.1 s (80 µH / 0.1 Ω inductor:
 resonance ~280 Hz, settled ~10 ms after the step).
 
 ## Latest results
 
 80 µH / 0.1 Ω inductor, C = 12 mF, R_load = 1 Ω, measured load current as GSSAM input,
 duty step 0.383 → 0.617, 0.1 s, `method = "expint"` (exact step T/3), device on-resistance included.
-Studies of 2026-12-01 with `interleaved_3ph_converter`, orders 1–45 (every multiple of 3), one fresh
-MATLAB session per converter (`results/studies/boost_iload_80uH_R1/20261201_082728`,
-`buck_iload_80uH_R1/20261201_084904`, `buck_bidir_iload_80uH_R1/20261201_091123`), gate-driver
+Studies of 2026-12-02 with `interleaved_3ph_converter`, orders 0–45 (0, 1 and every multiple of 3;
+`results/studies/boost_iload_80uH_R1/20261202_194415`, `buck_iload_80uH_R1/20261202_194507`,
+`buck_bidir_iload_80uH_R1/20261202_194816`; figures in `docs/img` from them), with ripple errors
+identical to the deleted studies of 2026-12-01. Gate-driver
 delay in every plant (`p.t_gate_delay` = 50 ns, see below), `p.ic_order = 12`.
 Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
 compensated in the simulated controller (see *Simulink models used*).
@@ -41,6 +42,7 @@ Final steady-state ripple error (RMS, % of the switching ripple):
 
 | Order | States | Bidirectional V_LV | Buck V_LV | Boost V_HV | IL (all three) |
 |---:|---:|---:|---:|---:|---:|
+| 0 | 4 | 33.2 % | 33.6 % | 29.1 % | 28.9 % |
 | 1 | 12 | 33.2 % | 33.6 % | 29.1 % | 5.73 % |
 | 3 | 28 | 7.66 % | 7.46 % | 13.6 % | 2.17 % |
 | 6 | 52 | 2.76 % | 2.67 % | 7.35 % | 0.76 % |
@@ -65,40 +67,59 @@ multiples of 3·f_sw (the three phases cancel the rest), so it gains only at ord
 - buck and bidirectional V_LV stop at a floor from order 12 / 15 (1.04 % and 0.46 %, ≈ 0.6 / 0.3 µV
   of the 57 µV ripple): not truncation (no order changes it); cause not verified.
 
-Execution of one GSSAM run (0.1 s): 0.09 s at order 1 to 0.94–0.96 s at order 45. The time between
-close orders differs by less than the run-to-run noise, so each order is run 10 more times only to
-time it (`simulate_gssam` `TimingRuns`, `run_gssam_study` `timing_runs = 10`): exec_time is the
-mean of those runs; the main run is left out (it carries first-call costs: up to 3 s instead of
-0.2 s at the first run of a session), and a sample above 1.25× the median of the others is run
-again (up to 3 times). Compile: ≈ 200 s at the first run of a session, then 1–30 s; Fast Restart
+Execution of one GSSAM run (0.1 s; 2026-12-02 reruns): 0.03–0.06 s at order 1, 0.06–0.11 s at order 12
+(boost 0.055 s, buck 0.102 s, bidirectional 0.111 s); 0.94–0.96 s at order 45 in the 2026-12-01
+studies, which ran ≈ 1.6–2× slower at the same orders. These times are the mean of 10 extra runs
+per order made only to time it (`simulate_converter` `TimingRuns`); since the order choice uses the
+operation count, `run_gssam_study` runs each order once (`timing_runs = 0`) and its time figures
+show that single run (with its first-call costs: up to 3 s instead of 0.2 s at the first run of a
+session). Compile: ≈ 100–130 s at the first run of a session, then 2–36 s; Fast Restart
 does not shorten it further, accelerator mode gains less than the noise. The DC (averaged) values
 are the same at every order.
 
 Timing caveat (2026-12-01): from about 09:10 the laptop's firmware held the CPU at 400 MHz on the
 charger (Dell adapter not recognised; on battery it runs normally), so runs became ≈ 3× slower. The
-three studies above ran before that; a few timings in them are noisy and were not redone
-(bidirectional 21: 0.39 ± 0.07 s, 30: 0.62 ± 0.17 s; buck 36: 0.62 ± 0.13 s), but the fit below
-absorbs them and no suggested order depends on them.
+2026-12-01 studies ran before that; a few timings in them are noisy and were not redone
+(bidirectional 21: 0.39 ± 0.07 s, 30: 0.62 ± 0.17 s; buck 36: 0.62 ± 0.13 s). The 2026-12-02
+reruns ran on battery, with the cores at 1.6–2.2 GHz. Since 2026-12-02 the order choice uses the
+operation count, not the time, so timing noise no longer affects it.
 
-Choice of the order (`gssam_order_gain`, figure `order_choice.png`, table `order_gain.csv` in each
-study): the gain of each step is −Δ(final ripple error) / Δ(execution time) [percentage points per
-second]. Δt comes from a fit of the mean execution time over the number of states: a quadratic
-with non-negative coefficients (`lsqnonneg`), so it always increases with the order (a straight
-line does not fit from 12 to 364 states; an unconstrained quadratic dips at low orders). Fits:
-boost 119 ms + 0.0064 ms·n², buck 102 ms + 0.0063 ms·n², bidirectional 85 ms + 0.55 ms·n +
-0.0048 ms·n². The figure also shows the measured mean ± std per order against the fit, where
-outliers stand out. Suggested order: the highest whose step still gains at least
-`order_gain_min` (`run_gssam_study`, default 1 %-point/s), per signal, and the larger of V and IL:
+Choice of the order (`gssam_ops`, `gssam_order_gain`, figure `order_choice.png`, table
+`order_gain.csv` in each study; since 2026-12-02): the gain of each step is −Δ(final ripple error) /
+Δ(operations) [percentage points per Gflop]. The cost is the number of floating-point operations of
+the run, the same on any machine, instead of the measured execution time (which changed ≈ 2× between
+two sessions on the same PC). `gssam_ops` counts the block Exact step:
+- every step (h = T/3; 6000 in the 0.1 s study): x = Φx + G0·u + G1·Δu, 2n² + 12n flop;
+- every matrix update (a phase latching a new duty: 3 per duty value, 6 in the study): one `expm`
+  of the (n + 6)×(n + 6) Van Loan matrix, counted as MATLAB's (scaling and squaring, Padé degree
+  by the 1-norm): 3 squarings at order 12, 5 at 45. At high orders these few updates cost more
+  than all the steps (order 45: 11.2 against 1.6 Gflop); in closed loop, where the duty changes at
+  every control update, they dominate.
+
+Not counted: `gssam_matrices` and the per-step Simulink overhead, the same at every order. On this
+PC the measured execution follows the count: 135 ms + 0.052 ms/Mflop (≈ 19 Gflop/s, R² 0.99,
+boost orders 15–45 in one session). Two figures, all lines with one marker per order: `order_cost.png`,
+the cost of one run per order (total, steps, matrix updates; the updates dominate from order 12),
+and `order_choice.png`, the error against the cost and the gain of each step against the
+threshold. Order 0 (the averaged model, no ripple: its error is the switching ripple itself,
+≈ 29 % of its peak-to-peak for a triangle) is included as the starting point. Suggested order: the
+highest whose step still gains at least `order_gain_min` (`run_gssam_study`, default 0.05 %-point
+per Gflop, about the earlier 1 %-point per second at this PC's speed), per signal, and the larger of
+V and IL:
 
 | | V | IL | Suggested |
 |---|---:|---:|---:|
-| Boost | 33 | 15 | 33 |
-| Buck | 12 | 15 | 15 |
-| Bidirectional | 15 | 15 | 15 |
+| Boost | 36 | 24 | 36 |
+| Buck | 15 | 24 | 24 |
+| Bidirectional | 15 | 24 | 24 |
 
-The gains are per second of execution of a 0.1 s run: for a longer run the same threshold means
-proportionally less (execution scales with the simulated time, compile does not). Order 12 stays the
-working choice until the threshold is agreed.
+Studies of 2026-12-02, orders 0–45 (`results/studies/boost_iload_80uH_R1/20261202_194415`, `buck_iload_80uH_R1/20261202_194507`,
+`buck_bidir_iload_80uH_R1/20261202_194816`; errors identical to the 2026-12-01 studies). The
+buck and bidirectional V_LV reach their floor (1.04 % / 0.46 %) at 15, so IL decides; the boost V_HV
+keeps gaining to 36. With the earlier time-based criterion (2026-12-01) the suggestions were boost
+33, buck 15, bidirectional 15. The gains are per Gflop of the study's
+run (0.1 s, one duty step): a longer run, or more duty updates, costs more per order, so the same
+threshold means less. Order 12 stays the working choice until the threshold is agreed.
 
 DC error (RMS over the whole run): IL 0.26 A, V_LV 48 mV (buck and bidirectional), against 0.20 A /
 37 mV at 0.4 / 0.6; boost IL 9 mA, V_HV 1.5 mV. The 30× gap between buck and boost is not a parameter
@@ -166,67 +187,59 @@ Open points: the GSSAM does not model zero current (DCM in the buck, dead time i
 bidirectional mode), see above; `gate_driver.t_delay` = 50 ns is the Simscape block default,
 not the real driver's value; the boost V_HV ripple converges slowly with the order.
 
-### Plant benchmark (2026-11-30, `benchmark_plants.m`)
+### Plant benchmark (2026-12-02, `benchmark_plants.m`)
 
-Run before the gate-driver delay was in SPS and the GSSAM (2026-12-01): their ripple errors below
-include the 50 ns offset against Simscape (not rerun).
-
-Study case (bidirectional buck, 80 µH, measured load current, duty step), 0.1 s simulated,
-every plant of `interleaved_3ph_converter` in one fresh MATLAB session, exact step T/3
-(`results/benchmarks/20261130_194623`). Errors against Simscape, as in `compare_gssam`: DC error
-RMS over the whole run, ripple error RMS in the final window (% of the ripple peak-to-peak).
+Run time (compile / execution) and accuracy against Simscape of every Plant variant of
+`interleaved_3ph_converter` on the study case (bidirectional buck, 80 µH, measured load current,
+duty step 0.383 → 0.617), 0.1 s simulated, in one fresh MATLAB session, CPU at full speed
+(`results/benchmarks/20261202_174126`). The CasADi plant of `simulate_converter` is left out on
+purpose: it is the averaged model (order 0), with no switching ripple, and the benchmark compares
+the plants' ripple. Errors against Simscape, as in `compare_gssam`: DC error RMS over the whole
+run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 
 | Plant | States | Compile [s] | Execution [s] | Total [s] | DC err IL [A] | DC err V_LV [mV] | Ripple err IL [%] | Ripple err V_LV [%] |
 |---|---|---|---|---|---|---|---|---|
-| Simscape (reference) | – | 108.1 | 18.4 | 128.1 | – | – | – | – |
-| SPS | – | 7.7 | 9.0 | 17.3 | 0.037 | 5.8 | 0.20 | 0.64 |
-| GSSAM ode45, order 3 | 28 | 5.0 | 1.4 | 6.8 | 0.208 | 37.0 | 2.13 | 9.88 |
-| GSSAM ode45, order 12 | 100 | 2.2 | 10.0 | 13.1 | 0.208 | 37.0 | 0.34 | 0.72 |
-| GSSAM exact step, order 3 | 28 | 2.0 | 0.07 | 2.4 | 0.208 | 37.0 | 2.07 | 6.94 |
-| GSSAM exact step, order 12 | 100 | 0.7 | 0.10 | 1.8 | 0.208 | 37.0 | 0.34 | 0.70 |
+| Simscape (reference) | – | 120.0 | 21.7 | 143.6 | – | – | – | – |
+| SPS | – | 8.0 | 9.6 | 18.3 | 0.039 | 6.3 | 0.00004 | 0.042 |
+| GSSAM ode45, order 3 | 28 | 4.0 | 1.39 | 5.9 | 0.261 | 47.9 | 2.25 | 10.1 |
+| GSSAM ode45, order 12 | 100 | 3.3 | 10.0 | 14.2 | 0.261 | 47.9 | 0.27 | 0.60 |
+| GSSAM exact step, order 3 | 28 | 3.2 | 0.065 | 3.5 | 0.261 | 47.9 | 2.17 | 7.66 |
+| GSSAM exact step, order 12 | 100 | 1.7 | 0.102 | 2.6 | 0.261 | 47.9 | 0.26 | 0.64 |
 
-- Simscape's compile time is the first compile of the session (15–60 s in warm sessions);
-  execution is the fairer comparison: SPS 2× faster than Simscape, GSSAM exact step order 12
-  ~190× faster, ode45 order 12 ~2× faster.
-- The first benchmark of the day (`20261130_170239`, exact step at T/30, sensors of the GSSAM
-  plants on the instantaneous signals) gave the exact step order 12 4.2 s of execution, 0.82 s
-  when rerun alone; at T/3 it takes 0.10 s with the same errors.
-- ode45 against that first benchmark: ripple error of V_LV 7.0 → 9.9 % at order 3, 0.64 → 0.72 %
-  at order 12, but order 12 runs in 10 s instead of 19 s. The GSSAM's Sensors now run at T/3
-  instead of T/30, so ode45 is no longer forced to stop every T/30; the 74 µV ripple is then
-  probably limited by its tolerance (RelTol 1e-6 of ~12 V), not verified.
-- SPS matches Simscape closely (DC 37 mA, ripple 0.2 % / 0.6 %): the two switching models differ
-  only in device details (snubbers, gate model). The GSSAM's DC error (0.21 A, 37 mV) is the same
-  at every order: the averaged model itself (the valley current reaching zero after the step, see
-  *Latest results*), not the truncation; its ripple error falls from 2 % to 0.34 % with the order.
+- Execution (compile is the first of the session for Simscape, warm for the rest): SPS 2.3× faster
+  than Simscape, GSSAM exact step order 12 ≈ 210×, ode45 order 12 2.2×. Whole run: 143.6 s against
+  2.6 s.
+- SPS now matches Simscape's ripple almost exactly (0.04 % on V_LV): since 2026-12-01 both have the
+  gate-driver delay. Its DC error (39 mA, 6.3 mV) comes from the device details (snubbers, gate model).
+- The GSSAM's DC error (0.26 A, 48 mV) is the same at every order and with both solvers: the
+  averaged model itself (the valley current reaching zero after the step, see *Latest results*).
+- ode45 against the exact step: the same at order 12 (V_LV 0.60 % / 0.64 %), worse at order 3
+  (10.1 % / 7.7 %), and 100× slower.
 
 ## Files
 
 | File | What it does |
 |---|---|
 | `run_gssam_study.m` | Entry point: build → simulate → compare → plot → save to `results/` |
-| `gssam_params.m` | Converter and test parameters (single source for both Simulink models); `gssam_params("Buck")` for the buck. Component values are read from the component data dictionaries (`Inductor="inductor_80uH"`, ...). Bus quantities by side: source voltage `p.V_LV` (boost) or `p.V_HV` (buck / bidirectional), capacitances `p.C_LV`, `p.C_HV` |
-| `source_voltage.m`, `load_capacitance.m` | Source-side bus voltage (GSSAM input) and load-side bus capacitance (GSSAM state) of `p`, from `../common/bus_sides.m` |
+| `../common/converter_params.m` | Converter and test parameters of the whole project (every plant of `simulate_converter`, control, components); `converter_params("Buck")` for the buck. Component values are read from the component data dictionaries (`Inductor="inductor_80uH"`, ...). Bus quantities by side: source voltage `p.V_LV` (boost) or `p.V_HV` (buck / bidirectional), capacitances `p.C_LV`, `p.C_HV` |
+| `../common/source_voltage.m`, `../common/load_capacitance.m` | Source-side bus voltage (GSSAM input) and load-side bus capacitance (GSSAM state) of `p`, from `../common/bus_sides.m` |
 | `symbolic/interleavedConverterModel.m` | Symbolic GSSAM: Fourier coefficients of each inductor current and of the load-side bus voltage as states. Bus voltages and capacitances named by side (`V_LV`, `V_HV`, `C_LV`, `C_HV`; `../common/bus_sides.m`: boost source LV / load HV, buck the reverse). Also used by `../control_design` (order 0) |
 | `symbolic/approxPWM.m` | Truncated Fourier series of the phase-shifted PWM signals |
 | `symbolic/approxSystemFourier.m` | Harmonic balance: projects the equations on the truncated basis |
 | `symbolic/plot_comp_approx.m` | Plots PWM vs its Fourier approximation (`approxPWM(..., true)`) |
-| `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/converter/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Used by default through `build_gssam` |
-| `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the generated `gssam_ss` files and `interleavedConverterModel` |
-| `build_gssam.m` | Writes `[A, B] = gssam_ss(d, L, C, R_L, R_load, T)` for one order (`x_dot = A x + B [V_src; VD; I_load]`, `V_src = source_voltage(p)`, `C = load_capacitance(p)`): by default a short file calling `gssam_matrices` (instant at any order); `Source="symbolic"` derives it symbolically (minutes at order 10) |
-| `use_gssam_order.m` | Selects which generated order the GSSAM plant uses; also returns the folder of an order (`AddToPath=false`) |
-| `simulate_gssam.m` | Runs one order on `../simulink/interleaved_3ph_converter.slx`, starting in periodic steady state: `Method="expint"` (plant `GSSAM_expint`) or `"ode45"` (plant `GSSAM`); with expint it rebuilds the exact waveforms between steps inside the comparison windows. `Controller=` as `simulate_switching`; `SimulationInputOnly=true`; `TimingRuns=N` reruns it N times only to time the execution (mean, std) |
-| `simulate_switching.m` | Runs `../simulink/interleaved_3ph_converter.slx` with plant `Simscape` (3 phases, built on `half_bridge_3ph.slx`) in the mode of `p` (workspace `converter`); initial conditions from the GSSAM steady state at t = 0. `SimulationInputOnly=true` returns the set-up `Simulink.SimulationInput` without running (used by the model audit's algebraic-loop check) |
-| `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every plant (Simscape, SPS, GSSAM ode45 and exact step, orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
-| `converter_simulation_input.m` | The `Simulink.SimulationInput` both run functions start from: workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it, else the step `p.d0` → `p.d1` at `p.t_step`), the initial values `IL0`, `V_LV0`, `V_HV0` from the GSSAM state at t = 0, nominal components |
-| `switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun) |
-| `gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
-| `compare_gssam.m` | Error metrics per order (table; execution time = mean of the timing runs, with its std); the voltage metrics (`*_V`) are of the load-side bus, named in `UserData.V_side` |
-| `gssam_order_gain.m` | Choice of the order: gain of each step, −Δ(ripple error)/Δ(execution time, quadratic fit over n_states with non-negative coefficients), and the suggested order for a threshold |
-| `plot_gssam_comparison.m` | Comparison figures: averages, the load-side bus voltage (`V_LV` / `V_HV`) and IL1 over one PWM period (steady state and duty step), ripple/DC error versus order, time per run (total and by part: execution / compile / others) |
-| `generated/` | Output of `build_gssam` – regenerated automatically, not tracked by git |
+| `symbolic/build_symbolic_gssam.m` | Derives one order symbolically and writes `[A, B] = gssam_ss(d, L, C, R_L, R_load, T, t_delay)` to `symbolic/generated/<circuit>/order_<n>/` (not tracked by git; minutes at order 10). No gate delay or device resistances. Only the reference `tools/test_gssam_matrices.m` checks `gssam_matrices` against: the simulations never use it |
+| `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/converter/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Called directly by the GSSAM plant's MATLAB Function blocks (extrinsic, with `gssam_p`: numeric fields, `order`, `boost`, `C`) and `simulate_converter` |
+| `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the symbolic `gssam_ss` files (`build_symbolic_gssam`, order 1 built if missing) and `interleavedConverterModel` |
+| `../simulink/simulate_converter.m` | The one run function of `../simulink/interleaved_3ph_converter.slx`, every plant: `Plant="Simscape"`, `"SPS"`, `"GSSAM"` (ode45) or `"GSSAM_expint"` (the default; exact step; rebuilds the exact waveforms between steps inside the comparison windows), `Order=` for the GSSAM (default 12), in the mode of `p` (workspace `converter`), starting in periodic steady state (switching plants: the GSSAM waveforms at t = 0). It sets the workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it, else the step `p.d0` → `p.d1` at `p.t_step`), the initial values `IL0`, `V_LV0`, `V_HV0`, nominal components, and for the GSSAM `gssam_p`, `x0`, `I_load_ts`, `log_windows`. `Controller=`, `LoadCurrent=` (GSSAM), `SimulationInputOnly=true` (the set-up `Simulink.SimulationInput`, for the audit's algebraic-loop check), `TimingRuns=N` (reruns it N times only to time the execution) |
+| `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every Plant variant of the Simulink model (Simscape, SPS, GSSAM ode45 and exact step; not the CasADi plant: averaged, no ripple to compare; orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
+| `tools/switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun); the lookup is `saved_runs`, ignoring the GSSAM-only fields |
+| `tools/gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
+| `tools/compare_gssam.m` | Error metrics per order (table; execution time = mean of the timing runs, with its std); the voltage metrics (`*_V`) are of the load-side bus, named in `UserData.V_side` |
+| `tools/gssam_ops.m` | Floating-point operations of each exact-step run (steps and matrix updates): the machine-independent cost of an order |
+| `tools/gssam_order_gain.m` | Choice of the order: gain of each step, −Δ(ripple error)/Δ(operations, `gssam_ops`), and the suggested order for a threshold |
+| `tools/plot_gssam_comparison.m` | Comparison figures: averages, the load-side bus voltage (`V_LV` / `V_HV`) and IL1 over one PWM period (steady state and duty step), ripple/DC error versus order, time per run (total and by part: execution / compile / others) |
 | `results/studies/` | One folder per study (see above) – not tracked by git |
-| `results/runs/` | Each GSSAM run, saved as soon as it finishes (`saved_runs.m`); `run_gssam_study` reuses a saved order with the same parameters (`reuse_runs`) |
+| `results/runs/` | Each GSSAM run, saved as soon as it finishes (`tools/saved_runs.m`); `run_gssam_study` reuses a saved order with the same parameters (`reuse_runs`) |
 | `reference/` | Saved switching-model runs (`switching_<stamp>.mat`: `sw`, `p`) – not tracked by git |
 
 Results are named by bus side: `res.V_LV`, `res.V_HV` (switching and GSSAM; in the GSSAM the
@@ -246,8 +259,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   the GSSAM plants `meas` of the averaged outputs, see *GSSAM meas* below). *Plant* is a variant subsystem chosen by the workspace string `plant` (at update
   diagram); its input is the `duty` bus (`D_bot`, `D_top`), its output the `meas` bus (`LV`, `HV`,
   `IL`, `I_LV`, `I_HV`, conventions of `half_bridge_3ph`):
-  - `"Simscape"` (`simulate_switching`): MCPWM + LV / HV side + `half_bridge_3ph` (below).
-  - `"SPS"` (`simulate_switching(p, Plant="SPS")`): the same switching model with Specialized Power
+  - `"Simscape"` (`simulate_converter(p, Plant="Simscape")`): MCPWM + LV / HV side + `half_bridge_3ph` (below).
+  - `"SPS"` (`simulate_converter(p, Plant="SPS")`): the same switching model with Specialized Power
     Systems blocks (powerlib): the same MCPWM, and per converter (variant) the DC source and the load
     resistor around `half_bridge_3ph_sps.slx` (same interface, parameters and conventions as
     `half_bridge_3ph`; powergui Continuous, same solver). Differences needed by SPS: resistive
@@ -257,8 +270,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     event ~1e-30 s later, which the PWM blocks' phase delays reject). 6 ms against Simscape: boost IL
     within 0.6 A (ripple 30 A p-p), V_HV within 14 mV; bidirectional IL within 1.9 A, V_LV 57 mV.
     Timing and accuracy of every plant: `benchmark_plants.m`.
-  - `"GSSAM"` / `"GSSAM_expint"` (`simulate_gssam`, Method `"ode45"` / `"expint"`): the GSSAM of the
-    order on the path (`use_gssam_order`). Same Controller, Sensors and Logging as the switching
+  - `"GSSAM"` / `"GSSAM_expint"` (`simulate_converter(p, Plant=..., Order=N)`): the GSSAM of the
+    given order (`gssam_p.order`). Same Controller, Sensors and Logging as the switching
     runs; the Controller's dead-time compensation is off (`t_dead = 0`: the GSSAM has no dead time).
     The solver is set per run: ode45 (`"GSSAM"`) or fixed-step discrete with step `h` (`"GSSAM_expint"`:
     the Controller and the Sensors are discrete, so the whole model is).
@@ -270,7 +283,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   `u = [V_src; VD; I_load]` (`gssam_p.u_src` constant, `I_load` from the timeseries `I_load_ts`:
   zero with a resistor load, the measured load current with `LoadCurrent`) travel on the bus
   `inputs`. *State update* (variant on `plant`) integrates `x_dot = A(d) x + B(d) u` from `x0`:
-  - *ode45*: *GSSAM matrices* calls the generated `gssam_ss` (as MATLAB code, any order) when the
+  - *ode45*: *GSSAM matrices* calls `gssam_matrices` (as MATLAB code, any order) when the
     latched duty changes; *GSSAM dynamics* + Integrator.
   - *Exact step*: exact discrete step (exponential integrator), fixed step `h = T/p.expint_spp`
     = T/3 (a multiple of 3, so each phase's duty latch falls on a step, and of
@@ -282,7 +295,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     T/30 (study case, orders 3 and 12, 2026-11-30): same errors against Simscape, waveforms within
     0.14 mA / 14 µV in the windows, execution 7× shorter (order 12, 0.1 s: 0.12 s against 0.79 s).
     Inside the comparison windows it saves `[x; d; u; du]` at every step (`expint_win`), from which
-    `simulate_gssam` rebuilds the waveforms between steps exactly (`expint_dense_output`).
+    `simulate_converter` rebuilds the waveforms between steps exactly (`expint_dense_output`).
     Order 10, 1.5 s: about 5 s of execution at `T/30` (the step until 2026-11-30), against 135 s
     with ode45.
 
@@ -306,7 +319,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   filter cannot remove (~0.1 A of IL, from the 3rd, 6th, 9th harmonics of the triangle), which a
   current loop would regulate on. The residual ripple that leaks through the real filter is left
   out of the GSSAM plants (it is much smaller). With a GSSAM plant the sensor filters start from the
-  DC states (`converter_simulation_input`).
+  DC states (`simulate_converter`).
   Each run has a wall-time limit `p.max_run_time` (execution time: 120 s at order 1 to 1500 s at
   order 10, linear; Simulink `TimeOut`); the study skips a run that hits it.
   Checked against the former separate models `GSSAM_sim.slx` / `GSSAM_expint.slx` (6 ms, order 3,
@@ -325,11 +338,11 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   (`"Boost"`, `"Buck"`, `"Bidirectional"`, set from `p`) selects, at update diagram:
   - *LV side* / *HV side* (variant subsystems): DC source or load resistor (`p.R_load`).
     Boost: source on LV; Buck and Bidirectional: source on HV. The sources and the bus initial
-    voltages use `V_LV0` / `V_HV0`, set by `simulate_switching` (source side: `p.V_LV` or `p.V_HV`;
+    voltages use `V_LV0` / `V_HV0`, set by `simulate_converter` (source side: `p.V_LV` or `p.V_HV`;
     load side: the GSSAM steady state at t = 0).
   - *Controller* (atomic, `p.T_ctrl` = 1 kHz like the firmware): the MATLAB Function *Control logic*,
     written as the firmware control task, with the settings `ctrl` (`controller_settings`, set by
-    `simulate_switching`; default open loop, used here; closed-loop current control:
+    `simulate_converter`; default open loop, used here; closed-loop current control:
     `../converter_control/compare_current_control.m`, reference step block *IL_ref*). In open loop it
     decides which IGBT is driven, as the firmware `duty_open` (Boost: `D_bot = d`; Buck: `D_top = d`;
     Bidirectional: `D_top = d - sign(IL)*t_dead/T`, `D_bot = 1 - D_top`, dead-time compensation;
@@ -369,7 +382,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   (no DCM). When the ripple makes a phase current cross zero, the drop flips sign within the
   period, which the GSSAM (constant `VD` input) does not model. The diode drop is a fixed
   value (`diode.Vf = 0.8 V`) until IGBT datasheet data is available.
-- Bidirectional GSSAM: `gssam_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
+- Bidirectional GSSAM: `converter_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
   the GSSAM switching function u is the low IGBT, whose pulse starts the period like the MCPWM
   output A; u has duty `1 - d` (`p.d0`/`p.d1` are always the main switch's duty, d_top here; the
   GSSAM models and the initial steady state convert it). With the high IGBT as u the comparison
@@ -379,23 +392,23 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   sign conducts, so without it the high state is `t_dead` shorter (current toward LV) or longer
   (current into the leg): 0.04 of duty, ~0.5 V on V_LV. With it the effective duty is d and the
   GSSAM needs no dead-time model; it is not exact when a phase current crosses zero within a
-  period (the undershoot after the step). Study 2026-11-29 (`buck_bidir_iload_80uH_R1/
-  20261129_155431`), order 12: IL ripple error 0.34 %, V_LV ripple 0.75 % (0.70 % on 2026-11-30, exact
+  period (the undershoot after the step). Study 2026-11-29 at 0.4 / 0.6 (deleted on
+  2026-12-02), order 12: IL ripple error 0.34 %, V_LV ripple 0.75 % (0.70 % on 2026-11-30, exact
   step T/3), DC error before the step 0.4 µV, whole run 37 mV (as the buck: same transient).
 - Run cache: a GSSAM run fed with the measured load current depends on the switching run, not
   only on `p`, so it is saved and looked up with `p` plus `switching_reference` (the name of the
   switching run, `sw.reference`). After the switching model changes (`p` unchanged), run once with
   `rerun_switching = true`: the new switching run gets a new name and the GSSAM orders are
   simulated again for it.
-- Device on-resistance in the GSSAM: `gssam_params` sets `p.R_closed` / `p.R_open`, the
+- Device on-resistance in the GSSAM: `converter_params` sets `p.R_closed` / `p.R_open`, the
   on-resistance of the device that carries the phase current while the switch is closed
   (IGBT) / open (diode), from the component dictionaries.
-  `simulate_gssam` / `simulate_switching` pass `[p.R_L, p.R_closed, p.R_open]` as the `R_L`
-  argument of `gssam_ss`; `gssam_matrices` uses R_L + R_closed / R_L + R_open in each state.
+  `simulate_converter` passes `[p.R_L, p.R_closed, p.R_open]` as the `R_L`
+  argument of `gssam_matrices`, which uses R_L + R_closed / R_L + R_open in each state.
 - The switching model logs the load current (`I_load`, `res.I_load` of
-  `simulate_switching`), used by `load_model = "current"`.
+  `simulate_converter`), used by `load_model = "current"`.
 - Switching-model solver: ode23t with `p.sw_rel_tol = 1e-8`, `p.sw_abs_tol = 1e-10`
-  (set by `simulate_switching`). The load-side voltage ripple is ~1e-5 of the voltage, so the models' own
+  (set by `simulate_converter`). The load-side voltage ripple is ~1e-5 of the voltage, so the models' own
   RelTol 1e-4 gave a 60 kHz ripple 13 % low and 17° shifted from what their own
   inductor currents imply (I_C/(jωC)); with 1e-8 the difference is 0.6 % and 0°. Saved
   references made before (no `sw_rel_tol` in their `p`) are not reused.
@@ -419,18 +432,18 @@ struct from a Simulink data dictionary, one dictionary per component
 | `mosfet.sldd` | `mosfet.R_ds`, `.Vth`, `.G_off`, `.body_Vf`, `.body_R_on` | not used by the GSSAM study since the switching models use IGBTs |
 
 Every switching model is linked to `components.sldd`, which only references one
-dictionary per component type. `gssam_params(..., Inductor=..., Capacitor=..., Diode=...,
+dictionary per component type. `converter_params(..., Inductor=..., Capacitor=..., Diode=...,
 IGBT=...)` picks them by name, reads their values (`p.components`, and the
 copies `p.L`, `p.R_L`, `p.C_LV`, `p.C_HV`, `p.VD`, `p.R_on` used by the GSSAM; the GSSAM uses the load-side capacitance, `load_capacitance(p)`) and
-`simulate_switching` calls `use_components(p)` to make `components.sldd` reference
+`simulate_converter` calls `use_components(p)` to make `components.sldd` reference
 the same ones, so the GSSAM and the switching model always use the same values.
 To add a variant, add a line to `build_component_dictionaries.m` and run it.
 Every entry also has `tol` (relative tolerance per value, 0 where unknown). The switching
 models compute each inductor / the capacitor as `nominal*(1 + tol*deviation)`, with the
 per-phase `deviation` stored in `components.sldd` (`component_deviation("random")` for
-Monte Carlo runs). The GSSAM always uses the nominal values: `gssam_params` drops `tol`
-and `simulate_switching` calls `component_deviation("nominal")` before each run.
-`run_gssam_study` selects the inductor with `inductor_dict = ...` (a script variable must not have the name of a dictionary entry: the models also see the base workspace); the inductor is part of the study folder name.
+Monte Carlo runs). The GSSAM always uses the nominal values: `converter_params` drops `tol`
+and `simulate_converter` calls `component_deviation("nominal")` before each run.
+`run_gssam_study` selects the inductor with `inductor_dict = ...`; the inductor is part of the study folder name.
 
 ## Notes
 

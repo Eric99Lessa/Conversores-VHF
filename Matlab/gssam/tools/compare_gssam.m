@@ -1,7 +1,7 @@
 function metrics = compare_gssam(gssam, sw, p)
 %COMPARE_GSSAM Accuracy of each GSSAM order against the switching simulation.
 %   metrics = COMPARE_GSSAM(gssam, sw, p), with gssam a cell array of
-%   simulate_gssam results and sw the switching_reference result, returns a
+%   simulate_converter GSSAM results and sw the switching_reference result, returns a
 %   table with one row per order.
 %
 %   Each signal y (IL1 and V, the load-side bus voltage: V_HV in the boost, V_LV in
@@ -37,7 +37,7 @@ function metrics = compare_gssam(gssam, sw, p)
 %                           previous order, % of the ripple: when it is small,
 %                           adding harmonics no longer changes the model
 %   n_states, init_time (compile), exec_time (solver), sim_time (wall time of sim()) [s]
-%   exec_time_std, exec_time_main [s]: with timing runs (simulate_gssam TimingRuns) exec_time is
+%   exec_time_std, exec_time_main [s]: with timing runs (simulate_converter TimingRuns) exec_time is
 %                           the mean of the timing runs, exec_time_std their standard deviation
 %                           and exec_time_main the main run's (part of sim_time); without them
 %                           std is NaN and exec_time_main = exec_time

@@ -1,17 +1,17 @@
 %% GSSAM study: how many harmonics does the averaged model need?
-% Builds the GSSAM of the interleaved converter for the chosen approximation
-% orders, simulates it, simulates the same converter with Simscape switching
+% Simulates the GSSAM of the interleaved converter for the chosen approximation
+% orders, simulates the same converter with Simscape switching
 % components and compares them. Both run on simulink/interleaved_3ph_converter.slx
 % (same Controller, Sensors and Logging), with its Plant variant chosen by the
 % workspace string plant. The duty is updated at p.f_ctrl in every run.
 %
-% GSSAM plant (A(d), B(d) from gssam_ss), chosen by `method` below:
+% GSSAM plant (A(d), B(d) from gssam_matrices), chosen by `method` below:
 %   "expint": plant GSSAM_expint, exact discrete step (exponential integrator), or
 %   "ode45":  plant GSSAM, continuous, integrated by ode45.
 % Switching model: loaded from gssam/reference/ when a run with the same
 % parameters was saved (switching_reference), simulated otherwise.
 %
-% Edit gssam_params.m to change the converter or the test.
+% Edit converter_params.m to change the converter or the test.
 % Results (data and figures) are saved to gssam/results/studies/<config>/<date_time>/
 % (config = converter, _bidir, _iload, inductor, _R<R_load>, method if not expint).
 
@@ -24,26 +24,26 @@ load_model = "current"; % GSSAM load: "resistor" (p.R_load inside A(d)) or "curr
 bidirectional = true;   % complementary gates (current in both directions, IGBT + diode legs)
 inductor_dict = "inductor_80uH"; % component data dictionary (components/): "inductor_80uH"
                         % (80 uH, 0.1 Ohm: the test inductor)
-p = gssam_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
+p = converter_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
 if load_model == "current"
     p.gssam_load = "current";   % only then, so saved resistor runs still match
 end
-orders = [1 3 6 9 12];  % approximation orders to compare
+orders = [0 1 3 6 9 12];  % approximation orders to compare
 method = "expint";      % "expint": exact discrete step T/p.expint_spp (plant GSSAM_expint)
                         % "ode45":  continuous model integrated by ode45 (plant GSSAM)
-rebuild = false;        % true: derive the symbolic models again even if they exist
 rerun_switching = false;% true: simulate the switching model again even if a run with the same
                         % parameters is saved in reference/ (e.g. after changing the Simulink model)
 reuse_runs = true;      % true: load an order already simulated with the same parameters from
                         % results/runs/ instead of simulating it again (set false after
                         % changing the Simulink model)
-timing_runs = 10;       % runs of each order only to time its execution (simulate_gssam
-                        % TimingRuns): exec_time = their mean (one run is too noisy)
+timing_runs = 0;        % extra runs of each order only to time its execution (simulate_converter
+                        % TimingRuns; exec_time = their mean). 0: each order runs once; the order
+                        % choice uses the operation count (gssam_ops), not the time
 save_raw = true;        % save the simulated signals too, so replot_gssam_study can redo the
                         % figures without simulating
-order_gain_min = 1;     % [%-points of ripple error per second of execution] choice of the
-                        % order: the highest order whose step still gains this much
-                        % (gssam_order_gain; figure order_choice)
+order_gain_min = 0.05;  % [%-points of ripple error per Gflop] choice of the order: the
+                        % highest order whose step still gains this much (gssam_ops,
+                        % gssam_order_gain; figure order_choice)
 
 results_dir = fullfile(fileparts(mfilename('fullpath')), "results");
 if ~isfolder(results_dir)
@@ -51,26 +51,20 @@ if ~isfolder(results_dir)
 end
 
 t_study = tic;
-n_steps = 4;
+n_steps = 3;
 
-%% 1. Build the GSSAM of each order (symbolic -> generated/<circuit>/order_<k>/gssam_ss.m)
-fprintf("[1/%d] Building GSSAM models, orders %s\n", n_steps, mat2str(orders));
-for N = orders
-    build_gssam(N, p, Force=rebuild);
-end
-
-%% 2. Simulate
+%% 1. Simulate
 n_runs = 1 + numel(orders);
-fprintf("[2/%d] Simulating (%d runs)\n", n_steps, n_runs);
+fprintf("[1/%d] Simulating (%d runs)\n", n_steps, n_runs);
 fprintf(" run 1/%d:", n_runs);
 sw = switching_reference(p, Force=rerun_switching);
 if load_model == "current" && ~isfield(sw, 'I_load')
     fprintf("  saved switching run has no I_load: simulating again\n");
     sw = switching_reference(p, Force=true);
 end
-gssam_options = {};
+load_current = struct();             % resistor load (simulate_converter default)
 if load_model == "current"
-    gssam_options = {'LoadCurrent', struct('t', sw.t, 'I', sw.I_load)};
+    load_current = struct('t', sw.t, 'I', sw.I_load);
 end
 
 % Each finished run is saved to results/runs/ at once, so a crash only loses the
@@ -90,6 +84,10 @@ p_runs = p;
 if load_model == "current"
     p_runs.switching_reference = sw.reference;
 end
+plant = "GSSAM";            % ode45
+if method == "expint"
+    plant = "GSSAM_expint";
+end
 gssam = cell(numel(orders), 1);
 for k = 1:numel(orders)
     fprintf(" run %d/%d:", k + 1, n_runs);
@@ -106,9 +104,9 @@ for k = 1:numel(orders)
         end
     end
     try
-        gssam{k} = simulate_gssam(orders(k), p, gssam_options{:}, Method=method, TimingRuns=timing_runs);
+        gssam{k} = simulate_converter(p, Plant=plant, Order=orders(k), LoadCurrent=load_current, TimingRuns=timing_runs);
     catch err
-        if err.identifier ~= "simulate_gssam:timeout"
+        if err.identifier ~= "simulate_converter:timeout"
             rethrow(err);
         end
         fprintf("    SKIPPED: %s\n", err.message);
@@ -123,9 +121,10 @@ if isempty(gssam)
     return
 end
 
-%% 3. Compare
-fprintf("[3/%d] Comparing with the switching model\n", n_steps);
+%% 2. Compare
+fprintf("[2/%d] Comparing with the switching model\n", n_steps);
 metrics = compare_gssam(gssam, sw, p);
+metrics = gssam_ops(metrics, p);           % operation count of each run (order choice)
 fprintf("\nSwitching ripple (p-p, final steady state): IL1 = %.3g A, V_%s = %.3g V\n", ...
         metrics.Properties.UserData.ripple_IL, metrics.Properties.UserData.V_side, metrics.Properties.UserData.ripple_V);
 disp(metrics);
@@ -133,11 +132,11 @@ fprintf("Switching model: %.1f s\n", metrics.Properties.UserData.switching_time)
 metrics.Properties.UserData.order_gain_min = order_gain_min;
 [order_gain, best] = gssam_order_gain(metrics, GainMin=order_gain_min);
 disp(order_gain);
-fprintf("Suggested order (gain >= %g %%-points/s): %d (V: %d, IL: %d)%s\n", order_gain_min, best.order, ...
+fprintf("Suggested order (gain >= %g %%-points/Gflop): %d (V: %d, IL: %d)%s\n", order_gain_min, best.order, ...
         best.V, best.IL, repmat(" - highest order tested, gains continue", 1, ~best.converged));
 
-%% 4. Save, then plot
-fprintf("[4/%d] Saving data and plotting\n", n_steps);
+%% 3. Save, then plot
+fprintf("[3/%d] Saving data and plotting\n", n_steps);
 config = lower(p.converter);    % study folder: results/studies/<config>/<date_time>/
 if bidirectional, config = config + "_bidir"; end
 if load_model == "current", config = config + "_iload"; end
@@ -160,7 +159,7 @@ if save_raw
     replot_gssam_study(study_dir, struct('gssam', {gssam}, 'sw', sw, 'p', p, 'metrics', metrics));
 else
     figs = plot_gssam_comparison([], [], p, metrics);   % metric figures only
-    names = ["error_vs_order", "time_total", "time_by_part", "order_choice"];
+    names = ["error_vs_order", "time_total", "time_by_part", "order_choice", "order_cost"];
     for i = 1:numel(figs)
         save_figure_fullscreen(figs(i), fullfile(study_dir, names(i) + ".png"));
     end

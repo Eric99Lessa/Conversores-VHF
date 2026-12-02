@@ -1,8 +1,7 @@
 function [A, B] = gssam_matrices(d, order, p)
 %GSSAM_MATRICES GSSAM matrices A(d), B(d) built numerically (no symbolic model).
 %   [A, B] = GSSAM_MATRICES(d, order, p) returns, for the duty vector d
-%   (one value per phase), the same matrices as the generated gssam_ss of
-%   that order:
+%   (one value per phase), the matrices of the GSSAM of that order:
 %       x_dot = A*x + B*[V_src; VD; I_load]
 %   with x the Fourier coefficients [DC, cos(w t), sin(w t), ..., cos(N w t),
 %   sin(N w t)] of each inductor current and then of the load-side bus voltage
@@ -10,6 +9,8 @@ function [A, B] = gssam_matrices(d, order, p)
 %   buck V_src = V_HV, state V_LV.
 %   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.R_L, p.R_load, p.T and the
 %   load-side capacitance (load_capacitance(p): p.C_HV in the boost, p.C_LV in the buck).
+%   p may also be the gssam_p of simulate_converter (numeric fields only, as the Simulink blocks
+%   that call this need): p.boost (1 boost, 0 buck) and p.C instead of p.converter and C_*.
 %   p.t_delay (optional, default 0) [s]: gate-driver propagation delay; every switching
 %   edge comes t_delay after the PWM edge, so each pulse starts at t_i + t_delay
 %   (duty unchanged: the waveforms are shifted by t_delay).
@@ -40,7 +41,13 @@ function [A, B] = gssam_matrices(d, order, p)
     end
     nh = 2*N + 1;                  % harmonics -N..N (complex) = DC + N cos + N sin (real)
     n_eq = nph + 1;                % inductor currents, then the load-side voltage V_load
-    C = load_capacitance(p);
+    if isfield(p, 'converter')
+        boost = p.converter == "Boost";
+        C = load_capacitance(p);                   % errors on an unknown converter
+    else
+        boost = p.boost == 1;
+        C = p.C;
+    end
     n = n_eq*nh;
     w = 2*pi/p.T;
     m = (-N:N).';                  % harmonic index of each complex coefficient
@@ -55,15 +62,12 @@ function [A, B] = gssam_matrices(d, order, p)
         R_closed = p.R_L(1) + p.R_L(2);
         R_open = p.R_L(1) + p.R_L(3);
     end
-    switch p.converter
-        case "Boost"
-            VL_open = [-R_open, -1, 1, -1];  VL_closed = [-R_closed, 0, 1, 0];
-            IC_open = 1;                IC_closed = 0;
-        case "Buck"
-            VL_open = [-R_open, -1, 0, -1];  VL_closed = [-R_closed, -1, 1, 0];
-            IC_open = 1;                IC_closed = 1;
-        otherwise
-            error("gssam_matrices:converter", "Converter not defined: %s", p.converter);
+    if boost
+        VL_open = [-R_open, -1, 1, -1];  VL_closed = [-R_closed, 0, 1, 0];
+        IC_open = 1;                IC_closed = 0;
+    else
+        VL_open = [-R_open, -1, 0, -1];  VL_closed = [-R_closed, -1, 1, 0];
+        IC_open = 1;                IC_closed = 1;
     end
     if p.switch_mode == 0          % NO: u = 1 -> closed
         pL = VL_open;   qL = VL_closed - VL_open;

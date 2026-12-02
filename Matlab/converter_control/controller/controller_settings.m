@@ -1,12 +1,12 @@
 function ctrl = controller_settings(p, options)
 %CONTROLLER_SETTINGS Settings of the Controller of simulink/interleaved_3ph_converter.slx.
 %   ctrl = CONTROLLER_SETTINGS(p) is the open-loop controller (firmware duty_open), the
-%   default of simulate_switching. CONTROLLER_SETTINGS(p, Mode="PI", Kp_i=.., Ki_i=..,
+%   default of simulate_converter. CONTROLLER_SETTINGS(p, Mode="PI", Kp_i=.., Ki_i=..,
 %   IL_ref=5) is a closed-loop current controller (Mode "PI" or "FeedbackLinearization",
 %   firmware CTRL_CASCADE / CTRL_FBLIN); the gains come from the generated gain functions
 %   of control_design (see compare_current_control). IL_ref is the current per phase
 %   after p.t_step; before it the reference is the current of the initial steady state
-%   (simulate_switching sets ctrl.IL_ref0), so the start is bumpless.
+%   (simulate_converter sets ctrl.IL_ref0), so the start is bumpless.
 %
 %   Model parameters of the laws and of the estimators: nominal values of p (p.L,
 %   p.R_L, p.VD; C: the load-side capacitance). Observer and identification settings:
@@ -51,7 +51,7 @@ function ctrl = controller_settings(p, options)
     ctrl.mode = modes(options.Mode);
     ctrl.Kp_i = options.Kp_i;
     ctrl.Ki_i = options.Ki_i;
-    ctrl.IL_ref0 = NaN;            % set by simulate_switching (current of the initial state)
+    ctrl.IL_ref0 = NaN;            % set by simulate_converter (current of the initial state)
     ctrl.IL_ref1 = options.IL_ref; % after p.t_step
 
     % Model (nominal) and control period

@@ -6,6 +6,8 @@
 %   SPS            the same switching model with Specialized Power Systems blocks
 %   GSSAM ode45    harmonic model, continuous (orders below)
 %   GSSAM expint   harmonic model, exact discrete step T/p.expint_spp (orders below)
+% Not the CasADi plant of simulate_converter: it is the averaged model (no switching ripple), and
+% this benchmark compares the plants' ripple.
 % Every run is simulated here (no saved runs), one after the other in this MATLAB session.
 % Accuracy against Simscape: compare_gssam (DC and ripple errors in the initial, step and final
 % windows); the SPS run gets the same treatment, with its period averages as the DC.
@@ -15,7 +17,7 @@
 clear; clc; close all;
 
 orders = [3 12];                    % GSSAM orders to time
-p = gssam_params("Buck", Bidirectional=true, Inductor="inductor_80uH");
+p = converter_params("Buck", Bidirectional=true, Inductor="inductor_80uH");
 p.gssam_load = "current";
 
 out_dir = fullfile(fileparts(mfilename('fullpath')), "results", "benchmarks", ...
@@ -25,22 +27,23 @@ t_all = tic;
 
 %% Switching plants
 fprintf("[1/3] Switching plants\n");
-sw = simulate_switching(p);                         % Simscape (reference)
+sw = simulate_converter(p, Plant="Simscape");       % reference
 bdclose('all');
-sps = simulate_switching(p, Plant="SPS");
+sps = simulate_converter(p, Plant="SPS");
 bdclose('all');
 
 %% GSSAM plants (measured load current of the Simscape run as input)
 fprintf("[2/3] GSSAM plants\n");
-for k = orders
-    build_gssam(k, p);
-end
 lc = struct('t', sw.t, 'I', sw.I_load);
 runs = {};
 labels = strings(0);
 for method = ["ode45", "expint"]
+    plant = "GSSAM";                % ode45
+    if method == "expint"
+        plant = "GSSAM_expint";
+    end
     for k = orders
-        g = simulate_gssam(k, p, Method=method, LoadCurrent=lc);
+        g = simulate_converter(p, Plant=plant, Order=k, LoadCurrent=lc);
         bdclose('all');
         runs{end+1} = g; %#ok<SAGROW>
         labels(end+1) = sprintf("GSSAM %s, order %d", method, k); %#ok<SAGROW>

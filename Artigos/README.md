@@ -13,3 +13,5 @@ by git, because this repo is public and most are publisher copies); get them fro
 | `Article318.pdf` | S. Sabzi, M. Asadi, H. Moghbelli, *Design and Analysis of Lyapunov Function based Controller for DC-DC Boost Converter*, Indian J. Sci. Technol. 9(48), 2016 | [10.17485/ijst/2016/v9i48/97561](https://doi.org/10.17485/ijst/2016/v9i48/97561) |
 | `smallSignalBoostConverterModel.pdf` | M. Sai Krishna Reddy, Ch. Kalyani, M. Uthra, D. Elangovan, *A Small Signal Analysis of DC-DC Boost Converter*, Indian J. Sci. Technol. 8(S2), 2015 | [10.17485/ijst/2015/v8iS2/57787](https://doi.org/10.17485/ijst/2015/v8iS2/57787) |
 | `port_Hamiltonian.pdf` | A. van der Schaft, *Port-Hamiltonian systems: an introductory survey*, Proc. International Congress of Mathematicians, 2006 | – |
+
+DCM modelling (for the GSSAM DCM study, `TODO.md` item 2): see [`DCM/README.md`](DCM/README.md).

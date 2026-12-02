@@ -1,7 +1,7 @@
 function [source, load] = bus_sides(converter)
 %BUS_SIDES Which DC bus (LV or HV) is the source and which is the load side.
 %   [source, load] = BUS_SIDES(converter) with converter "Boost" or "Buck",
-%   or a parameter struct p with p.converter (gssam_params):
+%   or a parameter struct p with p.converter (converter_params):
 %     "Boost"   source = "LV", load = "HV"
 %     "Buck"    source = "HV", load = "LV"   (bidirectional mode too: buck
 %                                             model, source on HV)

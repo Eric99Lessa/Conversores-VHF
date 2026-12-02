@@ -10,16 +10,21 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 %     4. Error metrics versus approximation order
 %     5. Total wall time of each run vs the switching model
 %     6. Wall time split into execution, compile, other
-%     7. Choice of the order: ripple error vs execution time, and the gain of each step
-%        (gssam_order_gain; threshold metrics.Properties.UserData.order_gain_min, default 1)
+%     7. Choice of the order: ripple error vs operation count, and the gain of each step (gssam_ops, gssam_order_gain; threshold
+%        metrics.Properties.UserData.order_gain_min, default 0.05 %-point per Gflop)
 %   Line color: order. Switching model: thick black line.
-%   figs = PLOT_GSSAM_COMPARISON([], [], p, metrics) creates only 4-7 (study saved
+%     8. Cost of one run per order: operations (total, steps, matrix updates; gssam_ops)
+%   figs = PLOT_GSSAM_COMPARISON([], [], p, metrics) creates only 4-8 (study saved
 %   without the simulated signals).
 
+    if ~ismember('ops', metrics.Properties.VariableNames)
+        metrics = gssam_ops(metrics, p);           % studies saved before the operation count
+    end
     if isempty(gssam)
         figs = plot_errors(metrics);
         [figs(2), figs(3)] = plot_timing(metrics);
         figs(4) = plot_order_choice(metrics);
+        figs(5) = plot_order_cost(metrics);
         return
     end
 
@@ -109,13 +114,17 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
 
     %% 7. Choice of the order
     figs(7) = plot_order_choice(metrics);
+    figs(8) = plot_order_cost(metrics);
 end
 
 function fig = plot_order_choice(metrics)
-%PLOT_ORDER_CHOICE Left: final ripple error of V and IL vs execution time (straight-line fit
-%   over n_states, see gssam_order_gain), one point per order. Right: gain of each step
-%   (error reduction per added second) against the threshold; the suggested order is marked.
-    gain_min = 1;
+%PLOT_ORDER_CHOICE Choice of the order by operation count (gssam_ops, gssam_order_gain).
+%   Lines with one marker per order. Left: final ripple error of V and IL vs operations,
+%   log-log (diminishing returns; star: suggested order). Right: gain of each step (error
+%   reduction per added Gflop, plotted at the step's higher order) against the threshold;
+%   steps without gain (error flat or rising) are gaps (log scale). The cost of each order:
+%   plot_order_cost.
+    gain_min = 0.05;
     if isfield(metrics.Properties.UserData, 'order_gain_min')
         gain_min = metrics.Properties.UserData.order_gain_min;
     end
@@ -125,72 +134,59 @@ function fig = plot_order_choice(metrics)
     col = [0.85 0.325 0.098; 0 0.447 0.741];
 
     fig = figure('Name', 'GSSAM - choice of the order');
-    tl = tiledlayout(fig, 1, 3, 'TileSpacing', 'compact');
+    tl = tiledlayout(fig, 1, 2, 'TileSpacing', 'compact');
     conv = "";
     if ~best.converged
         conv = " (highest order tested: gains continue)";
     end
     title(tl, sprintf('Choice of the order: suggested %d (%s: %d, I_{L1}: %d)%s', best.order, V_label, ...
           best.V, best.IL, conv));
-    subtitle(tl, sprintf(['Execution time: %s (the differences between close orders are below ' ...
-             'the timing noise); threshold %g %%-points per second'], fit_text(g.Properties.UserData.fit), gain_min));
+    subtitle(tl, sprintf('Cost: floating-point operations of one run (gssam\\_ops, figure order\\_cost); threshold %g %%-points per Gflop', gain_min));
 
-    % Execution time measured vs the fit (outliers stand out here)
-    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
-    sd = zeros(height(metrics), 1);
-    if ismember('exec_time_std', metrics.Properties.VariableNames)
-        sd = metrics.exec_time_std;
-        sd(isnan(sd)) = 0;
-    end
-    errorbar(ax, g.n_states, g.exec_time, sd, 'ko', 'MarkerFaceColor', 'k', 'DisplayName', 'measured (mean ± std)');
-    n_fine = linspace(min(g.n_states), max(g.n_states), 200);
-    plot(ax, n_fine, polyval(g.Properties.UserData.fit, n_fine), 'k--', 'DisplayName', 'fit');
-    text(ax, g.n_states, g.exec_time, " " + string(g.order), 'FontSize', 8, 'VerticalAlignment', 'top');
-    xlabel(ax, 'Number of states'); ylabel(ax, 'Execution time [s]');
-    title(ax, 'Execution time (labels: order)');
-    legend(ax, 'Location', 'northwest');
-
-    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'YScale', 'log');
+    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'XScale', 'log', 'YScale', 'log');
     for s = 1:2
         y = g.("ripple_final_err_" + sig(s));
-        plot(ax, g.exec_fit, y, mk(s), 'Color', col(s, :), 'LineWidth', 1.5, 'DisplayName', lab(s));
-        text(ax, g.exec_fit, y, " " + string(g.order), 'Color', col(s, :), 'FontSize', 8, ...
+        plot(ax, g.ops, y, mk(s), 'Color', col(s, :), 'LineWidth', 1.5, 'DisplayName', lab(s));
+        text(ax, g.ops, y, " " + string(g.order), 'Color', col(s, :), 'FontSize', 8, ...
              'VerticalAlignment', 'bottom');
         k = g.order == best.(sig(s));
-        plot(ax, g.exec_fit(k), y(k), 'p', 'Color', col(s, :), 'MarkerSize', 14, ...
+        plot(ax, g.ops(k), y(k), 'p', 'Color', col(s, :), 'MarkerSize', 14, ...
              'MarkerFaceColor', col(s, :), 'HandleVisibility', 'off');
     end
-    xlabel(ax, 'Execution time (fit) [s]'); ylabel(ax, 'Final ripple error [% of switching ripple]');
+    xlabel(ax, 'Operations [Gflop]'); ylabel(ax, 'Final ripple error [% of switching ripple]');
     title(ax, 'Error vs cost (labels: order; star: suggested)');
-    legend(ax, 'Location', 'northeast');
+    legend(ax, 'Location', 'southwest');
 
     ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'YScale', 'log');
-    steps = categorical(string(g.order(1:end-1)) + "→" + string(g.order(2:end)));
-    steps = reordercats(steps, string(g.order(1:end-1)) + "→" + string(g.order(2:end)));
-    floor_ = 1e-3;                                   % non-positive gains drawn at the axis floor
-    gains = [g.gain_V(2:end), g.gain_IL(2:end)];
-    b = bar(ax, steps, max(gains, floor_), 'BaseValue', floor_);
     for s = 1:2
-        b(s).FaceColor = col(s, :); b(s).DisplayName = lab(s);
+        y = g.("gain_" + sig(s));
+        y(y <= 0) = NaN;                              % no gain: gap on the log axis
+        plot(ax, g.order, y, mk(s), 'Color', col(s, :), 'LineWidth', 1.5, 'DisplayName', lab(s));
+        k = g.order == best.(sig(s));
+        plot(ax, g.order(k), y(k), 'p', 'Color', col(s, :), 'MarkerSize', 14, ...
+             'MarkerFaceColor', col(s, :), 'HandleVisibility', 'off');
     end
     yline(ax, gain_min, 'k--', sprintf('threshold %g', gain_min), 'HandleVisibility', 'off');
-    ylim(ax, [floor_, 2*max(gains(:))]);
-    xlabel(ax, 'Order step'); ylabel(ax, 'Gain [%-points of ripple error per second]');
-    title(ax, '-\Delta error / \Delta execution time');
+    xlabel(ax, 'Order (gain of the step from the previous order)');
+    ylabel(ax, 'Gain [%-points of ripple error per Gflop]');
+    title(ax, 'Gain per step: -\Delta error / \Delta operations');
     legend(ax, 'Location', 'northeast');
 end
 
-function s = fit_text(c)
-%FIT_TEXT The fitted polynomial in n (number of states), in ms.
-    deg = numel(c) - 1;
-    terms = strings(1, deg + 1);
-    for i = 0:deg
-        terms(i + 1) = sprintf("%.3g", 1e3*c(end - i));
-        if i == 1, terms(i + 1) = terms(i + 1) + " n"; end
-        if i > 1, terms(i + 1) = terms(i + 1) + sprintf(" n^%d", i); end
-    end
-    s = "fit " + join(terms, " + ") + " [ms]";
-    s = replace(s, "+ -", "- ");
+function fig = plot_order_cost(metrics)
+%PLOT_ORDER_COST Floating-point operations of one run per order (gssam_ops): total, the
+%   steps and the matrix updates, log scale (MATLAB's default line colors).
+    ud = metrics.Properties.UserData;
+    fig = figure('Name', 'GSSAM - cost of one run');
+    ax = axes(fig); hold(ax, 'on'); grid(ax, 'on'); set(ax, 'YScale', 'log');
+    plot(ax, metrics.order, metrics.ops/1e9, '.-', 'LineWidth', 1.5, 'MarkerSize', 14, 'DisplayName', 'total');
+    plot(ax, metrics.order, metrics.step_ops/1e9, 'o-', 'LineWidth', 1.5, 'DisplayName', ...
+         sprintf('steps: %d per run (x = \\Phi x + G_0u + G_1\\Delta u, 2n^2 + 12n each)', ud.n_steps));
+    plot(ax, metrics.order, metrics.update_ops/1e9, 's-', 'LineWidth', 1.5, 'DisplayName', ...
+         sprintf('matrix updates: %d per run (one expm of n + 6 each time a phase takes a new duty)', ud.n_updates));
+    xlabel(ax, 'Order'); ylabel(ax, 'Operations [Gflop]');
+    title(ax, 'Cost of one GSSAM run (exact step): floating-point operations (gssam\_ops)');
+    legend(ax, 'Location', 'southeast');
 end
 
 function fig = plot_errors(metrics)

@@ -1,5 +1,5 @@
 model,context,recommendation
-interleaved_3ph_converter,"In use: the converter test model; Plant variant (workspace string plant) Simscape | GSSAM | GSSAM_expint (simulate_switching, simulate_gssam, GSSAM study, current-control comparison). Loop diagnostics set to error.",""
+interleaved_3ph_converter,"In use: the converter test model; Plant variant (workspace string plant) Simscape | SPS | GSSAM | GSSAM_expint (simulate_converter, GSSAM study, current-control comparison). Loop diagnostics set to error.",""
 half_bridge_3ph,"In use: power stage of the Simscape plant of interleaved_3ph_converter.",""
 half_bridge_3ph_sps,"In use: power stage of the SPS plant (Specialized Power Systems blocks) of interleaved_3ph_converter; same interface and parameters as half_bridge_3ph.",""
 PWM_Shifter,"In use: phase-shifted PWM (U at 0, V at T/3, W at 2T/3) inside the Simscape plant of interleaved_3ph_converter.",""

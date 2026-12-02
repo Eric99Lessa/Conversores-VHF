@@ -1,8 +1,8 @@
 # To do
 
-Pending work, updated 2026-12-01. Details of the GSSAM results: `Matlab/gssam/README.md`
+Pending work, updated 2026-12-02. Details of the GSSAM results: `Matlab/gssam/README.md`
 and `Matlab/gssam/docs/index.html`. Test case since 2026-12-01: duty step 0.383 → 0.617 (was 0.4 → 0.6);
-results marked "at 0.4 / 0.6" were not redone.
+results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-12-02).
 
 ## GSSAM: open problems
 
@@ -27,14 +27,17 @@ results marked "at 0.4 / 0.6" were not redone.
      edge, A(d_eff, δ); decide with it whether the Controller's dead-time compensation should also act on
      the GSSAM plants (a convention change: ask before).
    - Cost: d₂ (or d_eff) changes every period, so A and its exponential are recomputed every period
-     instead of at each duty update: measure the execution time against the order choice.
+     instead of at each duty update: with `gssam_ops` that is n_updates = 3 per period instead of 3 per
+     duty value, which makes the expm term dominate at every order; redo the order choice with it.
    - Validation: the step window 21–40 ms (DC error now 109 mV / 0.59 A RMS), an R_load sweep from the
      continuous-conduction case (0.5 Ω) to deep DCM, and a light-load boost, which reaches DCM the same way.
    - Until then, the validity flag of item 1.
-3. **Order choice: agree the threshold** of `gssam_order_gain` (default 1 %-point of ripple error per second
-   of execution of a 0.1 s run). With it (orders 1–45) buck / bidirectional suggest 15, the boost 33. Order 12
-   stays the working choice until then. To decide too: whether the threshold should scale with the simulated
-   time (execution does, compile does not).
+3. **Order choice: agree the threshold** of `gssam_order_gain`, now per operation (since 2026-12-02,
+   `gssam_ops`: default 0.05 %-point of ripple error per Gflop of the 0.1 s study run, about the earlier
+   1 %-point/s at this PC's speed). With it (studies 2026-12-02, orders 1–45) the boost suggests 36 (V_HV 36,
+   IL 24), buck and bidirectional 24 (V_LV 15, IL 24); with the earlier time criterion: 33 / 15 / 15. Order 12 stays the
+   working choice until then. To decide too: whether the threshold should scale with the run's cost (more
+   simulated time or more duty updates cost more per order).
 4. **Buck / bidirectional V_LV ripple floor**: 1.04 % / 0.46 % (≈ 0.6 / 0.3 µV of 57 µV) from order 12 / 15,
    unchanged up to 45: not truncation; cause not verified.
 5. **Ripple error right after the step rose with the new duties** (order 12): buck V_LV 1.76 → 2.73 %,
@@ -42,9 +45,7 @@ results marked "at 0.4 / 0.6" were not redone.
    transient (items 1, 2); not verified.
 6. **Bidirectional residual at R_load = 0.5 Ω** (0.046 A against 0.012 A in the buck, at 0.4 / 0.6). Probably
    dead time and its compensation; not verified.
-7. **Noisy timings in the order studies**: bidirectional orders 21 (0.39 ± 0.07 s) and 30 (0.62 ± 0.17 s),
-   buck 36 (0.62 ± 0.13 s). No suggested order depends on them; retime them (`simulate_gssam(..., TimingRuns=10)`, saved
-   to `results/runs`, then the study with `reuse_runs = true`) once the CPU runs at full speed (item 16).
+7. (Done 2026-12-02, see *Done*.)
 
 ## Placeholder parameters (bench or datasheet data needed)
 
@@ -58,24 +59,50 @@ results marked "at 0.4 / 0.6" were not redone.
 11. **Start-up bump** (accepted for now): phases V and W miss the end of the period that began before t = 0
     (PWM blocks with `InitialDelay` output 0 before it). The fixes tried were exact but made Simscape
     15–80 % slower; the metric windows start after the bump.
-12. **Plant benchmark out of date** (`results/benchmarks/20261130_194623`: before the gate-driver delay and
-    the new duties). Rerun in a fresh MATLAB session, best of 3 per plant, after item 16.
-13. **ode45 GSSAM** V_LV ripple error rose after the sensor change (order 12: 0.64 → 0.72 %, at 0.4 / 0.6),
-    probably its tolerance against the µV ripple; not verified.
+12. (Done 2026-12-02, see *Done*.)
+13. **ode45 GSSAM** at order 3: V_LV ripple error 10.1 % against 7.7 % for the exact step (benchmark
+    2026-12-02); at order 12 they agree (0.60 / 0.64 %). Probably its tolerance against the µV ripple;
+    not verified. (At 0.4 / 0.6 it had risen to 0.72 % at order 12 after the sensor change.)
 14. **Dead-time compensation** exists only in the simulation (sign of the averaged current). The firmware
     would need a ramp instead of the sign, a calibrated magnitude and the observer fed with the
     uncompensated duty. On hold until bench tests.
-15. **Code cleanup** (Code Analyzer, pre-existing): `run_gssam_study` L154 / L162 "cannot be reached" (the
-    `save_raw = false` branch), `plot_gssam_comparison` L79 preallocation.
+15. **Code cleanup** (Code Analyzer, pre-existing): `run_gssam_study` L153 / L161 "cannot be reached" (the
+    `save_raw = false` branch), `plot_gssam_comparison` L83 preallocation.
 
 ## Machine
 
 16. **CPU held at 400 MHz on the charger** (since 2026-12-01 ≈ 09:10; 0 thermal-throttle events; on battery
     1.6–2.2 GHz): the Dell adapter is not recognised (ID pin / cable / adapter). Every timing taken like this
-    is ≈ 3× slow: check the core frequencies under load before any timing study (items 7, 12).
+    is ≈ 3× slow: check the core frequencies under load before any timing run. Since 2026-12-02 only the
+    plant benchmark depends on timings (the order choice uses operation counts).
+17. **Memory** (7.6 GB): one 17-order study grows MATLAB to ≈ 4.5 GB, which is not given back; restart MATLAB
+    between studies when less than ≈ 2.5 GB is available. zram (3.7 GB, zstd) + 2 GB swap file + earlyoom
+    set up on 2026-12-02 (zram compresses ≈ 4.6×, ≈ 2 GB more available); more physical RAM being looked into.
 
 ## Done
 
+- 2026-12-02: truncated Taylor series for the exact step's `expm` tested and dropped (unstable at h = T/3:
+  ρ(A)·h ≈ 2πN/3). Cleanup: the generated `gssam_ss` files, `build_gssam` and `use_gssam_order` removed
+  (the blocks call `gssam_matrices` directly); the symbolic model is written by
+  `gssam/symbolic/build_symbolic_gssam.m` (reference of `tools/test_gssam_matrices`). One simulation
+  function, `Matlab/simulink/simulate_converter.m`, for every converter simulation: plants Simscape, SPS,
+  GSSAM, GSSAM_expint (default, order 12) and CasADi (the firmware controller on the averaged model);
+  `simulate_switching`, `simulate_gssam`, `converter_simulation_input` and `casadi_converter_plant` merged
+  into it (results identical). `gssam_params` renamed `converter_params` (`Matlab/common/`); study helpers
+  moved to `gssam/tools/`, `source_voltage` / `load_capacitance` to `common/`.
+  Results deleted: all of `gssam/results/` (studies, runs, benchmark; the 0.383 / 0.617 studies whose
+  numbers and figures the docs show included) and the 0.4 / 0.6 switching references. Rerun the same
+  day: the three studies at orders 1–12 (ripple errors identical to the published ones) and the plant
+  benchmark (exact step order 12 ≈ 210× faster execution than Simscape; SPS ripple now within 0.04 %
+  of Simscape), on battery at full CPU speed; docs updated.
+  Order choice by operation count instead of execution time (`gssam/tools/gssam_ops.m`: steps 2n² + 12n,
+  matrix updates one `expm` of n + 6, counted as MATLAB's), portable between machines; the measured time
+  follows it (R² 0.99). New `order_choice` figure: operations per order (steps, matrix updates), error vs
+  operations (log–log), gain per Gflop; each order runs once (`timing_runs = 0`). The three studies rerun up to order 45 (errors
+  identical to the published ones): suggested boost 36, buck 24, bidirectional 24.
+  Order 0 (averaged model) added to the studies (`run_gssam_study` default orders start at 0); the cost
+  of one run is its own figure, `order_cost.png`, and `order_choice.png` keeps the error vs cost and the
+  gain per step.
 - 2026-12-01: order choice criterion (`gssam_order_gain`: −Δerror/Δexecution time, quadratic
   non-negative fit, figure `order_choice`), 10 timing runs per order (`simulate_gssam` `TimingRuns`),
   duties 0.383 / 0.617 (0.4 / 0.6 zeroed every 5th harmonic), studies of orders 1–45 for the three

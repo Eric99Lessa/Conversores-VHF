@@ -2,7 +2,7 @@ function use_components(p)
 %USE_COMPONENTS Point components/components.sldd at the components of p.
 %   USE_COMPONENTS(p) makes components.sldd (the dictionary every switching model
 %   is linked to) reference exactly the dictionaries listed in p.components
-%   (p.components.<type>.dictionary, set by gssam_params), so the blocks read
+%   (p.components.<type>.dictionary, set by converter_params), so the blocks read
 %   the same component values as the GSSAM. Call it before simulating.
 
     names = string(cellfun(@(f) p.components.(f).dictionary, fieldnames(p.components), 'Uni', 0));

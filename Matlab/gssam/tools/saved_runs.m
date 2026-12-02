@@ -8,7 +8,8 @@ function [res, file] = saved_runs(action, folder, prefix, p, res, options)
 %
 %   Parameters match when every field of p is equal, except those listed in
 %   Ignore=[...] (fields that do not change the result, e.g. time limits).
-%   Used by run_gssam_study to keep each GSSAM order in gssam/results/runs/
+%   Used by run_gssam_study to keep each GSSAM order in gssam/results/runs/, and by
+%   switching_reference (gssam/reference/, saved there with the variable 'sw').
 
     arguments
         action (1,1) string {mustBeMember(action, ["load", "save"])}
@@ -37,8 +38,8 @@ function [res, file] = saved_runs(action, folder, prefix, p, res, options)
         saved = load(fullfile(f.folder, f.name), 'p');
         if isfield(saved, 'p') && same_params(saved.p, p, options.Ignore)
             file = string(fullfile(f.folder, f.name));
-            data = load(file, 'res');
-            res = data.res;
+            data = rmfield(load(file), 'p');
+            res = data.(string(fieldnames(data)));     % 'res', or 'sw' (switching_reference)
             return
         end
     end

@@ -1,6 +1,6 @@
 ---
 name: conversores-simulink
-description: Conventions specific to the Conversores project's Simulink models (Matlab/*.slx) — interleaved converter signal path, LV/HV side naming, U/V/W phases, meas/adc/duty buses, p and component dictionaries, converter variants, shared subsystem files, simulate_switching checks. Use together with simulink-diagram-design (the general rules) whenever creating, editing, rearranging or reviewing a model in this repository.
+description: Conventions specific to the Conversores project's Simulink models (Matlab/*.slx) — interleaved converter signal path, LV/HV side naming, U/V/W phases, meas/adc/duty buses, p and component dictionaries, converter variants, shared subsystem files, simulate_converter checks. Use together with simulink-diagram-design (the general rules) whenever creating, editing, rearranging or reviewing a model in this repository.
 ---
 
 # Conversores Simulink conventions
@@ -31,9 +31,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 4. Audit:
    ```matlab
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
-   p = gssam_params("Boost");                                    % "Buck"; Bidirectional=true
-   simIn = simulate_switching(p, SimulationInputOnly=true);       % or Controller=controller_settings(p, Mode="PI", ...)
-   % GSSAM plants: simIn = simulate_gssam(3, p, Method="ode45" | "expint", SimulationInputOnly=true)
+   p = converter_params("Boost");                                    % "Buck"; Bidirectional=true
+   simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
+   % other plants: Plant="SPS" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default)
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
@@ -44,7 +44,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    `accepted_findings.csv` with a reason, only with the user's agreement. Commit the regenerated
    report with the model change.
 6. Behaviour-neutral edits: simulate a short run (`p.t_end = 5e-3`) of Boost and Buck before and
-   after (each plant touched: `simulate_switching`, `simulate_gssam(3, p, Method=...)`) and compare
+   after (each plant touched: `simulate_converter(p, Plant=...)`) and compare
    `res.IL`, `res.V_LV`, `res.V_HV`: they must be identical.
 
 ## Signal path and layout
@@ -85,7 +85,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   `Enable U`, `Gate driver high U`; gate tags `D_Utop`, `D_Ubot`.
 - Buses: `meas` (continuous, noiseless measurements), `adc` (what the controller sees: through
   `sensor_noise` + ZOH), `duty` (`D_bot`, `D_top`), `inputs` (GSSAM: `d`, `u`). The `meas`
-  element names are the result fields of `simulate_switching` (`res.V_HV`, ...); every plant
+  element names are the result fields of `simulate_converter` (`res.V_HV`, ...); every plant
   produces the same `meas` (conventions of `half_bridge_3ph`).
 - Duty: `d` is the main switch's duty (low IGBT in boost, high IGBT in buck); bidirectional
   d = d_top, d_bot = 1 − d; MCPWM output A drives the LOW IGBT.
@@ -94,9 +94,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 - Component values: data dictionaries `Matlab/components/*.sldd`, linked through
   `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
-- Run values: `p` (`gssam_params`), plus the variables `converter_simulation_input` sets
-  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`) and, for the GSSAM,
-  `simulate_gssam` (`gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
+- Run values: `p` (`converter_params`), plus the variables `simulate_converter` sets
+  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`; for the GSSAM
+  also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
 - Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
   update variants) and `converter` = "Boost" | "Buck" | "Bidirectional" (LV / HV side, Controller
@@ -118,7 +118,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 - Simscape plant: `ode23t` (the model's own solver), Simscape network on the global solver (local
   solver off). Don't change without saying so: it changes the results compared in the GSSAM study.
-  `simulate_gssam` sets the solver of the GSSAM runs (ode45, or fixed-step discrete with step `h`).
+  `simulate_converter` sets the solver of the GSSAM runs (ode45, or fixed-step discrete with step `h`).
 - The GSSAM only gets the measured load current as input, never load parameters.
 
 ## Docs

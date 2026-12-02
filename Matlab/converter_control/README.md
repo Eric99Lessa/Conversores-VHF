@@ -3,7 +3,7 @@
 ## Current-control comparison on the switching model
 
 `compare_current_control.m` runs `../simulink/interleaved_3ph_converter.slx` (Simscape plant, through
-`../gssam/simulate_switching.m`) for every converter (Boost, Buck, Bidirectional) with each
+`../simulink/simulate_converter.m`) for every converter (Boost, Buck, Bidirectional) with each
 current-control law derived in `../control_design`:
 
 | Law | Derivation | Generated (control_design/generated) |
@@ -85,17 +85,20 @@ clamp [0, 0.7] → dead-time compensation (bidirectional, simulation only). It r
 | `compare_current_control.m` | The comparison (settings at the top). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its name in `laws` and its gains in `current_control_gains` |
 | `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only), `"LowPass"` (first-order digital low-pass on every signal, `LowPassCutoff` for the currents (default 200 Hz) and `LowPassCutoffV` for the voltages (default the same); simulation only), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the firmware's Adam load identification, exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
 | `controller/current_control_duty.m` | The laws, written as in `control.c` (main-switch duty, affine in the error integral). Checked against the generated functions |
-| `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables). The *Control logic* block only calls it, and `simulate_controller_casadi` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
-| `compare_filters.m` | The observers' filtering only, without the loop: one open-loop switching run per converter (duty step, ADC noise on) saves the ADC samples and the true PWM-period averages (`data.mat`); every filter then runs offline on them through `control_task` (noise left in steady state, error and lag after the step) |
+| `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables). The *Control logic* block only calls it, and `simulate_converter(p, Plant="CasADi")` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
+| `compare_filters.m` | The observers' filtering only, without the loop: one open-loop switching run per converter (`simulate_converter`, its `res.adc`) (duty step, ADC noise on) saves the ADC samples and the true PWM-period averages (`data.mat`); every filter then runs offline on them through `control_task` (noise left in steady state, error and lag after the step) |
 | `current_control_gains.m` | Gains of a law (frequency response or pole placement), shared by the comparison and the CasADi script |
 | `current_test_point.m` | `p` at the test operating point (24 / 48 V, load resistor for `IL_ref`, `f_ctrl`) |
-| `simulate_controller_casadi.m` | The controller (`control_task`) on a CasADi averaged plant, in the style of `../external/cascaded_PI_Bacon/T3_PI_SC.m`: settings at the top (converter, law, observer, identification, ADC noise), one control period per iteration, ~1 s per run |
-| `casadi_converter_plant.m` | The CasADi plant: averaged model (order 0 of `interleavedConverterModel`, component values from the data dictionaries through `gssam_params`), load resistor, sensor RC filters; CVODES over one control period with the duty held |
+| `simulate_controller_casadi.m` | The controller (`control_task`) on a CasADi averaged plant, in the style of `../external/cascaded_PI_Bacon/T3_PI_SC.m`: settings at the top (converter, law, observer, identification, ADC noise), gains, plots; the run itself is `../simulink/simulate_converter.m` with `Plant="CasADi"` (one control period per iteration, ~1 s per run) |
 
 ## Controller on a CasADi plant
 
 `simulate_controller_casadi.m` runs the firmware controller (`control_task`, the code of the
-Simulink block) on an averaged plant integrated with CasADi: no ripple and no dead time (the
+Simulink block) on an averaged plant integrated with CasADi (`simulate_converter(p,
+Plant="CasADi")`: averaged model, order 0 of `interleavedConverterModel`, component values from
+the data dictionaries, load resistor, sensor RC filters; CVODES over one control period with the
+duty held; it also returns the controller's estimates per period, `res.x_est`, `res.theta_load`,
+`res.theta_sys`): no ripple and no dead time (the
 controller gets `t_dead = 0`, as with the GSSAM plants), ADC noise as `sensor_noise`
 (`p.var_*/p.adc_samples`, `noise = false` to switch it off). Without noise it reproduces the
 switching study at 2 kHz (`results/20261129_220457`): overshoot / settling, e.g. boost
@@ -115,7 +118,7 @@ node), buck / bidirectional toward the load (the sign of the GSSAM buck states).
 ## One run and the observers' dataset
 
 `script_converter_control.m` runs `../simulink/interleaved_3ph_converter.slx` once (Simscape
-plant, `simulate_switching`) with a Controller from `controller_settings` (default open loop),
+plant, `simulate_converter`) with a Controller from `controller_settings` (default open loop),
 plots the ideal signals and the ADC samples, and (`save_data = true`) overwrites
 `data/boost_data.mat`, used by `../observers/`: `IL_m`, `LV_m`, `HV_m` (ADC samples every
 `Ts = p.T_ctrl`, times `td`), `IL`, `LV`, `HV`, `I_load` (ideal, times `tc`). The committed
