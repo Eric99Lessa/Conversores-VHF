@@ -19,12 +19,13 @@ function dev = component_deviation(mode, options)
 %   COMPONENT_DEVIATION(..., Apply=false) only returns the struct.
 %
 %   The GSSAM always uses the nominal values; simulate_converter sets "nominal"
-%   before each run so the GSSAM / switching comparisons stay valid.
+%   before each run so the GSSAM / switching comparisons stay valid. The dictionary is
+%   saved only when the deviations change, so components.sldd stays unmodified in git.
 %
 %   Example (Monte Carlo on the switching model):
 %       for s = 1:20
 %           component_deviation("random", Seed=s);
-%           out(s) = sim("interleaved_buck_sync_switching");
+%           out(s) = sim("interleaved_3ph_converter");
 %       end
 %       component_deviation("nominal");
 
@@ -53,11 +54,15 @@ function dev = component_deviation(mode, options)
     dd = Simulink.data.dictionary.open("components.sldd");
     sec = getSection(dd, 'Design Data');
     if exist(sec, 'deviation')
-        setValue(getEntry(sec, 'deviation'), dev);
+        entry = getEntry(sec, 'deviation');
+        if ~isequal(getValue(entry), dev)       % unchanged: no save (the file would change anyway)
+            setValue(entry, dev);
+            saveChanges(dd);
+        end
     else
         addEntry(sec, 'deviation', dev);
+        saveChanges(dd);
     end
-    saveChanges(dd);
 
     if mode == "random"
         ind = evalin(sec, 'inductor');
