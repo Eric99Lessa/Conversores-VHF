@@ -59,6 +59,14 @@ function ctrl = controller_settings(p, options)
     ctrl.R_L = p.R_L;
     ctrl.VD = p.VD;
     ctrl.C = load_capacitance(p);
+    % Connections: the load (its capacitor) on HV or LV, and the sign that converts the
+    % reference (source -> load direction, as the results) to the controller's direction
+    % (measured LV -> switch node, flipped in the buck mode as the firmware): -1 only for the
+    % complementary mode with the source on HV (simulation only)
+    [~, load_side] = bus_sides(p);
+    ctrl.load_hv = double(load_side == "HV");
+    mode = converter_mode(p);
+    ctrl.ref_sign = (1 - 2*(mode.pwm_mode == 1))*gssam_leg(p).i_dir;
     ctrl.Ts = p.T_ctrl;
     ctrl.int_method = 2;           % INT_METHOD_TUSTIN (config.h)
 

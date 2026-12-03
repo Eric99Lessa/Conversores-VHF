@@ -12,9 +12,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %               closed-loop modes: bumpless start)
 %   IL_ref      current reference per phase, in the control direction (see below)
 %   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node
-%   pwm_mode    0 boost, 1 buck, 2 complementary in the boost orientation (firmware config.h
-%               PWM_MODE_*), 3 complementary in the buck orientation (simulation only: no
-%               firmware mode); workspace variable pwm_mode (converter_mode)
+%   pwm_mode    the firmware's PWM mode (config.h PWM_MODE_*): 0 boost (low IGBTs), 1 buck
+%               (high IGBTs), 2 complementary (both); workspace variable pwm_mode (converter_mode)
 %   ctrl        controller settings (simulate_converter, default: open loop):
 %               .mode 0 open (duty_open), 1 PI, 2 feedback linearization (firmware
 %               CTRL_OPEN / CTRL_CASCADE (a PI of the currents) / CTRL_FBLIN);
@@ -22,14 +21,22 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %               (.observer_method: 0 Kalman filter (firmware), 1 Savitzky-Golay, 2 algebraic
 %               estimator: sliding windows, 3 first-order low-pass (.lpf_alpha, per signal),
 %               4 model-based Kalman filter (.mkf_q, .mkf_r, see below); 1-4 simulation only),
-%               .plant_id (R_L, VD), .load_id (G, IDC) and their settings
+%               .plant_id (R_L, VD), .load_id (G, IDC) and their settings;
+%               .load_hv (1: the load and its capacitor on HV, 0: on LV) and .ref_sign (the
+%               reference IL_ref is given in the source -> load direction, the sign of the
+%               results; the controller works on ref_sign*IL_ref, see below)
 %   t_dead, T_pwm  dead time and PWM period (parameters, as MCPWM)
 %
-%   Orientation: boost (modes 0, 2: source on LV, load on HV) or buck (1, 3: source on HV,
-%   load on LV). Control direction of the currents: boost orientation IL as measured; buck
-%   orientation -IL (switch node -> LV, toward the load), the sign of the GSSAM buck states.
+%   Connections: ctrl.load_hv says where the load (the capacitor of the models) is; the
+%   firmware fixes it per mode (load on LV in the buck mode, on HV otherwise); the simulation
+%   also runs the complementary mode with the load on LV (source on HV: power HV -> LV, a
+%   negative current). The power flows from the source to the load, so in the models the
+%   diode drop VD is in the high diode with the load on HV and in the low diode with the load
+%   on LV. Control direction of the currents, as the firmware: IL as measured (LV -> switch
+%   node), except the buck mode: -IL (switch node -> LV). The reference is converted to it:
+%   ctrl.ref_sign = -1 only for the complementary mode with the load on LV (simulation only).
 %   Duty of the main switch d: boost D_bot = d, D_top = 0; buck D_top = d, D_bot = 0;
-%   complementary (2, 3) D_top = d - sign(IL)*t_dead/T_pwm (dead-time compensation,
+%   complementary D_top = d - sign(IL)*t_dead/T_pwm (dead-time compensation,
 %   simulation only, not in the firmware yet), D_bot = 1 - D_top. Clamped to [DUTY_MIN,
 %   DUTY_MAX]. The models below use a = the fraction of the period the switch node is on
 %   HV: 1 - d in the boost, d (= d_top) otherwise (firmware: 1 - duty_bot).
@@ -56,7 +63,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     PWM_MODE_BOOST = 0;
     PWM_MODE_BUCK = 1;
     PWM_MODE_COMPLEMENTARY = 2;
-    PWM_MODE_COMPLEMENTARY_BUCK = 3;    % simulation only
     CTRL_OPEN = 0;
     INT_METHOD_FORWARD = 0;
     INT_METHOD_BACKWARD = 1;
@@ -68,8 +74,9 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     n = numel(IL);
     SIG_IL = 1:n;  SIG_V_LOW = n + 1;  SIG_V_HIGH = n + 2;  SIG_I_HIGH = n + 3;  SIG_COUNT = n + 3;
     Ts = ctrl.Ts;
-    boost_side = pwm_mode == PWM_MODE_BOOST || pwm_mode == PWM_MODE_COMPLEMENTARY;   % load on HV
+    load_hv = ctrl.load_hv == 1;   % load (capacitor) on HV; power from the source to the load
     a_boost = double(pwm_mode == PWM_MODE_BOOST);
+    IL_ref = ctrl.ref_sign*IL_ref(:);   % source -> load direction -> control direction
     hv_frac = @(d) a_boost + (1 - 2*a_boost)*d;   % a: fraction of the period on HV (boost 1 - d, else d)
 
     % ===== state kept between updates (static in the firmware) =====
@@ -93,19 +100,16 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 
     % ===== measurements (control direction) =====
     s = 1;
-    if ~boost_side
+    if pwm_mode == PWM_MODE_BUCK
         s = -1;
     end
     z = zeros(SIG_COUNT, 1);
     z(SIG_IL) = s*IL(:);
     z(SIG_V_LOW) = LV;
     z(SIG_V_HIGH) = HV;
-    % I_HIGH is not measured: estimated from the model (model_estimate_i_high)
-    if boost_side
-        z(SIG_I_HIGH) = sum(x_hat(SIG_IL).*hv_frac(duty_ant)) - ctrl.C*x_dot_hat(SIG_V_HIGH);
-    else
-        z(SIG_I_HIGH) = sum(x_hat(SIG_IL).*duty_ant);
-    end
+    % I_HIGH is not measured: estimated from the model (model_estimate_i_high): the load
+    % current with the load on HV, the current drawn from the source with the source on HV
+    z(SIG_I_HIGH) = i_high(load_hv, s, x_hat(SIG_IL), hv_frac(duty_ant), ctrl.C*x_dot_hat(SIG_V_HIGH));
 
     % ===== observer (value + derivative per signal) =====
     use_mkf = ctrl.observer && ctrl.observer_method == OBS_MODEL_KALMAN;
@@ -124,15 +128,15 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             % starts at 0, at zero current)
             xm = [zm; zm(1:ns)];
             Pm = diag([ctrl.mkf_r.^2; ctrl.mkf_r(1:ns).^2]);
-            if boost_side
-                I_load0 = sum(hv_frac(duty_ant).*zm(1:n));  V_load0 = zm(n + 2);
+            if load_hv
+                I_load0 = s*sum(hv_frac(duty_ant).*zm(1:n));  V_load0 = zm(n + 2);
             else
-                I_load0 = sum(zm(1:n));  V_load0 = zm(n + 1);
+                I_load0 = -s*sum(zm(1:n));  V_load0 = zm(n + 1);
             end
             theta_load = min(max([I_load0/V_load0; 0], ctrl.load_min(:)), ctrl.load_max(:));
         else
             % predict from the last update with the duty applied since then
-            [A, b] = mkf_model(boost_side, hv_frac(duty_ant), theta_sys, theta_load, ctrl.L, ctrl.C);
+            [A, b] = mkf_model(load_hv, s, hv_frac(duty_ant), theta_sys, theta_load, ctrl.L, ctrl.C);
             wf = 2*pi*ctrl.f_sensor;
             % with the sensor filters (ns = n + 2, else 0; new variables: code generation
             % does not let a variable change size)
@@ -156,13 +160,9 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         if started
             x_dot_hat(1:n + 2) = (x_hat(1:n + 2) - x_old(1:n + 2))/Ts;
         end
-        % HV-side current: boost the load current (firmware model_estimate_i_high), buck the
-        % source current
-        if boost_side
-            x_hat(SIG_I_HIGH) = sum(hv_frac(duty_ant).*x_hat(SIG_IL)) - ctrl.C*x_dot_hat(SIG_V_HIGH);
-        else
-            x_hat(SIG_I_HIGH) = sum(duty_ant.*x_hat(SIG_IL));
-        end
+        % HV-side current: the load current with the load on HV (firmware
+        % model_estimate_i_high), the source current with the source on HV
+        x_hat(SIG_I_HIGH) = i_high(load_hv, s, x_hat(SIG_IL), hv_frac(duty_ant), ctrl.C*x_dot_hat(SIG_V_HIGH));
         if started
             x_dot_hat(SIG_I_HIGH) = (x_hat(SIG_I_HIGH) - x_old(SIG_I_HIGH))/Ts;
         end
@@ -225,13 +225,18 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         for i = 1:n
             IL_dot = x_dot_hat(SIG_IL(i));
             a = hv_frac(duty_ant(i));
-            if boost_side
-                % L*IL_dot = V_LV - (V_HV + VD)*a - R_L*IL
-                phi = [IL_hat(i), a];
+            % IL in the control direction (s*IL measured): L*IL_dot = s*(V_LV - a*V_HV)
+            % - R_L*IL - VD*c, c = s*a with the load on HV (high diode, while on HV), -s*(1 - a)
+            % with the load on LV (low diode, while on 0): y = R_L*IL + VD*c
+            if load_hv
+                c = s*a;
+            else
+                c = -s*(1 - a);
+            end
+            phi = [IL_hat(i), c];
+            if s > 0
                 y = V_LV_id - V_HV_id*a - ctrl.L*IL_dot;
             else
-                % L*IL_dot = V_HV*a - VD*(1 - a) - R_L*IL - V_LV
-                phi = [IL_hat(i), 1 - a];
                 y = V_HV_id*a - V_LV_id - ctrl.L*IL_dot;
             end
             grad = (y - phi*theta_sys(i, :).')*phi;
@@ -246,12 +251,13 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         load_step = load_step + 1;
         bc1 = 1 - ctrl.load_beta1^(load_step*Ts);
         bc2 = 1 - ctrl.load_beta2^(load_step*Ts);
-        if boost_side
+        if load_hv
             V_load = V_HV;  V_load_dot = x_dot_hat(SIG_V_HIGH);
             I_load = x_hat(SIG_I_HIGH);  I_load_dot = x_dot_hat(SIG_I_HIGH);
         else
+            % current into LV from the legs: -sum(IL measured) = -s*sum(IL)
             V_load = V_LV;  V_load_dot = x_dot_hat(SIG_V_LOW);
-            I_load = sum(IL_hat) - ctrl.C*V_load_dot;  I_load_dot = sum(x_dot_hat(SIG_IL));
+            I_load = -s*sum(IL_hat) - ctrl.C*V_load_dot;  I_load_dot = -s*sum(x_dot_hat(SIG_IL));
         end
         phi = [V_load, 1; V_load_dot, 0];
         res = [I_load; I_load_dot] - phi*theta_load;
@@ -263,7 +269,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== current error and its integral (anti-windup) =====
-    err_I = IL_ref(:) - IL_hat;
+    err_I = IL_ref - IL_hat;
     if ctrl.mode ~= CTRL_OPEN && started
         for i = 1:n
             if duty_ant(i) > DUTY_MIN && duty_ant(i) < DUTY_MAX
@@ -283,7 +289,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     if ctrl.mode == CTRL_OPEN
         d = d_cmd(:);
     else
-        [d, f0, g] = current_control_duty(ctrl.mode, pwm_mode, IL_hat, IL_ref(:), int_err_I, ...
+        [d, f0, g] = current_control_duty(ctrl.mode, pwm_mode, IL_hat, IL_ref, int_err_I, ...
                                           V_LV, V_HV, theta_sys, ctrl);
         if ~started
             % bumpless start: preload the integrator so that the first duty is d_cmd
@@ -300,7 +306,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             D_bot = d;
         case PWM_MODE_BUCK
             D_top = d;
-        case {PWM_MODE_COMPLEMENTARY, PWM_MODE_COMPLEMENTARY_BUCK}
+        case PWM_MODE_COMPLEMENTARY
             D_top = d - sign(IL(:))*t_dead/T_pwm;   % dead-time compensation (measured IL sign)
             D_top = min(max(D_top, DUTY_MIN), DUTY_MAX);
             D_bot = 1 - D_top;
@@ -324,32 +330,47 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     theta_sys_est = theta_sys;
 end
 
-function [A, b] = mkf_model(boost_side, a, theta_sys, theta_load, L, C)
+function [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, L, C)
 %MKF_MODEL Averaged model x' = A*x + b of the model-based Kalman filter,
-%   x = [IL (n, control direction); V_LV; V_HV], a = fraction of the period each switch node
-%   is on HV, load current I_load = G*V_load + IDC, theta_load = [G; IDC]. The diode drop VD
-%   is in the device that conducts toward the load: the high diode in the boost orientation
-%   (while on HV), the low diode in the buck orientation (while on 0).
+%   x = [IL (n, control direction: s*IL measured, s = -1 in the buck mode); V_LV; V_HV],
+%   a = fraction of the period each switch node is on HV, load current I_load = G*V_load + IDC,
+%   theta_load = [G; IDC], the load on HV (load_hv) or LV. The power flows from the source to
+%   the load, so the diode drop VD is in the high diode (while on HV) with the load on HV and
+%   in the low diode (while on 0) with the load on LV. Measured current IL_m:
+%   L*IL_m' = V_LV - a*V_HV - R_L*IL_m - a*VD (load on HV) or + (1 - a)*VD (load on LV).
     n = numel(a);
     A = zeros(n + 2);  b = zeros(n + 2, 1);
     for i = 1:n
         R_L = theta_sys(i, 1);  VD = theta_sys(i, 2);
         A(i, i) = -R_L/L;
-        if boost_side         % IL from LV to the switch node, load on HV
-            b(i) = -a(i)*VD/L;
-            A(i, n + 1) = 1/L;
-            A(i, n + 2) = -a(i)/L;
-            A(n + 2, i) = a(i)/C;
-        else                  % IL toward the load (LV)
-            b(i) = -(1 - a(i))*VD/L;
-            A(i, n + 2) = a(i)/L;
-            A(i, n + 1) = -1/L;
-            A(n + 1, i) = 1/C;
+        if load_hv
+            b(i) = (-s*a(i))*VD/L;
+        else
+            b(i) = (s*(1 - a(i)))*VD/L;
+        end
+        A(i, n + 1) = s/L;
+        A(i, n + 2) = (-s*a(i))/L;
+        if load_hv
+            A(n + 2, i) = s*a(i)/C;            % leg current into HV: a*IL_m
+        else
+            A(n + 1, i) = -s/C;                % leg current into LV: -IL_m
         end
     end
-    k = n + 1 + boost_side;                % load side: HV in the boost orientation, LV otherwise
+    k = n + 1 + load_hv;                       % load side
     A(k, k) = A(k, k) - theta_load(1)/C;
     b(k) = b(k) - theta_load(2)/C;
+end
+
+function I = i_high(load_hv, s, IL, a, C_dV_HV)
+%I_HIGH HV-side current from the phase currents IL (control direction, s*IL measured) and the
+%   fractions a on HV: the leg current into HV is sum(a.*IL_m); with the load on HV the load
+%   current (minus the capacitor current C*dV_HV/dt, firmware model_estimate_i_high), with the
+%   source on HV the current drawn from it.
+    if load_hv
+        I = s*sum(IL.*a) - C_dV_HV;
+    else
+        I = -(s*sum(IL.*a));
+    end
 end
 
 function [theta, m, v] = adam_update(theta, m, v, grad, alpha, beta1, beta2, bc1, bc2)

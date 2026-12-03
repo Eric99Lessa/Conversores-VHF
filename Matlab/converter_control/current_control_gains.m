@@ -1,6 +1,6 @@
 function [Kp_i, Ki_i, note] = current_control_gains(law, conv, p, V_HV, design)
 %CURRENT_CONTROL_GAINS Gains Kp_i, Ki_i of a current-control law, in the controller's
-%   convention (complementary PI: low IGBT, negated). law "PI" | "FeedbackLinearization",
+%   convention (complementary PI: low IGBT, measured current direction). law "PI" | "FeedbackLinearization",
 %   conv "Boost" | "Buck" | "BoostBidirectional" | "BuckBidirectional", p from
 %   current_test_point, V_HV the HV voltage,
 %   design the struct of compare_current_control (method "FrequencyResponse" |
@@ -17,6 +17,11 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, conv, p, V_HV, design)
                 gains = g(design.ts, design.zeta);
         end
         Kp_i = gains(1);  Ki_i = gains(2);
+        if law == "PI" && conv == "BuckBidirectional"
+            % generated for u (low IGBT) and the current toward the load; the controller's
+            % complementary mode uses the measured current (LV -> switch node, control_task)
+            Kp_i = -Kp_i;  Ki_i = -Ki_i;
+        end
         note = sprintf("pole placement, ts %g s, zeta %g", design.ts, design.zeta);
         return
     end
@@ -48,12 +53,10 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, conv, p, V_HV, design)
                 [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
                 note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_pi, PM);
             end
-            if conv == "BuckBidirectional"
-                % designed on d_top (the buck's main switch, currentPlantSmallSignal); the law
-                % is written for u = 1 - d_top (current_control_duty), as the generated (pole
-                % placement) gains. BoostBidirectional: designed on u (the boost's main switch)
-                Kp_i = -Kp_i;  Ki_i = -Ki_i;
-            end
+            % BuckBidirectional: designed on d_top and the current toward the load
+            % (currentPlantSmallSignal); the controller's complementary PI is on u = 1 - d_top
+            % and the measured current (LV -> switch node, control_task), the same gain:
+            % the gains apply as they are, as for BoostBidirectional (designed on u)
         case "FeedbackLinearization"
             G = @(s) ext(s)./s;                              % imposed IL_dot -> IL
             wc = 2*pi*design.fc_fblin;

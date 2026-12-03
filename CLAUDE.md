@@ -39,9 +39,11 @@ Coding style for every change: @AGENTS.md
   (since 2026-12-02): workspace strings `lv_side`, `hv_side` = "Source" | "Load" (side variants; the
   source is a measured voltage) and `gating` = "Low" | "High" | "Complementary" (MCPWM variant: the
   firmware's PWM_MODE_BOOST / BUCK / COMPLEMENTARY); `IL0` as measured (LV -> switch node). The Controller's
-  mode is the workspace number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware
-  `PWM_MODE_COMPLEMENTARY`, 3 complementary buck: simulation only, by application choice the firmware
-  has no such mode). `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
+  mode is the workspace number `pwm_mode`, the firmware's three modes (0 boost, 1 buck, 2 complementary;
+  since 2026-12-03 no mode 3): where the load is goes in `ctrl.load_hv` (the firmware fixes it per mode:
+  LV only in buck; the complementary mode with the load on LV, the bidirectional buck, is simulation
+  only, by application choice), and `ctrl.ref_sign` converts the reference from the source -> load
+  direction (results) to the controller's (measured, flipped only in the buck mode). `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
   both from `p`. Every converter simulation goes through it, including `Plant="CasADi"` (the firmware
   controller in a MATLAB loop on the averaged model, CVODES; no Simulink).
 - Bus quantities are named by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`common/bus_sides.m`).

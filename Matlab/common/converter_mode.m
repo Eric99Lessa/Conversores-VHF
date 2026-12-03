@@ -10,9 +10,9 @@ function m = converter_mode(p)
 %                  d = d_top, d_bot = 1 - d, dead time p.t_dead)
 %     m.name       "Boost" | "Buck" | "BoostBidirectional" | "BuckBidirectional": the case
 %                  name of the control design and of the result folders
-%     m.pwm_mode   controller mode (control_task): 0 boost, 1 buck, 2 complementary in the
-%                  boost orientation (firmware config.h PWM_MODE_COMPLEMENTARY), 3 complementary
-%                  in the buck orientation (simulation only: the firmware has no such mode)
+%     m.pwm_mode   controller mode (control_task), the firmware's PWM mode (config.h): 0 boost
+%                  (low IGBTs), 1 buck (high IGBTs), 2 complementary, either orientation (the
+%                  load side goes to the controller as ctrl.load_hv, controller_settings)
 %     m.u_low      true when the GSSAM switching function u is the low IGBT (boost, and every
 %                  complementary case: the MCPWM output A), false for the buck (high IGBT)
 %     m.u_duty     @(d) duty of u from the main-switch duty d: d, or 1 - d when complementary
@@ -37,7 +37,7 @@ function m = converter_mode(p)
     if complementary
         m.gating = "Complementary";
         m.name = m.converter + "Bidirectional";
-        m.pwm_mode = 2 + ~boost;
+        m.pwm_mode = 2;
         m.u_duty = @(d) 1 - d;
     else
         m.gating = "Single";

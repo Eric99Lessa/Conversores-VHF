@@ -343,8 +343,8 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %     gating     "Low" | "High" | "Complementary": the MCPWM variant, the firmware's three PWM
 %                modes (PWM_MODE_BOOST drives the low IGBTs, PWM_MODE_BUCK the high ones,
 %                PWM_MODE_COMPLEMENTARY both), from p (gssam_leg: which IGBT u drives)
-%     pwm_mode   the Controller's mode (converter_mode: 0 boost, 1 buck, 2 complementary boost,
-%                3 complementary buck)
+%     pwm_mode   the Controller's mode (converter_mode), the firmware's PWM mode: 0 boost, 1 buck,
+%                2 complementary (either orientation; the load side is ctrl.load_hv)
 %     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 is set here to the
 %                average phase current of the initial state (bumpless closed-loop start)
 %     t_dead     dead time of the complementary gates (p.t_dead) for a switching plant

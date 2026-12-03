@@ -103,8 +103,8 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   update variants), `lv_side`, `hv_side` = "Source" | "Load" (LV / HV side variants, which capacitor
   gets the deviation, logging) and `gating` = "Low" | "High" | "Complementary" (MCPWM variant: the
   firmware's three PWM modes); `IL0` is as measured (LV -> switch node); the Controller reads the
-  number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware PWM_MODE_COMPLEMENTARY,
-  3 complementary buck, simulation only). All set from `p` by `simulate_converter`
+  number `pwm_mode` (the firmware's 0 boost, 1 buck, 2 complementary) and `ctrl.load_hv`,
+  `ctrl.ref_sign` (load side, reference direction). All set from `p` by `simulate_converter`
   (`common/converter_mode.m`).
 - Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in
   `Matlab/simulink_audit/accepted_findings.csv`.

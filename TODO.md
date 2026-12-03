@@ -100,6 +100,13 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: controller with the firmware's three modes only (`pwm_mode` 3 removed): the load side is
+  `ctrl.load_hv` (observer models, HV-current estimate, load identification), the complementary mode
+  uses the measured current and the firmware's synchronous law in either direction, and
+  `ctrl.ref_sign` converts the reference (source -> load direction). Boost, Buck and BoostBidirectional
+  bit-identical (18 closed-loop runs, CasADi and GSSAM); BuckBidirectional PI identical, its feedback
+  linearization now the synchronous law (5.05 A for 5 A without observer, as the other cases).
+  Also registered in the project the prints and figures of the two previous commits.
 - 2026-12-02: the model's selectors without the four cases: `lv_side`, `hv_side` = "Source" | "Load"
   (side variants, SPS power stage per source side, capacitor deviation, logging) and `gating` =
   "Low" | "High" | "Complementary" (MCPWM variants = the firmware's PWM modes); `IL0` set as measured

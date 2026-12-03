@@ -80,9 +80,16 @@ current error and its integral (Tustin, anti-windup: integrate only while the du
 inside its limits) → `switch` on the mode (open / PI / feedback linearization) → duty
 clamp [0, 0.7] → dead-time compensation (complementary gating, simulation only). It runs at
 `p.T_ctrl` (1 kHz) on the sensor + ADC signals. Modes (`pwm_mode`, set by `simulate_converter`
-from `converter_mode`): 0 boost, 1 buck, 2 complementary in the boost orientation (the
-firmware's `PWM_MODE_COMPLEMENTARY`, synchronous-bridge model as `model.c`), 3 complementary in
-the buck orientation (simulation only: the firmware has no such mode).
+from `converter_mode`), the firmware's three: 0 boost, 1 buck, 2 complementary
+(`PWM_MODE_COMPLEMENTARY`, synchronous-bridge law as `model.c`, valid for either power direction).
+Where the load is, `ctrl.load_hv` (`controller_settings`, from `p`), drives the observer models,
+the HV-current estimate and the load identification; the firmware fixes it per mode (LV only in
+buck). The complementary mode with the load on LV (the bidirectional buck, source on HV) is
+simulation only. Currents: the controller uses them as measured (LV -> switch node), flipped only
+in the buck mode, as the firmware; references and results are in the source -> load direction, and
+`ctrl.ref_sign` (-1 only for the bidirectional buck) converts the reference. Until 2026-12-03 the
+bidirectional buck was a mode 3 with its own (buck, non-synchronous) law and the current toward
+the load.
 
 | File | What it does |
 |---|---|
