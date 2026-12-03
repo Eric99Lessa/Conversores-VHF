@@ -85,7 +85,9 @@ function res = simulate_converter(p, options)
 %     at duty p.d0 with the current I_load(0). Default (empty struct): resistor p.R_load.
 %   Side circuits (p.source_circuit, p.load_circuit from converter_params(..., SourceCircuit=,
 %     LoadCircuit=); SideCircuits=true forces them with the default DC source and resistor): the
-%     Simscape plant connects them to its buses (LV side / HV side, the shared simulink/side_circuit.slx).
+%     Simscape and SPS plants connect them to their buses (LV side / HV side, the shared
+%     simulink/side_circuit.slx, domain "Simscape" / "SPS"; the SPS ZIP load sees the bus voltage
+%     through the lag p.sps_zip_tau, which breaks the algebraic loop of the SPS network).
 %     A GSSAM plant connects them through its inputs (Plant / GSSAM / Inputs u / Circuits): the
 %     source-side circuit, with the bus capacitor, carries the current the converter delivers to
 %     it (from the GSSAM state, ripple included) and gives V_src; the load-side circuit is driven
@@ -94,7 +96,10 @@ function res = simulate_converter(p, options)
 %     SideSolver= the circuits' solver: "Variable" (default; global ode23t, MaxStep
 %     T/p.side_circuit_spp, steps down at the diode commutations) or "Fixed" (Simscape local solver,
 %     backward Euler, step T/p.side_circuit_spp; p.side_circuit_spp default 30, a multiple of
-%     p.expint_spp). Not in SPS / CasADi yet. Without circuits a GSSAM plant runs as before
+%     p.expint_spp). The CasADi plant has their averaged models (casadi_plant: the ZIP law of the
+%     load voltage; the generator + rectifier as an averaged 3-phase diode bridge with commutation
+%     overlap, continuous conduction, its no-load voltage ~0.95 of the switching models'). Without
+%     circuits a GSSAM plant runs as before
 %     (constant V_src, resistor in A(d) or LoadCurrent): saved runs unchanged.
 %   MaxRunTime (GSSAM plants): limit on the execution wall time in seconds (Simulink TimeOut;
 %     compile time is not counted). Default: from p.max_run_time = [limit at order 1, limit at
@@ -122,10 +127,6 @@ function res = simulate_converter(p, options)
 
     plant = options.Plant;
     circuits = options.SideCircuits || isfield(p, 'source_circuit') || isfield(p, 'load_circuit');
-    if circuits && ismember(plant, ["SPS", "CasADi"])
-        error("simulate_converter:sideCircuit", "The side circuits (p.source_circuit, " + ...
-              "p.load_circuit, SideCircuits=true) exist only in the Simscape and GSSAM plants for now.");
-    end
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
         error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
     end
@@ -137,7 +138,7 @@ function res = simulate_converter(p, options)
         if isempty(ctrl)
             ctrl = controller_settings(p);             % open loop
         end
-        res = casadi_run(p, ctrl);
+        res = casadi_run(p, ctrl, circuits);
         return
     end
     max_run_time = options.MaxRunTime;
@@ -536,7 +537,7 @@ function z = zip_load_values(p, V_load0)
 %ZIP_LOAD_VALUES Parameters of the ZIP load block from p.zip: V0 / P0 NaN take the initial
 %   load-side voltage (DC) and the power of the resistor p.R_load there. Without a ZIP load:
 %   placeholder values (the block is then inactive).
-    z = struct('V0', 1, 'P0', 0, 'z', 1, 'i', 0, 'p', 0, 'V_min', 0.5);
+    z = struct('V0', 1, 'P0', 0, 'z', 1, 'i', 0, 'p', 0, 'V_min', 0.5, 'w_sps', 1);
     if ~isfield(p, 'load_circuit') || p.load_circuit ~= "ZIP"
         return
     end
@@ -549,7 +550,7 @@ function z = zip_load_values(p, V_load0)
         P0 = V0^2/p.R_load;
     end
     z = struct('V0', V0, 'P0', P0, 'z', p.zip.fractions(1), 'i', p.zip.fractions(2), ...
-               'p', p.zip.fractions(3), 'V_min', p.zip.V_min_frac*V0);
+               'p', p.zip.fractions(3), 'V_min', p.zip.V_min_frac*V0, 'w_sps', 1/p.sps_zip_tau);
 end
 
 function prof = duty_profile_of(p)
@@ -683,7 +684,7 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
     win = bus_voltages(win, y(:, end), p, "");
 end
 
-function res = casadi_run(p, ctrl)
+function res = casadi_run(p, ctrl, circuits)
 %CASADI_RUN The firmware controller on the CasADi averaged plant, one control period per step.
 %   Each period k: ADC = sensor filter outputs + noise; control_task(d_cmd, IL_ref, ADC) ->
 %   D_bot, D_top; one CVODES step of p.T_ctrl with the model input u held. The duty command
@@ -696,12 +697,12 @@ function res = casadi_run(p, ctrl)
     converter = mode.name;
     fprintf("  CasADi plant (%s): building the averaged model...\n", converter);
     t_run = tic;
-    cp = casadi_plant(mode, p);
+    prof = duty_profile_of(p);
+    d_cmd_at = @(t) prof.signals.values(find(prof.time <= t, 1, 'last'), :).';   % held between points
+    cp = casadi_plant(mode, p, circuits, mode.u_duty(d_cmd_at(0)));
     res.init_time = toc(t_run);
     n = cp.n;  Ts = p.T_ctrl;
     pwm_mode = mode.pwm_mode;
-    prof = duty_profile_of(p);
-    d_cmd_at = @(t) prof.signals.values(find(prof.time <= t, 1, 'last'), :).';   % held between points
 
     % Initial state: steady state of the duty command at t = 0 (model input u: complementary 1 - d_top)
     x = cp.x0(mode.u_duty(d_cmd_at(0)));
@@ -722,9 +723,12 @@ function res = casadi_run(p, ctrl)
     t_exec = tic;
     for k = 1:N
         tk = t(k);
-        IL_adc = cp.sign_meas*x(n + 2:2*n + 1) + sd.IL*randn(n, 1);
-        V.(cp.load_side) = x(end) + sd.(cp.load_side)*randn;
+        IL_adc = cp.sign_meas*x(cp.i_sens(1:n)) + sd.IL*randn(n, 1);
+        V.(cp.load_side) = x(cp.i_sens(n + 1)) + sd.(cp.load_side)*randn;
         V.(cp.source_side) = cp.V_src + sd.(cp.source_side)*randn;
+        if cp.src_state
+            V.(cp.source_side) = x(cp.i_sens(n + 2)) + sd.(cp.source_side)*randn;
+        end
         ref = ctrl.IL_ref0 + (tk >= p.t_step)*(ctrl.IL_ref1 - ctrl.IL_ref0);
         [D_bot, D_top, xe, ~, tl, ts] = control_task(d_cmd_at(tk), ref*ones(n, 1), V.LV, V.HV, IL_adc, ...
                                                      pwm_mode, 0, p.T, ctrl);
@@ -748,6 +752,9 @@ function res = casadi_run(p, ctrl)
     res.t = t;
     res.IL = X(:, 1:n);
     res = bus_voltages(res, X(:, n + 1), p, "");
+    if cp.src_state
+        res.("V_" + cp.source_side) = X(:, n + 2);      % source bus: a state with a generator
+    end
     res.adc.t = t(1:N);
     res.adc.IL = Z(:, 1:n);
     res.adc.LV = Z(:, n + 1);
@@ -759,33 +766,44 @@ function res = casadi_run(p, ctrl)
     res.theta_sys = TS;
 end
 
-function plant = casadi_plant(mode, p)
-%CASADI_PLANT Averaged model of the interleaved converter + sensor RC filters, as
-%   CasADi functions, for casadi_run.
-%   plant = CASADI_PLANT(mode, p), mode = converter_mode(p), p from converter_params /
-%   current_test_point (component values from the data dictionaries).
+function plant = casadi_plant(mode, p, circuits, u0)
+%CASADI_PLANT Averaged model of the interleaved converter + side circuits + sensor RC filters,
+%   as CasADi functions, for casadi_run.
+%   plant = CASADI_PLANT(mode, p, circuits, u0), mode = converter_mode(p), p from converter_params /
+%   current_test_point (component values from the data dictionaries), circuits: the side circuits
+%   of p (p.source_circuit / p.load_circuit) are modelled, u0: the initial duty of u (sizes the
+%   ZIP load when p.zip.V0 / P0 are NaN, as simulate_converter does for the other plants).
 %
 %   Model: interleavedConverterModel(n, 0, ...) (order 0 = the averaged model, the same
-%   symbolic model as the GSSAM), with the load resistor p.R_load and no load current source.
-%   It has the inductor resistance R_L and the diode drop VD, not the switch resistances of
-%   the GSSAM (R_closed, R_open), and no dead time (as the GSSAM plants of
+%   symbolic model as the GSSAM), with the inductor resistance R_L and the diode drop VD, not the
+%   switch resistances of the GSSAM (R_closed, R_open), and no dead time (as the GSSAM plants of
 %   interleaved_3ph_converter: the controller runs with t_dead = 0).
 %   Bidirectional: the model of the orientation with u = low IGBT = 1 - d_top (buck:
 %   switch_mode = 1, NC; boost: switch_mode = 0, as the single-switch boost).
-%   States x = [IL (n, GSSAM sign: boost LV -> switch node, buck toward the load);
-%   V_load; IL_s (n); V_load_s]: the last n + 1 are the sensor RC filters (cutoff
-%   p.f_sensor, as sensor_noise) of the currents and of the load-side voltage; the
-%   source-side voltage is constant, so its filter output is the source voltage.
-%   The input u (n) is the duty of the model's switching function: boost and bidirectional
-%   D_bot, buck D_top.
+%   Side circuits, averaged:
+%     load    resistor p.R_load, or ZIP (zip_current of the load voltage; the resistor removed)
+%     source  constant voltage, or the generator + diode rectifier (LV): the averaged model of a
+%             3-phase diode bridge with source inductance (continuous conduction): DC-side
+%             current I_g, 2*L dI_g/dt = E - R_eq*I_g - V_src with E = 3*sqrt(2)/pi*V_LL,rms - 2*Vf,
+%             R_eq = 3/pi*w_e*L (commutation overlap) + 2*R + 2*R_on, I_g >= 0 (the diodes block),
+%             and the source bus capacitor C dV_src/dt = I_g - (current the converter draws:
+%             sum(IL) on LV, sum(d_hv.*IL) on HV). At light load the bridge conducts in short
+%             pulses near the peak, which this model does not describe: its no-load voltage is
+%             E (~0.95 of the peak), the switching models' approaches the peak
+%   States x = [xp; xs], xp = [IL (n, GSSAM sign: boost LV -> switch node, buck toward the load);
+%   V_load; (generator: V_src; I_g)], xs = the sensor RC filters of every xp (cutoff p.f_sensor,
+%   as sensor_noise). The input u (n) is the duty of the model's switching function: boost and
+%   bidirectional D_bot, buck D_top.
 %
 %   plant.F      CasADi integrator over one control period p.T_ctrl (CVODES), input u held
 %                (ZOH): r = plant.F('x0', x, 'p', u); x_next = full(r.xf) (two statements:
 %                CasADi does not support chaining .xf onto the call)
 %   plant.f      CasADi Function x_dot = f(x, u)
 %   plant.x0     steady state for a duty u0 (per phase): x = plant.x0(u0)
-%   plant.n, plant.source_side, plant.load_side, plant.V_src, plant.sign_meas (measured
-%   current = sign_meas*state: +1 boost orientation, -1 buck orientation, as sensor_noise's IL0),
+%   plant.n, plant.source_side, plant.load_side, plant.V_src (constant source voltage, the initial
+%   one with a generator), plant.src_state (the source voltage is a state, xp(n + 2)),
+%   plant.i_sens (indices of the sensor outputs of xp in x), plant.sign_meas (measured current =
+%   sign_meas*state: +1 boost orientation, -1 buck orientation, as sensor_noise's IL0),
 %   plant.u_of(D_bot, D_top) (the model input from the controller's duties).
 
     import casadi.*
@@ -795,23 +813,77 @@ function plant = casadi_plant(mode, p)
     X_dot = interleavedConverterModel(n, 0, model_conv, p.switch_mode, true);
     X = sym('X', [n + 1, 1]);  d = sym('d', [n, 1]);
     pars = [sym('L'), sym('R_L'), sym('VD'), sym("C_" + ld), sym("V_" + src), sym('R_load'), sym('I_load')];
-    vals = {p.L, p.R_L, p.VD, load_capacitance(p), source_voltage(p), p.R_load, 0};
     f_avg = matlabFunction(X_dot, 'Vars', [{X, d}, num2cell(pars)]);
+    V_src = source_voltage(p);
 
-    x = SX.sym('x', 2*(n + 1));
+    gen = circuits && isfield(p, 'source_circuit') && p.source_circuit == "Generator";
+    zip_on = circuits && isfield(p, 'load_circuit') && p.load_circuit == "ZIP";
+    m = n + 1 + 2*gen;                           % plant states
+    xp = SX.sym('xp', m);
     u = SX.sym('u', n);
-    xp = x(1:n + 1);  xs = x(n + 2:end);
+    IL = xp(1:n);
+    V_load = xp(n + 1);
+
+    % Load: resistor, or ZIP (sized at the resistor's steady state of u0 when V0 / P0 are NaN)
+    R_load = p.R_load;
+    I_load = 0;
+    if zip_on
+        g0 = Function('g0', {xp(1:n + 1), u}, {f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, ...
+                      load_capacitance(p), V_src, p.R_load, 0)});
+        rf0 = rootfinder('rf0', 'newton', struct('x', xp(1:n + 1), 'p', u, 'g', g0(xp(1:n + 1), u)));
+        x_res = steady_state(rf0, u0(:), n, V_src, mode, []);
+        % the model without the resistor (an infinite R_load gives Inf/Inf in the generated code)
+        X_dot_i = interleavedConverterModel(n, 0, model_conv, p.switch_mode, false);
+        pars_i = pars(pars ~= sym('R_load'));
+        f_i = matlabFunction(X_dot_i, 'Vars', [{X, d}, num2cell(pars_i)]);
+        f_avg = @(x_, u_, L_, R_L_, VD_, C_, V_, R_, I_) f_i(x_, u_, L_, R_L_, VD_, C_, V_, I_);
+        I_load = zip_current(V_load, zip_load_values(p, x_res(n + 1)));
+    end
+
+    % Source: constant, or generator + rectifier (states V_src, I_g)
+    V_s = V_src;
+    ode_src = SX.zeros(0, 1);
+    if gen
+        V_s = xp(n + 2);
+        I_g = xp(n + 3);
+        g = p.components.generator;
+        r = p.components.rectifier;
+        w_e = 2*pi*g.pole_pairs*p.rpm/60;
+        E = 3*sqrt(2)/pi*g.K_e*p.rpm - 2*r.Vf;
+        R_eq = 3/pi*w_e*g.L + 2*g.R + 2*r.R_on;
+        rhs = E - R_eq*I_g - V_s;
+        if src == "LV"
+            I_draw = sum(IL);
+        else
+            d_hv = u;
+            if mode.u_low
+                d_hv = 1 - u;
+            end
+            I_draw = sum(d_hv.*IL);
+        end
+        ode_src = [(fmax(I_g, 0) - I_draw)/p.("C_" + src);
+                   if_else((I_g > 0) | (rhs > 0), rhs/(2*g.L), 0)];
+    end
+    ode_p = [f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, load_capacitance(p), V_s, R_load, I_load); ode_src];
+
+    xs = SX.sym('xs', m);
+    x = [xp; xs];
     wf = 2*pi*p.f_sensor;
-    ode = [f_avg(xp, u, vals{:}); wf*(xp - xs)];
+    ode = [ode_p; wf*(xp - xs)];
 
     plant.f = Function('f', {x, u}, {ode}, {'x', 'u'}, {'x_dot'});
     plant.F = integrator('F', 'cvodes', struct('x', x, 'p', u, 'ode', ode), 0, p.T_ctrl);
-    g = Function('g', {xp, u}, {f_avg(xp, u, vals{:})});
-    rf = rootfinder('rf', 'newton', struct('x', xp, 'p', u, 'g', g(xp, u)));
-    V_src = source_voltage(p);
-    plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, mode);
+    gf = Function('g', {xp, u}, {ode_p});
+    rf = rootfinder('rf', 'newton', struct('x', xp, 'p', u, 'g', gf(xp, u)));
+    extra = [];
+    if gen
+        extra = [V_src; n];                      % guess: source at its no-load voltage, 1 A per phase
+    end
+    plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, mode, extra);
     plant.n = n;
     plant.source_side = src;  plant.load_side = ld;  plant.V_src = V_src;
+    plant.src_state = gen;
+    plant.i_sens = m + (1:m).';
     plant.sign_meas = 1 - 2*(model_conv == "Buck");
     if mode.u_low
         plant.u_of = @(D_bot, D_top) D_bot;     % u = low IGBT (boost, bidirectional)
@@ -820,8 +892,10 @@ function plant = casadi_plant(mode, p)
     end
 end
 
-function x = steady_state(rf, u0, n, V_src, mode)
-    % initial guess: ideal conversion ratio, current 1 A per phase (u0: duty of u)
+function x = steady_state(rf, u0, n, V_src, mode, extra)
+    % initial guess: ideal conversion ratio, current 1 A per phase (u0: duty of u); extra: the
+    % guess of the source states (generator), empty without. Returns [xp; xp] (sensor filters at
+    % the same values) when extra is given or the model has no source states, xp alone for rf0
     if mode.converter == "Boost"
         V0 = V_src/(1 - mean(u0));               % u = low IGBT
     elseif mode.u_low
@@ -829,6 +903,6 @@ function x = steady_state(rf, u0, n, V_src, mode)
     else
         V0 = V_src*mean(u0);
     end
-    xp = full(rf([ones(n, 1); V0], u0));         % linear model in x: Newton converges in one step
-    x = [xp; xp];                                % sensor filters at the same values
+    xp = full(rf([ones(n, 1); V0; extra(:)], u0));
+    x = [xp; xp];
 end

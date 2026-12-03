@@ -71,7 +71,10 @@ Coding style for every change: @AGENTS.md
   side, and the GSSAM plant's Inputs u / Circuits (since 2026-12-03): the GSSAM gives the circuits
   V_load(t) and the converter's source-bus current (y = C(t)*x, ripple included) and gets back the
   averages over each GSSAM step of V_src and I_load; the GSSAM keeps its own step, the circuits run
-  on ode23t or a Simscape local solver (`simulate_converter` `SideSolver`). SPS / CasADi refuse them.
+  on ode23t or a Simscape local solver (`simulate_converter` `SideSolver`). SPS plant: the same
+  file with mask `domain` = "SPS" (SPS blocks; its ZIP load reads the bus voltage through the lag
+  `p.sps_zip_tau` = T/30, since the SPS network has direct feedthrough). CasADi plant: averaged
+  models (ZIP law; generator + rectifier as an averaged diode bridge with commutation overlap).
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
 - Gate-driver propagation delay `gate_driver.t_delay` (`components/gate_driver.sldd`, 50 ns placeholder =
   the Simscape block default, until the real driver's datasheet value): every switching edge comes that

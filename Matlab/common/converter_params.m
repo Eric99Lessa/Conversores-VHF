@@ -26,7 +26,7 @@ function p = converter_params(converter, options)
 %   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
 %   used by the GSSAM.
 %
-%   Side circuits (Simscape plant and GSSAM plants, see simulate_converter; not SPS / CasADi yet):
+%   Side circuits (every plant: Simscape, SPS, GSSAM, CasADi averaged; see simulate_converter):
 %     CONVERTER_PARAMS(..., SourceCircuit="Generator"): the source is the 3-phase generator +
 %       diode rectifier (generator.sldd, rectifier.sldd; boost orientation only: the generator is
 %       on LV) instead of the ideal DC source. p.rpm (generator speed) is set so that the
@@ -167,6 +167,9 @@ function p = converter_params(converter, options)
     p.sps_R_source = 1e-6;      % [Ohm] resistance in series with the ideal DC source: SPS does not allow an
                                 %   ideal voltage source across the bus capacitor (simulation artifact; with
                                 %   the capacitor it is a ~ns time constant)
+    p.sps_zip_tau = 1/(30*p.f_sw);  % [s] lag of the ZIP load's voltage measurement (SPS only): the SPS
+                                %   network declares direct feedthrough, so a current source driven by
+                                %   the bus voltage makes an algebraic loop; T/30, well below the period
     p.sps_R_snubber = 1e5;      % [Ohm] resistive snubber of every SPS IGBT and diode (continuous SPS needs
                                 %   a path when a switch opens; 1e-5 S leakage)
 

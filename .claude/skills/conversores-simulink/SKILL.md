@@ -58,8 +58,8 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   averaged outputs `y_dc` in the GSSAM plants).
 - Simscape plant: `duty` → **MCPWM** (modulator, variant per mode) → **power stage**
   `half_bridge_3ph` (central, largest) → `meas` Bus Creator → outport. SPS plant: the same MCPWM →
-  **Power stage** (variant per converter: source + load around `half_bridge_3ph_sps`, powergui
-  Continuous) → `meas`. SPS does not support Connection Labels: lay its lines out so they don't
+  **Power stage** (`half_bridge_3ph_sps` with LV side / HV side instances of `side_circuit`,
+  mask `domain` = "SPS"; powergui Continuous) → `meas`. SPS does not support Connection Labels: lay its lines out so they don't
   cross (one Ground block per device instead of a negative rail).
 - GSSAM plant: `duty` → Duty of u → Per-phase PWM latch → bus `inputs` (`d`, `u`) → State update
   (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →

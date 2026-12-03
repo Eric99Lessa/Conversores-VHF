@@ -100,6 +100,19 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: side circuits in the SPS and CasADi plants. SPS: `side_circuit.slx` mask `domain`
+  ("Simscape" | "SPS") with SPS versions of the four circuits; the SPS power stage is one stage
+  with LV side / HV side (its two source-side variants removed); SPS runs of the four cases
+  identical; the SPS ZIP reads the bus voltage through the lag `p.sps_zip_tau` = T/30 (the SPS
+  network declares direct feedthrough: algebraic loop otherwise; T/120 gives the same within
+  1 mV). Generator + ZIP SPS vs Simscape: IL 17.584 / 17.59, V_LV 7.637 / 7.64, V_HV 14.672 /
+  14.67; Boost ZIP 26.286 in Simscape, SPS and GSSAM (the 26.383 quoted before was a stale
+  reference). CasADi: averaged ZIP (`common/zip_current.m`, the .ssc law) and generator + averaged
+  diode bridge (E = 3*sqrt(2)/pi*V_LL - 2*Vf, R_eq = 3/pi*w*L + 2R + 2R_on, I_g >= 0): Boost ZIP
+  26.339, Buck ZIP 6.944 / 6.951; generator + ZIP V_LV 7.24 / 7.64 (the averaged bridge's no-load
+  voltage is ~0.95 of the peak the switching models reach at light load); runs without circuits
+  identical. Open: a better averaged rectifier (light-load peak charging) if the CasADi plant is
+  used with the generator.
 - 2026-12-03: side circuits coupled to the GSSAM: one shared file `simulink/side_circuit.slx`
   (all circuits, mask `circuit` / `V_dc`) used by the Simscape plant (LV / HV side) and by the GSSAM
   plant's new Inputs u variant "Circuits" (`gssam_inputs`): source side current-driven (converter
