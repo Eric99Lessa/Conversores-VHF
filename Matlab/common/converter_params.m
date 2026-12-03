@@ -32,6 +32,11 @@ function p = converter_params(converter, options)
 %       on LV) instead of the ideal DC source. p.rpm (generator speed) is set so that the
 %       no-load rectified voltage is the source voltage p.V_LV: sqrt(2)*K_e*rpm - 2*Vf = V_LV
 %       (K_e: line-line RMS EMF per rpm). Under load the bus sags (generator R, L, diodes).
+%     CONVERTER_PARAMS(..., SourceCircuit="Variac"): the source is the 3-phase grid through a
+%       3-phase variac + the same diode rectifier (the generator's circuit with the variac's
+%       values, variac.sldd: 220 V line-line, 60 Hz, ideal; boost orientation only). Fixed
+%       position p.variac_ratio (output / input voltage), by default the one whose no-load
+%       rectified voltage is p.V_LV: sqrt(2)*ratio*V_ll_rms - 2*Vf = V_LV (12 V: ratio ~0.046).
 %     CONVERTER_PARAMS(..., LoadCircuit="ZIP"): ZIP load instead of the resistor
 %       (simulink/+side_circuits/zip_load.ssc), p.zip = fractions [z i p] (sum 1) of the
 %       nominal power taken as constant conductance, constant current and constant power,
@@ -54,7 +59,7 @@ function p = converter_params(converter, options)
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
         options.GateDriver (1,1) string = "gate_driver"
-        options.SourceCircuit (1,1) string {mustBeMember(options.SourceCircuit, ["DC", "Generator"])} = "DC"
+        options.SourceCircuit (1,1) string {mustBeMember(options.SourceCircuit, ["DC", "Generator", "Variac"])} = "DC"
         options.LoadCircuit (1,1) string {mustBeMember(options.LoadCircuit, ["Resistor", "ZIP"])} = "Resistor"
     end
 
@@ -191,6 +196,15 @@ function p = converter_params(converter, options)
         p.components.generator = read_component("generator", "generator");
         p.components.rectifier = read_component("rectifier", "rectifier");
         p.rpm = (p.V_LV + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.generator.K_e);  % [rpm]
+    end
+    if options.SourceCircuit == "Variac"
+        if source_side ~= "LV"
+            error("converter_params:variacSide", "The variac + rectifier is on LV: boost orientation only.");
+        end
+        p.source_circuit = "Variac";
+        p.components.variac = read_component("variac", "variac");
+        p.components.rectifier = read_component("rectifier", "rectifier");
+        p.variac_ratio = (p.V_LV + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.variac.V_ll_rms);
     end
     if options.LoadCircuit == "ZIP"
         p.load_circuit = "ZIP";

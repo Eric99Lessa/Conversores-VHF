@@ -471,7 +471,7 @@ run_gssam_study</code></pre>
       <h3 style="margin-top:0">Switching reference</h3>
       <p style="margin:0"><code>simulink/interleaved_3ph_converter.slx</code> with <code>plant = "Simscape"</code>; one model for every mode, chosen by the workspace strings
         <code>lv_side</code> / <code>hv_side</code> (<code>"Source"</code> or <code>"Load"</code>: the side variants; also
-        <code>"Generator"</code> on LV and <code>"ZIP"</code> on either side, in the shared <code>side_circuit.slx</code> (Simscape and SPS versions: mask <code>domain</code>; averaged models in the CasADi plant); the GSSAM
+        <code>"Generator"</code> and <code>"Variac"</code> (the generator's circuit fed by the 220 V / 60 Hz grid through a variac) on LV and <code>"ZIP"</code> on either side, in the shared <code>side_circuit.slx</code> (Simscape and SPS versions: mask <code>domain</code>; averaged models in the CasADi plant); the GSSAM
         plant couples them through its inputs (V_load(t) and the converter's source-bus current out, step averages of V_src and I_load back);
         not used by the GSSAM study) and
         <code>gating</code> (<code>"Low"</code>, <code>"High"</code> or <code>"Complementary"</code>: the MCPWM variant, the firmware's

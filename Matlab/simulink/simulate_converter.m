@@ -83,7 +83,8 @@ function res = simulate_converter(p, options)
 %     (an input of the GSSAM, e.g. measured in the switching model) instead of the resistor
 %     p.R_load, which is removed from A(d) (R_load = Inf). The initial state is the steady state
 %     at duty p.d0 with the current I_load(0). Default (empty struct): resistor p.R_load.
-%   Side circuits (p.source_circuit, p.load_circuit from converter_params(..., SourceCircuit=,
+%   Side circuits (p.source_circuit: "Generator" | "Variac", p.load_circuit: "ZIP", from
+%     converter_params(..., SourceCircuit=,
 %     LoadCircuit=); SideCircuits=true forces them with the default DC source and resistor): the
 %     Simscape and SPS plants connect them to their buses (LV side / HV side, the shared
 %     simulink/side_circuit.slx, domain "Simscape" / "SPS"; the SPS ZIP load sees the bus voltage
@@ -419,12 +420,14 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %                what each bus is connected to (the LV side / HV side variants of the
 %                switching plants), from the source side of p (bus_sides) and its side
 %                circuits: "Source" (ideal DC source), "Generator" (3-phase generator +
-%                diode rectifier, LV only; p.source_circuit), "Load" (resistor p.R_load) or
-%                "ZIP" (ZIP load, p.load_circuit). Simscape only for the last two
-%     generator_emf, zip_load
-%                block values of those circuits (always set): generator_emf.V_ll_rms (line-line
-%                RMS EMF, K_e*rpm) and .f (electrical frequency [Hz]); zip_load.V0, .P0, .z, .i,
-%                .p (fractions), .V_min
+%                diode rectifier, LV only; p.source_circuit), "Variac" (the same circuit fed by
+%                the grid through a variac, LV only), "Load" (resistor p.R_load) or "ZIP" (ZIP
+%                load, p.load_circuit)
+%     ac_source, zip_load
+%                block values of those circuits (always set): ac_source.V_ll_rms (line-line RMS
+%                voltage), .f [Hz], .R, .L (per phase) of the 3-phase source behind the
+%                rectifier (ac_source_values: generator or variac); zip_load.V0, .P0, .z, .i,
+%                .p (fractions), .V_min, .w_sps
 %     gating     "Low" | "High" | "Complementary": the MCPWM variant, the firmware's three PWM
 %                modes (PWM_MODE_BOOST drives the low IGBTs, PWM_MODE_BUCK the high ones,
 %                PWM_MODE_COMPLEMENTARY both), from p (gssam_leg: which IGBT u drives)
@@ -492,7 +495,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     side.(source_side) = "Source";
     side.(load_side) = "Load";
     if isfield(p, 'source_circuit')
-        side.(source_side) = p.source_circuit;      % "Generator"
+        side.(source_side) = p.source_circuit;      % "Generator" | "Variac"
     end
     if isfield(p, 'load_circuit')
         side.(load_side) = p.load_circuit;          % "ZIP"
@@ -504,7 +507,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("V_src0", source_voltage(p));
     simIn = simIn.setVariable("gssam_inputs", "Constant");            % simulate_converter: "Circuits"
     simIn = simIn.setVariable("side_avg_ic", [0; 0]);
-    simIn = simIn.setVariable("generator_emf", generator_emf(p));
+    simIn = simIn.setVariable("ac_source", ac_source_values(p));
     simIn = simIn.setVariable("zip_load", zip_load_values(p, V_load0));
     gating = "Complementary";
     if mode.gating == "Single"
@@ -522,14 +525,28 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("V_HV0", V0.HV);
 end
 
-function g = generator_emf(p)
-%GENERATOR_EMF Line-line RMS EMF [V] and electrical frequency [Hz] of the generator at p.rpm
-%   (zeros without a generator: the block is then inactive).
-    g = struct('V_ll_rms', 0, 'f', 0);
-    if isfield(p, 'source_circuit') && p.source_circuit == "Generator"
-        gen = p.components.generator;
-        g.V_ll_rms = gen.K_e*p.rpm;
-        g.f = gen.pole_pairs*p.rpm/60;
+function a = ac_source_values(p)
+%AC_SOURCE_VALUES The 3-phase source behind the rectifier (circuit "Generator" or "Variac"):
+%   line-line RMS voltage V_ll_rms [V], frequency f [Hz], series R [Ohm] and L [H] per phase.
+%     Generator  EMF K_e*rpm at pole_pairs*rpm/60, R and L of the generator (generator.sldd)
+%     Variac     the grid (variac.sldd: 220 V, 60 Hz) times the position p.variac_ratio, R and L
+%                of variac.sldd (0: ideal)
+%   impedance_option: the Simscape block's source impedance option, 0 (none, ideal source) when R
+%   and L are 0, else 4 (series R and L). Placeholder values without either (block inactive).
+    a = struct('V_ll_rms', 0, 'f', 60, 'R', 0, 'L', 0, 'impedance_option', 0);
+    if ~isfield(p, 'source_circuit')
+        return
+    end
+    if p.source_circuit == "Generator"
+        g = p.components.generator;
+        a = struct('V_ll_rms', g.K_e*p.rpm, 'f', g.pole_pairs*p.rpm/60, 'R', g.R, 'L', g.L, 'impedance_option', 4);
+    elseif p.source_circuit == "Variac"
+        v = p.components.variac;
+        a = struct('V_ll_rms', p.variac_ratio*v.V_ll_rms, 'f', v.f, 'R', v.R, 'L', v.L, 'impedance_option', 4);
+    end
+    a.impedance_option = 4*(a.R > 0 || a.L > 0);
+    if a.impedance_option && ~(a.R > 0 && a.L > 0)
+        error("simulate_converter:acSource", "The 3-phase source needs both R and L > 0, or both 0 (ideal).");
     end
 end
 
@@ -782,14 +799,19 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %   switch_mode = 1, NC; boost: switch_mode = 0, as the single-switch boost).
 %   Side circuits, averaged:
 %     load    resistor p.R_load, or ZIP (zip_current of the load voltage; the resistor removed)
-%     source  constant voltage, or the generator + diode rectifier (LV): the averaged model of a
-%             3-phase diode bridge with source inductance (continuous conduction): DC-side
-%             current I_g, 2*L dI_g/dt = E - R_eq*I_g - V_src with E = 3*sqrt(2)/pi*V_LL,rms - 2*Vf,
-%             R_eq = 3/pi*w_e*L (commutation overlap) + 2*R + 2*R_on, I_g >= 0 (the diodes block),
-%             and the source bus capacitor C dV_src/dt = I_g - (current the converter draws:
-%             sum(IL) on LV, sum(d_hv.*IL) on HV). At light load the bridge conducts in short
-%             pulses near the peak, which this model does not describe: its no-load voltage is
-%             E (~0.95 of the peak), the switching models' approaches the peak
+%     source  constant voltage, or a 3-phase source + diode rectifier (LV; generator or variac,
+%             ac_source_values) with the source bus capacitor C dV_src/dt = I_g - (current the
+%             converter draws: sum(IL) on LV, sum(d_hv.*IL) on HV). The bridge's DC current I_g:
+%             with source inductance (generator), the averaged bridge in continuous conduction:
+%             2*L dI_g/dt = E - R_eq*I_g - V_src, E = 3*sqrt(2)/pi*V_LL,rms - 2*Vf, R_eq =
+%             3/pi*w*L (commutation overlap) + 2*R + 2*R_on, I_g >= 0 (the diodes block). At light
+%             load the bridge conducts in short pulses near the peak, which this model does not
+%             describe: its no-load voltage is E (~0.95 of the peak), the switching models'
+%             approaches the peak. Without inductance (variac, ideal): the exact average over the
+%             six pulses for V_src constant over a pulse: the bridge conducts while the largest
+%             line-line voltage A*cos(th) (A = sqrt(2)*V_LL,rms, |th| <= pi/6) exceeds B = V_src +
+%             2*Vf, I_g = 3/(pi*R_eq)*(2*A*sin(a) - 2*B*a), a = min(acos(B/A), pi/6), R_eq =
+%             2*R + 2*R_on; no-load voltage the peak A - 2*Vf
 %   States x = [xp; xs], xp = [IL (n, GSSAM sign: boost LV -> switch node, buck toward the load);
 %   V_load; (generator: V_src; I_g)], xs = the sensor RC filters of every xp (cutoff p.f_sensor,
 %   as sensor_noise). The input u (n) is the duty of the model's switching function: boost and
@@ -816,9 +838,11 @@ function plant = casadi_plant(mode, p, circuits, u0)
     f_avg = matlabFunction(X_dot, 'Vars', [{X, d}, num2cell(pars)]);
     V_src = source_voltage(p);
 
-    gen = circuits && isfield(p, 'source_circuit') && p.source_circuit == "Generator";
+    ac = ac_source_values(p);
+    gen = circuits && isfield(p, 'source_circuit') && ismember(p.source_circuit, ["Generator", "Variac"]);
+    ind = gen && ac.L > 0;                       % bridge current I_g a state (source inductance)
     zip_on = circuits && isfield(p, 'load_circuit') && p.load_circuit == "ZIP";
-    m = n + 1 + 2*gen;                           % plant states
+    m = n + 1 + gen + ind;                       % plant states
     xp = SX.sym('xp', m);
     u = SX.sym('u', n);
     IL = xp(1:n);
@@ -840,18 +864,22 @@ function plant = casadi_plant(mode, p, circuits, u0)
         I_load = zip_current(V_load, zip_load_values(p, x_res(n + 1)));
     end
 
-    % Source: constant, or generator + rectifier (states V_src, I_g)
+    % Source: constant, or 3-phase source + rectifier (states V_src and, with inductance, I_g)
     V_s = V_src;
     ode_src = SX.zeros(0, 1);
     if gen
         V_s = xp(n + 2);
-        I_g = xp(n + 3);
-        g = p.components.generator;
         r = p.components.rectifier;
-        w_e = 2*pi*g.pole_pairs*p.rpm/60;
-        E = 3*sqrt(2)/pi*g.K_e*p.rpm - 2*r.Vf;
-        R_eq = 3/pi*w_e*g.L + 2*g.R + 2*r.R_on;
-        rhs = E - R_eq*I_g - V_s;
+        R_eq = 3/pi*2*pi*ac.f*ac.L + 2*ac.R + 2*r.R_on;
+        if ind
+            I_g = xp(n + 3);
+            rhs = 3*sqrt(2)/pi*ac.V_ll_rms - 2*r.Vf - R_eq*I_g - V_s;
+        else
+            A = sqrt(2)*ac.V_ll_rms;
+            B = V_s + 2*r.Vf;
+            a = fmin(acos(fmin(B/A, 1 - 1e-12)), pi/6);   % half conduction angle of each pulse
+            I_g = fmax(3/(pi*R_eq)*(2*A*sin(a) - 2*B*a), 0);
+        end
         if src == "LV"
             I_draw = sum(IL);
         else
@@ -861,8 +889,10 @@ function plant = casadi_plant(mode, p, circuits, u0)
             end
             I_draw = sum(d_hv.*IL);
         end
-        ode_src = [(fmax(I_g, 0) - I_draw)/p.("C_" + src);
-                   if_else((I_g > 0) | (rhs > 0), rhs/(2*g.L), 0)];
+        ode_src = (fmax(I_g, 0) - I_draw)/p.("C_" + src);
+        if ind
+            ode_src = [ode_src; if_else((I_g > 0) | (rhs > 0), rhs/(2*ac.L), 0)];
+        end
     end
     ode_p = [f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, load_capacitance(p), V_s, R_load, I_load); ode_src];
 
@@ -877,7 +907,10 @@ function plant = casadi_plant(mode, p, circuits, u0)
     rf = rootfinder('rf', 'newton', struct('x', xp, 'p', u, 'g', gf(xp, u)));
     extra = [];
     if gen
-        extra = [V_src; n];                      % guess: source at its no-load voltage, 1 A per phase
+        extra = V_src;                           % guess: source at its no-load voltage,
+        if ind
+            extra = [V_src; n];                  %   1 A per phase
+        end
     end
     plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, mode, extra);
     plant.n = n;

@@ -100,6 +100,15 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: source circuit "Variac": the generator + rectifier circuit (same blocks) fed by the
+  grid through a 3-phase variac, `components/variac.sldd` (220 V line-line, 60 Hz, R = L = 0:
+  ideal, as decided), fixed position `p.variac_ratio` (default 0.0448: 12 V no-load rectified).
+  The blocks read `ac_source` (V_ll_rms, f, R, L, impedance_option: 0 = ideal in Simscape) from
+  `simulate_converter` (`ac_source_values`, replaces `generator_emf`; generator runs identical).
+  Boost, 30 ms, time-averaged over 15-20 / 25-30 ms: Simscape V_LV 11.206 / 10.876, V_HV
+  15.937 / 22.209; SPS the same; GSSAM 11.203 / 10.877, 15.937 / 22.211 (both side solvers);
+  CasADi 11.491 / 11.069 (exact six-pulse average for a constant bus voltage, no inductance: the
+  360 Hz bus ripple makes it ~0.3 V high). Open: variac / grid impedance from the bench.
 - 2026-12-03: side circuits in the SPS and CasADi plants. SPS: `side_circuit.slx` mask `domain`
   ("Simscape" | "SPS") with SPS versions of the four circuits; the SPS power stage is one stage
   with LV side / HV side (its two source-side variants removed); SPS runs of the four cases

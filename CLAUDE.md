@@ -62,11 +62,14 @@ Coding style for every change: @AGENTS.md
   conducting diode in CCM; current states i_dir*IL) and `u_low` (which IGBT u drives), derived from `p`.
   Next stages (agreed): the model's selectors are done (sides + firmware gatings, 2026-12-02); still to
   do: `p` without the four cases (`p.converter`). Controller with the firmware's three modes since
-  2026-12-03. Side circuits (2026-12-03, Simscape plant only for now): `lv_side` "Generator" (3-phase
+  2026-12-03. Side circuits (2026-12-03): `lv_side` "Generator" (3-phase
   generator + diode rectifier, `generator.sldd` / `rectifier.sldd`, values as given in
-  `generation_system`, to be revised) and "ZIP" on either side (`simulink/+side_circuits/zip_load.ssc`:
+  `generation_system`, to be revised), "Variac" (the same circuit and blocks, with the grid through a
+  3-phase variac: `variac.sldd`, 220 V line-line / 127 V phase, 60 Hz (Brazil), ideal source, R = L = 0
+  as decided; fixed position `p.variac_ratio`, default 12 V no-load rectified; both read the struct
+  `ac_source` from `simulate_converter`) and "ZIP" on either side (`simulink/+side_circuits/zip_load.ssc`:
   constant conductance + current + power, I and P parts conductances below V_min), from
-  `converter_params(..., SourceCircuit="Generator", LoadCircuit="ZIP")`. All circuits live in one
+  `converter_params(..., SourceCircuit="Generator" | "Variac", LoadCircuit="ZIP")`. All circuits live in one
   shared file, `simulink/side_circuit.slx` (mask `circuit`, `V_dc`): the Simscape plant's LV / HV
   side, and the GSSAM plant's Inputs u / Circuits (since 2026-12-03): the GSSAM gives the circuits
   V_load(t) and the converter's source-bus current (y = C(t)*x, ripple included) and gets back the

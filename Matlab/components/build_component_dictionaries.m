@@ -23,7 +23,11 @@ function build_component_dictionaries(options)
 %                            3-phase bridge, IXYS VUO110-12NO7 (datasheet in Documentação/Rectifier):
 %                            Vf + R_on*I through its 25 degC points 1.13 V at 50 A and 1.46 V at
 %                            150 A; G_off from I_R = 100 uA at 1200 V
-%   generator and rectifier are always referenced by components.sldd (one variant each).
+%     variac.sldd            variac.V_ll_rms [V] line-line RMS and .f [Hz] of the 3-phase grid at the
+%                            variac's input (Brazil: 220 V line-line, 127 V phase, 60 Hz), .R [Ohm],
+%                            .L [H] per phase of grid + variac (0: ideal source, as decided; the
+%                            variac's position is p.variac_ratio, converter_params)
+%   generator, rectifier and variac are always referenced by components.sldd (one variant each).
 %
 %   Every entry also has a field tol: the relative tolerance of each value
 %   (tol.L = 0.10 means +-10 %), 0 where no data exists yet. The nominal values are
@@ -65,6 +69,7 @@ function build_component_dictionaries(options)
                                                          'R', 1.94e-3, 'L', 77e-6))
         "rectifier",        "rectifier", with_tol(struct('Vf', 1.13 - 50*(1.46 - 1.13)/100, ...
                                                          'R_on', (1.46 - 1.13)/100, 'G_off', 100/1200*1e-6))
+        "variac",           "variac",    with_tol(struct('V_ll_rms', 220, 'f', 60, 'R', 0, 'L', 0))
     };
     folder = fileparts(mfilename('fullpath'));
     Simulink.data.dictionary.closeAll('-discard');
@@ -90,7 +95,7 @@ function build_component_dictionaries(options)
         if isfile(file), delete(file); end
         dd = Simulink.data.dictionary.create(file);
         dd.EnableAccessToBaseWorkspace = true;   % the models also read p, IL0, ... from the workspace
-        for name = ["inductor_80uH", "capacitor", "diode", "igbt", "gate_driver", "generator", "rectifier"]
+        for name = ["inductor_80uH", "capacitor", "diode", "igbt", "gate_driver", "generator", "rectifier", "variac"]
             addDataSource(dd, name + ".sldd");
         end
         addEntry(getSection(dd, 'Design Data'), 'deviation', component_deviation("nominal", Apply=false));
