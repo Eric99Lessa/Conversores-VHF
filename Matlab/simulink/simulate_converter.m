@@ -102,6 +102,10 @@ function res = simulate_converter(p, options)
 %     overlap, continuous conduction, its no-load voltage ~0.95 of the switching models'). Without
 %     circuits a GSSAM plant runs as before
 %     (constant V_src, resistor in A(d) or LoadCurrent): saved runs unchanged.
+%     LogWindows= GSSAM plants: [t_start t_end] rows where y is saved at every step (res.win),
+%     in place of gssam_windows(p).log; [0 p.t_end] keeps the ripple of the whole run (lower
+%     p.expint_dense_pts for long runs). res.est (controller_results): what the controller used
+%     every control period (IL, V_LV, V_HV, IL_ref) and its duty, for every plant.
 %   MaxRunTime (GSSAM plants): limit on the execution wall time in seconds (Simulink TimeOut;
 %     compile time is not counted). Default: from p.max_run_time = [limit at order 1, limit at
 %     order 10], linear in the order, at least 60 s (NaN: that default). A run that hits it stops with the error
@@ -124,6 +128,7 @@ function res = simulate_converter(p, options)
         options.MaxRunTime (1,1) double = NaN
         options.SideCircuits (1,1) logical = false
         options.SideSolver (1,1) string {mustBeMember(options.SideSolver, ["Variable", "Fixed"])} = "Variable"
+        options.LogWindows (:,2) double = zeros(0, 2)
     end
 
     plant = options.Plant;
@@ -229,6 +234,9 @@ function res = simulate_converter(p, options)
         simIn = simIn.setVariable("x0", x0);
         simIn = simIn.setVariable("I_load_ts", I_load_ts);
         windows = gssam_windows(p);
+        if ~isempty(options.LogWindows)
+            windows.log = options.LogWindows;     % e.g. [0 p.t_end]: the ripple over the whole run
+        end
         simIn = simIn.setVariable("log_windows", windows.log);
         simIn = simIn.setModelParameter("TimeOut", max_run_time);
         if expint
@@ -343,6 +351,7 @@ function res = simulate_converter(p, options)
     else
         res = switching_results(res, out);
     end
+    res = controller_results(res, out, p, ctrl);
 
     if options.TimingRuns > 0
         clear out
@@ -372,6 +381,40 @@ function res = switching_results(res, out)
     end
     res.adc.LV = squeeze(out.adc.LV.Data);
     res.adc.HV = squeeze(out.adc.HV.Data);
+end
+
+function res = controller_results(res, out, p, ctrl)
+%CONTROLLER_RESULTS What the controller used, every control period (Controller's x_est log and
+%   duty log), in res.est, the same struct for every plant (casadi_run fills it too):
+%     t            update instants
+%     IL           phase currents the laws used: the ADC samples, or the observer's estimate when
+%                  it is on (x_est), in the results' direction (source -> load: ctrl.ref_sign
+%                  times the control direction)
+%     V_LV, V_HV   bus voltages the laws used
+%     D_bot, D_top the duties written (after the limits and the dead-time compensation)
+%     duty         the main switch's duty: D_bot in the boost mode (pwm_mode 0), D_top otherwise
+%     IL_ref       the reference per phase (results' direction): ctrl.IL_ref0, then ctrl.IL_ref1
+%                  from p.t_step
+    n = p.n_phases;
+    est.t = out.x_est.Time(:);
+    X = as_rows(out.x_est.Data, numel(est.t));
+    est = controller_estimate(est, X, n, ctrl, p);
+    est.D_bot = as_rows(out.duty.D_bot.Data, numel(est.t));
+    est.D_top = as_rows(out.duty.D_top.Data, numel(est.t));
+    est.duty = est.D_top;
+    if converter_mode(p).pwm_mode == 0
+        est.duty = est.D_bot;
+    end
+    res.est = est;
+end
+
+function est = controller_estimate(est, X, n, ctrl, p)
+%CONTROLLER_ESTIMATE Currents, voltages and reference of res.est from the controller's x_est
+%   (rows: [IL (control direction); V_LV; V_HV; ...]) at the instants est.t.
+    est.IL = ctrl.ref_sign*X(:, 1:n);
+    est.V_LV = X(:, n + 1);
+    est.V_HV = X(:, n + 2);
+    est.IL_ref = ctrl.IL_ref0 + (est.t >= p.t_step - 1e-12)*(ctrl.IL_ref1 - ctrl.IL_ref0);
 end
 
 function res = gssam_results(res, out, p, gssam_p, windows, expint)
@@ -779,6 +822,11 @@ function res = casadi_run(p, ctrl, circuits)
     res.duty = D;
     res.IL_ref = REF;
     res.x_est = XE;
+    est.t = t(1:N);                           % what the controller used (as controller_results)
+    est = controller_estimate(est, XE, n, ctrl, p);
+    est.IL_ref = REF;
+    est.duty = D;
+    res.est = est;
     res.theta_load = TL;
     res.theta_sys = TS;
 end

@@ -93,6 +93,7 @@
   header code { background: rgba(255,255,255,0.18); color: #fff; }
   .single { max-width: 780px; margin: 0 auto; }
   .stack .card { margin-top: 14px; }
+  .stack-figs figure + figure { margin-top: 18px; }
 </style>
 </head>
 <body>
@@ -105,13 +106,13 @@
        the PI and the feedback linearization, their equations, how their gains are chosen, and the closed-loop tests.</p>
     <div class="pills">
       <span class="pill">PI</span><span class="pill">Feedback linearization</span>
-      <span class="pill">Firmware control task</span><span class="pill">Variac + rectifier tests</span>
+      <span class="pill">Firmware control task</span><span class="pill">Simulink model</span><span class="pill">Variac + rectifier tests</span>
     </div>
   </div>
 </header>
 
 <nav><div class="wrap">
-  <a href="#loop">Control loop</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a>
+  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a>
   <a href="#common">Integral, limits, start</a><a href="#gains">Gains</a><a href="#tests">Tests</a><a href="#files">Files</a>
 </div></nav>
 
@@ -141,6 +142,31 @@
 </section>
 
 <!-- ===================================================================== MODEL -->
+<section id="simulink">
+  <h2>Simulink model</h2>
+  <div class="card">
+    <p style="margin-top:0">The loop runs in <code>simulink/interleaved_3ph_converter.slx</code>, through
+      <code>simulate_converter(p, Plant=..., Controller=ctrl)</code>: the duty command and the current reference (both updated
+      every \(T_s\)) enter the <b>Controller</b>, which writes the <code>duty</code> bus (<code>D_bot</code>, <code>D_top</code> per phase)
+      to the <b>Plant</b> (Simscape, SPS, GSSAM or exact-step GSSAM variant, selected by <code>plant</code>). The plant's
+      <code>meas_sensor</code> goes back through <b>Sensors</b> (RC filter, ADC noise, ZOH) as the <code>adc</code> bus;
+      <b>Logging</b> saves <code>meas</code> (the true signals) and <code>adc</code>.</p>
+  </div>
+  <div class="single" style="margin-top:14px">
+    <figure><img src="img/simulink_top.png" alt="interleaved_3ph_converter top level"><figcaption>Top level of
+      <code>interleaved_3ph_converter</code> (exact-step GSSAM plant active).</figcaption></figure>
+  </div>
+  <div class="single stack-figs" style="margin-top:14px">
+    <figure><img src="img/simulink_controller.png" alt="Controller subsystem"><figcaption><b>Controller</b>: the MATLAB Function
+      <code>control_logic</code> calls <code>controller/control_task.m</code> (the firmware control task) once per \(T_s\).
+      Besides the duties it logs <code>duty</code> and <code>x_est</code> (what the laws used: ADC samples, or the observer's
+      estimate), which <code>simulate_converter</code> returns as <code>res.est</code>.</figcaption></figure>
+    <figure><img src="img/simulink_plant_gssam.png" alt="GSSAM plant"><figcaption><b>Plant</b>, GSSAM variant: the duty of the
+      modelled switch, per-phase PWM latch, the GSSAM state update (exact step or ode45), the outputs \(y = C(t)\,x\)
+      (ripple) and \(y_{dc}\) (averages), and the <code>meas</code> / <code>meas_sensor</code> buses.</figcaption></figure>
+  </div>
+</section>
+
 <section id="model">
   <h2>Plant model</h2>
   <div class="card">
@@ -262,25 +288,47 @@
   </div>
 
   <h3>2.5 Ω, ≈ 8.2 → 10 A per phase</h3>
-  <div class="single">
-    <figure><img src="img/variac_2p5ohm_ccm.png" alt="2.5 ohm control test"><figcaption>Start at d<sub>0</sub> = 0.58. Thin: averages over each
-      GSSAM step; thick: averages over the 360 Hz period. The currents stay above 2 A: continuous conduction throughout, where the GSSAM matches Simscape (checked in open loop at a similar point: the same oscillation cycle by cycle).</figcaption></figure>
+  <div class="card">
+    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 60 ms (phase U).
+      Top: the <b>plant</b> current or voltages, ripple included (the GSSAM's waveform \(y = C(t)\,x\) rebuilt between its steps,
+      logged over the whole run), what the <b>controller</b> used (the ADC samples, held over each \(T_s\)) and the reference;
+      bottom: the duty written. The ADC samples follow the 360 Hz oscillation with the sensor filter's lag and alias it (2 kHz
+      sampling). The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
   </div>
+  <div class="tabs" style="margin-top:14px">
+    <button class="on" data-pane="t_pi">PI</button><button data-pane="t_fb">Feedback linearization</button><button data-pane="t_cmp">Comparison</button>
+  </div>
+  <div class="pane on" id="t_pi"><div class="single stack-figs">
+    <figure><img src="img/variac_PI_current.png" alt="PI: current and duty"><figcaption>PI: phase current and duty.</figcaption></figure>
+    <figure><img src="img/variac_PI_voltage.png" alt="PI: voltages and duty"><figcaption>PI: bus voltages and duty.</figcaption></figure>
+  </div></div>
+  <div class="pane" id="t_fb"><div class="single stack-figs">
+    <figure><img src="img/variac_FeedbackLinearization_current.png" alt="Feedback linearization: current and duty"><figcaption>Feedback
+      linearization: phase current and duty.</figcaption></figure>
+    <figure><img src="img/variac_FeedbackLinearization_voltage.png" alt="Feedback linearization: voltages and duty"><figcaption>Feedback
+      linearization: bus voltages and duty.</figcaption></figure>
+  </div></div>
+  <div class="pane" id="t_cmp"><div class="single stack-figs">
+    <figure><img src="img/variac_compare_current.png" alt="Comparison: current used and duty"><figcaption>What each controller used
+      (current, reference) and its duty. The PI's duty rises slowly with small 360 Hz steps; the feedback linearization's
+      follows the measured V<sub>LV</sub> and current, so it moves with the 360 Hz oscillation (±2 %).</figcaption></figure>
+    <figure><img src="img/variac_compare_voltage.png" alt="Comparison: voltages used and duty"><figcaption>The bus voltages each
+      controller used, and the duties.</figcaption></figure>
+  </div></div>
   <div class="card" style="margin-top:14px">
     <table>
-      <tr><th></th><th>PI</th><th>Feedback linearization</th></tr>
-      <tr><td>I<sub>L</sub> (360 Hz average), before → end</td><td>8.28 → 9.98 A</td><td>8.57 → 10.13 A (+1.3 %)</td></tr>
-      <tr><td>Peak of that average after the step</td><td>10.28 A</td><td>10.98 A</td></tr>
+      <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
+      <tr><td>I<sub>L</sub> (360 Hz average), 10 – 20 ms → last 50 ms</td><td>8.25 → 9.95 A</td><td>8.61 → 10.11 A (+1.1 %)</td></tr>
+      <tr><td>Peak of that average after the step</td><td>10.27 A</td><td>10.67 A</td></tr>
       <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>24.9 → 27.2 V; ≈ 35 ms</td><td>25.5 → 27.3 V; ≈ 17 ms</td></tr>
-      <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.23 → 11.17 V</td><td>11.26 → 11.21 V</td></tr>
-      <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub></td><td>8.5 A p-p</td><td>7.2 A p-p</td></tr>
-      <tr><td>Lowest inductor current after the step</td><td>2.1 A</td><td>2.7 A</td></tr>
-      <tr><td>Spread between phases</td><td>0.08 A</td><td>0.38 A</td></tr>
+      <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.22 → 11.17 V</td><td>11.25 → 11.21 V</td></tr>
+      <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub></td><td>8.4 A p-p</td><td>6.2 A p-p</td></tr>
+      <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>2.1 A</td><td>2.7 A</td></tr>
     </table>
-    <p style="margin:12px 0 0">The PI ends on the reference with a smooth average but is slower and leaves the larger oscillation; the feedback
-      linearization is about twice as fast, overshoots more, ends 1.3 % high and its average wanders by a few tenths of an ampere (cause
-      not investigated). Neither removes the 360 Hz oscillation; the ideal variac makes the rectifier pulses sharp, a real variac and grid
-      impedance would damp it.</p>
+    <p style="margin:12px 0 0">The PI ends on the reference with a smooth duty but is slower and leaves the larger oscillation; the feedback
+      linearization is about twice as fast, overshoots more and ends 1.1 % high. Neither removes the 360 Hz oscillation: the controller sees it
+      late (sensor filter) and aliased (2 kHz sampling), and a 100 Hz loop has little gain there. The ideal variac makes the rectifier
+      pulses sharp; a real variac and grid impedance would damp them.</p>
   </div>
 </section>
 
@@ -296,10 +344,11 @@
       <tr><td><code>current_control_gains.m</code></td><td>gains of both laws</td></tr>
       <tr><td><code>compare_current_control.m</code></td><td>study of both laws on every converter case (see <code>README.md</code> for its results)</td></tr>
       <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>
-      <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant</td></tr>
+      <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</td></tr>
+      <tr><td><code>variac_control_test.m</code></td><td>the test above: both laws, saves the runs and writes the figures</td></tr>
+      <tr><td><code>plot_control_results.m</code></td><td>figures of closed-loop runs (plant vs controller, or several controllers)</td></tr>
       <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td>the firmware the simulation reproduces</td></tr>
     </table>
-    <p style="margin:12px 0 0">The test figures were made with one-off scripts (not in the repository).</p>
   </div>
 </section>
 
@@ -313,6 +362,16 @@
   }));
   lb.addEventListener('click', () => lb.classList.remove('on'));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+
+  // Tabs: each .tabs group switches the .pane elements named by its buttons
+  document.querySelectorAll('.tabs').forEach(group => {
+    const buttons = group.querySelectorAll('button');
+    buttons.forEach(b => b.addEventListener('click', () => {
+      buttons.forEach(o => { o.classList.remove('on'); document.getElementById(o.dataset.pane).classList.remove('on'); });
+      b.classList.add('on');
+      document.getElementById(b.dataset.pane).classList.add('on');
+    }));
+  });
 </script>
 </body>
 </html>

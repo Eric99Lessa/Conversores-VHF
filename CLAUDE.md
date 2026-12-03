@@ -46,7 +46,9 @@ Coding style for every change: @AGENTS.md
   only, by application choice), and `ctrl.ref_sign` converts the reference from the source -> load
   direction (results) to the controller's (measured, flipped only in the buck mode). `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
   both from `p`. Every converter simulation goes through it, including `Plant="CasADi"` (the firmware
-  controller in a MATLAB loop on the averaged model, CVODES; no Simulink).
+  controller in a MATLAB loop on the averaged model, CVODES; no Simulink). Closed-loop results carry `res.est`
+  (what the controller used every T_ctrl, logged by the Controller as `x_est` / `duty`; `LogWindows=[0 t_end]` keeps
+  the GSSAM's ripple over the whole run).
 - Bus quantities are named by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`common/bus_sides.m`).
   Boost orientation: source on LV, load (capacitor state) on HV; Buck orientation: source on HV, load on
   LV (single switch or bidirectional alike). `p` has

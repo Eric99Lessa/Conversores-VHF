@@ -1,7 +1,10 @@
 # Converter control – closed-loop simulation
 
 Equations of the control laws (PI, feedback linearization), their gains and the closed-loop tests:
-[`docs/index.html`](docs/index.html).
+[`docs/index.html`](docs/index.html). Its test figures: `variac_control_test.m` (both laws, variac + rectifier
+source, 2.5 ohm) with `plot_control_results.m`: per law, the true plant signal (ripple included), what the
+controller used (`res.est` of `simulate_converter`) and the reference over the duty; comparing laws, only what
+each controller used and its duty.
 
 ## Current-control comparison on the switching model
 
