@@ -356,7 +356,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     `../converter_control/compare_current_control.m`, reference step block *IL_ref*). In open loop it
     decides which IGBT is driven, as the firmware `duty_open` (Boost: `D_bot = d`; Buck: `D_top = d`;
     Bidirectional: `D_top = d - sign(IL)*t_dead/T`, `D_bot = 1 - D_top`, dead-time compensation;
-    duty clamped to [0, 0.7]). Output: bus `duty`.
+    duty clamped to [0, 0.9]). Output: bus `duty`.
   - *MCPWM* (variant subsystem on `gating`, one choice per firmware `PWM_MODE`): Low IGBTs
     (`PWM_MODE_BOOST`): PWM(`D_bot`) on the low gates, high gates off; High IGBTs (`PWM_MODE_BUCK`):
     PWM(`D_top`) on the high gates; Complementary: as the ESP32 MCPWM in

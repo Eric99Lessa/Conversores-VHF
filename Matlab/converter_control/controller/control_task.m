@@ -70,7 +70,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     OBS_LOWPASS = 3;
     OBS_MODEL_KALMAN = 4;
     DUTY_MIN = 0.0;
-    DUTY_MAX = 0.7;
+    DUTY_MAX = 0.9;
     n = numel(IL);
     SIG_IL = 1:n;  SIG_V_LOW = n + 1;  SIG_V_HIGH = n + 2;  SIG_I_HIGH = n + 3;  SIG_COUNT = n + 3;
     Ts = ctrl.Ts;

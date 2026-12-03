@@ -52,7 +52,7 @@
 #define PWM_DEADTIME_FED 20
 #define PHASES_COUNT 3
 #define DUTY_MIN 0.0f
-#define DUTY_MAX 0.7f
+#define DUTY_MAX 0.9f
 
 // GPÌO
 #define U_L_GPIO (22)

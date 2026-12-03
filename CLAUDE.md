@@ -2,7 +2,8 @@
 
 Interleaved 3-phase DC-DC converter (IGBT half-bridge legs, ESP32 controller): MATLAB/Simulink models,
 GSSAM study, control design, and the firmware. Folder overview: `Matlab/README.md`; GSSAM:
-`Matlab/gssam/README.md` and `Matlab/gssam/docs/index.html`.
+`Matlab/gssam/README.md` and `Matlab/gssam/docs/index.html`; control: `Matlab/converter_control/README.md` and
+`Matlab/converter_control/docs/index.html` (keep it up to date with the control laws and tests).
 
 Coding style for every change: @AGENTS.md
 

@@ -1,5 +1,8 @@
 # Converter control – closed-loop simulation
 
+Equations of the control laws (PI, feedback linearization), their gains and the closed-loop tests:
+[`docs/index.html`](docs/index.html).
+
 ## Current-control comparison on the switching model
 
 `compare_current_control.m` runs `../simulink/interleaved_3ph_converter.slx` (Simscape plant, through

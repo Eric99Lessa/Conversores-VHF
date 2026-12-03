@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Converter current control</title>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+  :root {
+    --bg: #f7f8fa; --card: #ffffff; --text: #1d2430; --muted: #5b6575; --line: #e2e6ec;
+    --accent: #2f6fdb; --accent-soft: #e8f0fd; --green: #1f8a5b; --green-soft: #e4f5ec;
+    --amber: #b26a00; --amber-soft: #fdf2e1; --red: #c0392b; --red-soft: #fbe9e7; --code: #f1f3f6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1a2029; --text: #e4e8ee; --muted: #9aa5b5; --line: #2b3340;
+      --accent: #6ea2ff; --accent-soft: #1d2b44; --green: #4cc38a; --green-soft: #17302a;
+      --amber: #f0a944; --amber-soft: #332714; --red: #ff7b6b; --red-soft: #3a1f1c; --code: #222a35;
+    }
+    figure img { background: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { background: linear-gradient(135deg, #1e3c72, #2f6fdb 60%, #3fa7d6); color: #fff; padding: 48px 24px 40px; }
+  header .wrap { max-width: 1100px; margin: 0 auto; }
+  header h1 { margin: 0 0 8px; font-size: 2.1rem; letter-spacing: -0.5px; }
+  header p { margin: 0; max-width: 780px; opacity: 0.92; font-size: 1.05rem; }
+  .pills { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
+          border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
+  nav { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
+  nav .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; display: flex; gap: 22px; overflow-x: auto; }
+  nav a { color: var(--muted); text-decoration: none; padding: 12px 0; white-space: nowrap; font-size: 0.93rem;
+          border-bottom: 2px solid transparent; }
+  nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  main { max-width: 1100px; margin: 0 auto; padding: 8px 24px 64px; }
+  section { margin-top: 44px; }
+  h2 { font-size: 1.5rem; margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 1.15rem; margin: 26px 0 8px; }
+  h4 { font-size: 1rem; margin: 16px 0 6px; color: var(--muted); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
+  .card + .card { margin-top: 14px; }
+  .grid { display: grid; gap: 16px; }
+  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+  .figs { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .stat .v { font-size: 1.7rem; font-weight: 700; color: var(--accent); }
+  .stat .l { color: var(--muted); font-size: 0.9rem; }
+  code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 0.88em;
+         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
+  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.4px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.best td { background: var(--green-soft); }
+  table.coef th { text-transform: none; font-size: 0.92rem; }
+  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px;
+             border-radius: 0 10px 10px 0; margin: 14px 0; }
+  .callout.ok { border-color: var(--green); background: var(--green-soft); }
+  .callout.warn { border-color: var(--amber); background: var(--amber-soft); }
+  .callout.bad { border-color: var(--red); background: var(--red-soft); }
+  .callout b { display: block; margin-bottom: 2px; }
+  figure { margin: 0; }
+  figure img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; cursor: zoom-in; }
+  figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
+  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+         background: var(--accent-soft); color: var(--accent); margin-left: 6px; vertical-align: middle; }
+  .tag.green { background: var(--green-soft); color: var(--green); }
+  .tag.amber { background: var(--amber-soft); color: var(--amber); }
+  .tag.red { background: var(--red-soft); color: var(--red); }
+  .step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+          border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.85rem; font-weight: 700; margin-right: 8px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
+  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px;
+                 padding: 6px 14px; font: inherit; font-size: 0.9rem; cursor: pointer; }
+  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pane { display: none; } .pane.on { display: block; }
+  .math { overflow-x: auto; }
+  svg text { font-family: system-ui, sans-serif; }
+  .diagram { width: 100%; height: auto; }
+  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center;
+              justify-content: center; z-index: 20; cursor: zoom-out; padding: 20px; }
+  .lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 8px; }
+  .lightbox.on { display: flex; }
+  footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px; border-top: 1px solid var(--line); }
+  header code { background: rgba(255,255,255,0.18); color: #fff; }
+  .single { max-width: 780px; margin: 0 auto; }
+  .stack .card { margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Converter current control</h1>
+    <p>The current-control laws of the 3-phase interleaved converter, as the firmware control task runs them
+       (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>):
+       the PI and the feedback linearization, their equations, how their gains are chosen, and the closed-loop tests.</p>
+    <div class="pills">
+      <span class="pill">PI</span><span class="pill">Feedback linearization</span>
+      <span class="pill">Firmware control task</span><span class="pill">Variac + rectifier tests</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#loop">Control loop</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a>
+  <a href="#common">Integral, limits, start</a><a href="#gains">Gains</a><a href="#tests">Tests</a><a href="#files">Files</a>
+</div></nav>
+
+<main>
+
+<!-- ===================================================================== LOOP -->
+<section id="loop">
+  <h2>Control loop</h2>
+  <div class="card">
+    <p>Every control period \(T_s = 1/f_{ctrl}\) (<code>p.f_ctrl</code>, 2 kHz in the tests below; it must divide
+      f<sub>sw</sub> = 20 kHz) the controller reads the ADC and writes a new duty for each phase, held until the next update:</p>
+    <p style="text-align:center"><code>converter → sensor RC filter (f<sub>sensor</sub> = 1 kHz) → ADC (mean of 4 readings) →
+      control task → duty (clamped) → MCPWM → converter</code></p>
+    <p>One current loop per phase U, V, W, with the same gains and the same reference \(I_{L,ref}\) (current per phase).
+      There is no voltage loop: the reference is an input (an outer loop or the user sets it).</p>
+    <p style="margin:0">Mode selection (firmware <code>config.h</code> / simulation <code>pwm_mode</code>):</p>
+    <table>
+      <tr><th>PWM mode</th><th>Gates</th><th>Duty written, d</th><th>Current in the law, \(i_k\)</th></tr>
+      <tr><td>0, boost</td><td>low IGBTs</td><td>\(d = D_{bot}\)</td><td>as measured (LV → switch node)</td></tr>
+      <tr><td>1, buck</td><td>high IGBTs</td><td>\(d = D_{top}\)</td><td>switch node → LV (the measured current with its sign flipped)</td></tr>
+      <tr><td>2, complementary</td><td>both, dead time 2 µs</td><td>\(d = D_{top}\), \(D_{bot} = 1 - D_{top}\)</td><td>as measured, either sign</td></tr>
+    </table>
+    <p style="margin:12px 0 0">Control modes: <code>ctrl.mode</code> 0 open loop (the duty command), 1 PI, 2 feedback linearization
+      (firmware <code>CTRL_OPEN</code>, <code>CTRL_CASCADE</code>, <code>CTRL_FBLIN</code>). An observer and online identification of
+      the plant (R<sub>L</sub>, V<sub>D</sub>) and of the load can feed the laws; they are not described here and were off in the tests.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== MODEL -->
+<section id="model">
+  <h2>Plant model</h2>
+  <div class="card">
+    <p>Both laws come from the averaged model of one leg (<code>gssam/symbolic/interleavedConverterModel.m</code>, order 0), inductance
+      \(L\), its resistance \(R_L\), diode drop \(V_D\). Phase \(k\), averaged over a PWM period:</p>
+    <h4>Boost orientation (source on LV, load on HV; d = low IGBT)</h4>
+    \[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D), \qquad
+       C_{HV}\,\frac{dV_{HV}}{dt} = \sum_k (1 - d_k)\, i_k - I_{load} \]
+    <h4>Buck orientation (source on HV, load on LV; d = high IGBT)</h4>
+    \[ L\,\frac{di_k}{dt} = d_k\, V_{HV} - (1 - d_k)\, V_D - R_L\, i_k - V_{LV}, \qquad
+       C_{LV}\,\frac{dV_{LV}}{dt} = \sum_k i_k - I_{load} \]
+    <h4>Complementary (synchronous bridge, either power direction; d = high IGBT, V<sub>D</sub> neglected)</h4>
+    \[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - d_k\, V_{HV} \]
+    <p style="margin:0">Each phase current is affine in its own duty, \(\dot i_k = a_k + b_k\, d_k\): that is what both laws use. The model is
+      continuous conduction (CCM) only: the currents must not reach zero, see the <a href="#tests">tests</a>.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== PI -->
+<section id="pi">
+  <h2>PI</h2>
+  <div class="card">
+    <p>One PI per phase on the current error, no feedforward: the integral holds the steady-state duty.</p>
+    \[ e_k = I_{L,ref} - i_k, \qquad u_k = K_p\, e_k + K_i \int e_k\, dt \]
+    <table>
+      <tr><th>Mode</th><th>Duty</th></tr>
+      <tr><td>boost, buck</td><td>\( d_k = u_k \)</td></tr>
+      <tr><td>complementary</td><td>\( d_k = D_{top,k} = 1 - u_k \) &nbsp;(the PI drives the low IGBT, \(u = D_{bot}\))</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The gain from duty to current depends on the operating point (\(\partial \dot i_k/\partial d_k = (V_{HV} + V_D)/L\)) and
+      on the load-side capacitor, which gives the duty → current transfer an LC resonance. The PI does not know either:
+      its gains must be small enough for every point it runs at. Derivation: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== FBLIN -->
+<section id="fblin">
+  <h2>Feedback linearization</h2>
+  <div class="card">
+    <p>The law solves the phase model for the duty that makes the current derivative equal to a chosen value \(v_k\), so the loop
+      seen by the PI is a pure integrator, \(\dot i_k = v_k\), at every operating point:</p>
+    \[ \dot i_k = a_k + b_k\, d_k = v_k \;\Rightarrow\; d_k = \frac{v_k - a_k}{b_k}, \qquad
+       v_k = K_p\, e_k + K_i \int e_k\, dt \]
+    <table>
+      <tr><th>Mode</th><th>Duty</th></tr>
+      <tr><td>boost</td><td>\( d_k = 1 - \dfrac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV} + V_D} \)</td></tr>
+      <tr><td>buck</td><td>\( d_k = \dfrac{V_D + V_{LV} + R_L\, i_k + L\, v_k}{V_{HV} + V_D} \)</td></tr>
+      <tr><td>complementary</td><td>\( d_k = D_{top,k} = \dfrac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV}} \)</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The law uses the measured bus voltages \(V_{LV}, V_{HV}\) every period, and \(L\), \(R_L\), \(V_D\) (nominal, or
+      identified online). The integral term removes the error the cancellation leaves when these are off. Closed loop per phase:
+      \(\ddot i_k + K_p\,\dot i_k + K_i\, i_k = K_i\, I_{L,ref}\). Derivation:
+      <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== COMMON -->
+<section id="common">
+  <h2>Integral, limits and start</h2>
+  <div class="stack">
+    <div class="card">
+      <h3 style="margin-top:0">Integral (Tustin) with anti-windup</h3>
+      \[ I_k[n] = I_k[n-1] + \frac{T_s}{2}\,\big(e_k[n] + e_k[n-1]\big) \quad \text{only if } D_{MIN} < d_k[n-1] < D_{MAX} \]
+      <p style="margin:0">Both laws are affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>current_control_duty.m</code>): the error is
+        not integrated while the previous duty sat on a limit.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Limits</h3>
+      \[ d_k \leftarrow \min\big(\max(d_k, D_{MIN}), D_{MAX}\big), \qquad D_{MIN} = 0,\; D_{MAX} = 0.9 \]
+      <p style="margin:0"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> and <code>control_task.m</code> (raised from 0.7 to 0.9 on
+        2026-12-03). Complementary mode, simulation only: dead-time compensation
+        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), then clamped again.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Bumpless start</h3>
+      \[ I_k[0] = \frac{d_{cmd,k} - f_{0,k}}{g_k} \]
+      <p style="margin:0">At the first closed-loop update the integral is preloaded so that the duty equals the open-loop command:
+        switching from open to closed loop does not kick the duty.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">What the controller sees</h3>
+      <p style="margin:0">Currents and voltages through the sensor RC filter (cutoff 1 kHz, no direct feedthrough) and the ADC (one sample per control
+        period, mean of 4 readings, noise). The filter averages most of the 60 kHz switching ripple, but slower ripple (the
+        rectifier's 360 Hz in the tests) passes and the laws react to it.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== GAINS -->
+<section id="gains">
+  <h2>Gains</h2>
+  <div class="card">
+    <p>Chosen by <code>current_control_gains.m</code> for a crossover frequency \(f_c\) and a phase margin, including the half-sample delay of the
+      held duty and the sensor filter (\(e^{-sT_s/2}/(1 + s/\omega_f)\)):</p>
+    <table>
+      <tr><th>Law</th><th>Loop the PI sees</th><th>Design</th></tr>
+      <tr><td>Feedback linearization</td><td>\(1/s\) (the linearized phase)</td><td>\(f_c\) = 100 Hz, 60° margin</td></tr>
+      <tr><td>PI</td><td>the small-signal duty → phase current of the averaged model, with the load-side capacitor and load
+        (<code>currentPlantSmallSignal.m</code>), discretized at \(T_s\), Tustin integral</td><td>\(f_c\) = 100 Hz, PI phase −88°
+        (almost a pure integral: more proportional action destabilizes the LC resonance); the discrete closed-loop poles are checked</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The PI's gains depend on the operating point (load, current); the feedback linearization's do not.
+      Gains of the 2.5 Ω test below (10 A per phase, 2 kHz):
+      PI \(K_p = 1.24\times10^{-4}\), \(K_i = 2.25\) (duty per A, per A·s);
+      feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+  </div>
+</section>
+
+<!-- ===================================================================== TESTS -->
+<section id="tests">
+  <h2>Tests: variac + rectifier source (2026-12-03)</h2>
+  <div class="card">
+    <p>Boost, exact-step GSSAM plant (<code>simulate_converter(p, Plant="GSSAM_expint", Controller=ctrl)</code>); source: the 220 V / 60 Hz grid
+      through a 3-phase variac (ideal) and the diode rectifier, ratio for 12 V at no load (<code>converter_params(..., SourceCircuit="Variac")</code>);
+      load resistor; 2 kHz control; no observer, no identification. The run starts in the open-loop steady state of
+      <code>p.d0</code> (the controller holds that current), and the reference steps at 20 ms.
+      The rectifier recharges the LV capacitor six times per grid cycle: a 360 Hz ripple of V<sub>LV</sub> (≈ 1.5 V p-p) that drives the
+      inductor currents through the LV capacitor – inductor resonance. A 100 Hz current loop does not reject it.</p>
+  </div>
+
+  <h3>2.5 Ω, ≈ 8.2 → 10 A per phase</h3>
+  <div class="single">
+    <figure><img src="img/variac_2p5ohm_ccm.png" alt="2.5 ohm control test"><figcaption>Start at d<sub>0</sub> = 0.58. Thin: averages over each
+      GSSAM step; thick: averages over the 360 Hz period. The currents stay above 2 A: continuous conduction throughout, where the GSSAM matches Simscape (checked in open loop at a similar point: the same oscillation cycle by cycle).</figcaption></figure>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th></th><th>PI</th><th>Feedback linearization</th></tr>
+      <tr><td>I<sub>L</sub> (360 Hz average), before → end</td><td>8.28 → 9.98 A</td><td>8.57 → 10.13 A (+1.3 %)</td></tr>
+      <tr><td>Peak of that average after the step</td><td>10.28 A</td><td>10.98 A</td></tr>
+      <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>24.9 → 27.2 V; ≈ 35 ms</td><td>25.5 → 27.3 V; ≈ 17 ms</td></tr>
+      <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.23 → 11.17 V</td><td>11.26 → 11.21 V</td></tr>
+      <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub></td><td>8.5 A p-p</td><td>7.2 A p-p</td></tr>
+      <tr><td>Lowest inductor current after the step</td><td>2.1 A</td><td>2.7 A</td></tr>
+      <tr><td>Spread between phases</td><td>0.08 A</td><td>0.38 A</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The PI ends on the reference with a smooth average but is slower and leaves the larger oscillation; the feedback
+      linearization is about twice as fast, overshoots more, ends 1.3 % high and its average wanders by a few tenths of an ampere (cause
+      not investigated). Neither removes the 360 Hz oscillation; the ideal variac makes the rectifier pulses sharp, a real variac and grid
+      impedance would damp it.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== FILES -->
+<section id="files">
+  <h2>Files</h2>
+  <div class="card">
+    <table>
+      <tr><th>File</th><th>Content</th></tr>
+      <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws, limits, gates</td></tr>
+      <tr><td><code>controller/current_control_duty.m</code></td><td>the PI and feedback-linearization duties (\(d = f_0 + g\,I\))</td></tr>
+      <tr><td><code>controller/controller_settings.m</code></td><td>the <code>ctrl</code> struct: mode, gains, observer, identification</td></tr>
+      <tr><td><code>current_control_gains.m</code></td><td>gains of both laws</td></tr>
+      <tr><td><code>compare_current_control.m</code></td><td>study of both laws on every converter case (see <code>README.md</code> for its results)</td></tr>
+      <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>
+      <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant</td></tr>
+      <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td>the firmware the simulation reproduces</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The test figures were made with one-off scripts (not in the repository).</p>
+  </div>
+</section>
+
+</main>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script>
+  const lb = document.getElementById('lb'), lbImg = lb.querySelector('img');
+  document.querySelectorAll('figure img').forEach(img => img.addEventListener('click', () => {
+    lbImg.src = img.src; lbImg.alt = img.alt; lb.classList.add('on');
+  }));
+  lb.addEventListener('click', () => lb.classList.remove('on'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
+</script>
+</body>
+</html>

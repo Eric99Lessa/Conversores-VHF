@@ -24,7 +24,7 @@ Each project keeps its Simulink models in its own `models/` when nobody else use
 | `gssam/` | Generalized state-space averaged model of the interleaved converter vs the switching model. See `gssam/README.md`. |
 | `generation_system/` | Internal combustion engine + generator. `ice/` engine model (efficiency maps, dynamics, data), `scripts/`, `models/simulacao_gerador.slx`. |
 | `control_design/` | Control-law derivation (IDA-PBC, Krasovskii, feedback linearization of the inductor currents, model-free, PI of the inductor currents). `generated/` is written by `matlabFunction`. Uses `gssam/symbolic/interleavedConverterModel` (order 0). |
-| `converter_control/` | Closed-loop simulation: `compare_current_control.m` (current-control laws on `interleaved_3ph_converter`), `simulate_controller_casadi.m` (the same controller code on the CasADi averaged plant, `simulate_converter(p, Plant="CasADi")`), `script_converter_control.m` (one run, writes the observers' dataset `data/boost_data.mat`); `controller/` holds the controller code. |
+| `converter_control/` | Closed-loop simulation: `compare_current_control.m` (current-control laws on `interleaved_3ph_converter`), `simulate_controller_casadi.m` (the same controller code on the CasADi averaged plant, `simulate_converter(p, Plant="CasADi")`), `script_converter_control.m` (one run, writes the observers' dataset `data/boost_data.mat`); `controller/` holds the controller code. `docs/index.html`: the control page (PI and feedback-linearization equations, gains, closed-loop tests). |
 | `observers/` | Observer and filter experiments (Kalman, WyNDA, adaptive, derivative filters). Load `converter_control/data/boost_data.mat`. |
 | `bench_tests/` | Bench test tools: sensor calibration, test plots, test planning. |
 
