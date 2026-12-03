@@ -19,19 +19,19 @@ duty = piecewise(sym(1) == sym(1), 0);
 Kp_i = piecewise(sym(1) == sym(1), 0);
 Ki_i = piecewise(sym(1) == sym(1), 0);
 
-% Bidirectional: buck model described by the low IGBT (switch_mode = 1, NC),
-% as in the GSSAM and the firmware's complementary MCPWM
-convs = ["Boost" "Buck" "Bidirectional"];
+% Bidirectional (complementary gates): the model of the orientation described by the low
+% IGBT, as in the GSSAM and the MCPWM output A: boost as the single-switch boost (NO), buck
+% with switch_mode = 1 (NC). The laws are in the model input u; the controller writes
+% d_top = 1 - u (converter_mode)
+convs = ["Boost" "Buck" "BoostBidirectional" "BuckBidirectional"];
 duty_convs = cell(1, numel(convs));
 gains_convs = cell(1, numel(convs));
 for k = 1:numel(convs)
     conv = convs(k);
-    if conv == "Bidirectional"
-        model_conv = "Buck";
+    model_conv = converter_mode(conv).converter;
+    sw_mode = map_switch("NO");
+    if conv == "BuckBidirectional"
         sw_mode = map_switch("NC");
-    else
-        model_conv = conv;
-        sw_mode = map_switch("NO");
     end
     X_dot = interleavedConverterModel(n_phases, order_approx, model_conv, sw_mode);
 

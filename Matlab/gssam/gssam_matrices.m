@@ -4,21 +4,22 @@ function [A, B] = gssam_matrices(d, order, p)
 %   (one value per phase), the matrices of the GSSAM of that order:
 %       x_dot = A*x + B*[V_src; VD; I_load]
 %   with x the Fourier coefficients [DC, cos(w t), sin(w t), ..., cos(N w t),
-%   sin(N w t)] of each inductor current and then of the load-side bus voltage
-%   (N = order). Buses named by side (bus_sides): boost V_src = V_LV, state V_HV;
-%   buck V_src = V_HV, state V_LV.
-%   Uses p.converter, p.switch_mode, p.n_phases, p.L, p.R_L, p.R_load, p.T and the
-%   load-side capacitance (load_capacitance(p): p.C_HV in the boost, p.C_LV in the buck).
+%   sin(N w t)] of each inductor current, as i_dir*IL (IL from LV to the switch node), and then
+%   of the load-side bus voltage (N = order). One half-bridge leg model for every case, described
+%   by gssam_leg(p): the source side (V_src = V_LV and state V_HV, or the reverse), the current
+%   direction i_dir (which diode conducts) and the IGBT that u drives (u_low).
+%   Uses p.n_phases, p.L, p.R_L, p.R_load, p.T and, from p of converter_params, gssam_leg(p) and
+%   the load-side capacitance load_capacitance(p) (p.C_HV with the source on LV, else p.C_LV).
 %   p may also be the gssam_p of simulate_converter (numeric fields only, as the Simulink blocks
-%   that call this need): p.boost (1 boost, 0 buck) and p.C instead of p.converter and C_*.
-%   p.t_delay (optional, default 0) [s]: gate-driver propagation delay; every switching
+%   that call this need): the fields of gssam_leg (src_lv, i_dir, u_low) and p.C.
+%   p.t_delay (optional, default 0) [s]: pulse delay (gate driver, plus the dead-time shift of the
+%   bidirectional boost, see simulate_converter); every switching
 %   edge comes t_delay after the PWM edge, so each pulse starts at t_i + t_delay
 %   (duty unchanged: the waveforms are shifted by t_delay).
 %   p.R_L is the inductor resistance, or [R_L, R_closed, R_open]:
-%   the series resistance of a phase is R_L + R_closed while its switch is closed and
-%   R_L + R_open while it is open (on-resistance of the device that conducts: switch /
-%   diode, or high / low MOSFET). The difference enters as u*(R_closed - R_open)*IL,
-%   one more PWM product of the harmonic balance.
+%   the series resistance of a phase is R_L + R_closed while an IGBT conducts and R_L + R_open
+%   while a diode does (in CCM: the diode on the i_dir side, while its IGBT is off). The
+%   difference enters as u*(R_closed - R_open)*IL, one more PWM product of the harmonic balance.
 %
 %   Method (harmonic balance in complex form, exact for the truncated model):
 %     - Each PWM signal u_i(t) is 1 on [t_i, t_i + d_i*T), t_i = (i-1)*T/n_phases + t_delay.
@@ -42,10 +43,10 @@ function [A, B] = gssam_matrices(d, order, p)
     nh = 2*N + 1;                  % harmonics -N..N (complex) = DC + N cos + N sin (real)
     n_eq = nph + 1;                % inductor currents, then the load-side voltage V_load
     if isfield(p, 'converter')
-        boost = p.converter == "Boost";
+        leg = gssam_leg(p);
         C = load_capacitance(p);                   % errors on an unknown converter
     else
-        boost = p.boost == 1;
+        leg = p;
         C = p.C;
     end
     n = n_eq*nh;
@@ -54,28 +55,47 @@ function [A, B] = gssam_matrices(d, order, p)
     I = eye(nh);
     e0 = double(m == 0);           % DC selector (constant inputs only have a DC part)
 
-    %% Switched circuit: VL = p_L + u*q_L over [IL_i, V_load, V_src, VD], IC = p_C + u*q_C over IL_i
-    % Each row: [IL, V_load, V_src, VD]. open = switch off (u = 0 in NO mode).
-    % Boost: V_src = V_LV, V_load = V_HV;  buck: V_src = V_HV, V_load = V_LV.
+    %% Switched leg: VL = p_L + u*q_L over [z_i, V_load, V_src, VD], IC = p_C + u*q_C over z_i
+    % z_i = i_dir*IL_i. Per value of u: h = 1 while the switch node is on HV (high IGBT or high
+    % diode conducting), the diode conducts while the IGBT of the i_dir side is off. Then
+    %   L*dz/dt = i_dir*(V_LV - h*V_HV) - diode*VD - R*z,   R = R_L + (R_open if diode, else R_closed)
+    %   leg current into the load-side capacitor: -i_dir*z on LV, i_dir*h*z on HV
     R_closed = p.R_L(1);  R_open = p.R_L(1);
     if numel(p.R_L) == 3
         R_closed = p.R_L(1) + p.R_L(2);
         R_open = p.R_L(1) + p.R_L(3);
     end
-    if boost
-        VL_open = [-R_open, -1, 1, -1];  VL_closed = [-R_closed, 0, 1, 0];
-        IC_open = 1;                IC_closed = 0;
-    else
-        VL_open = [-R_open, -1, 0, -1];  VL_closed = [-R_closed, -1, 1, 0];
-        IC_open = 1;                IC_closed = 1;
+    s = leg.i_dir;
+    VL = zeros(2, 4);   IC = zeros(2, 1);      % rows: u = 0, u = 1
+    for uu = 0:1
+        if leg.u_low
+            h = 1 - uu;
+        else
+            h = uu;
+        end
+        diode = (s > 0) == (h == 1);
+        c_LV = s;
+        c_HV = 0;
+        if h == 1
+            c_HV = -s;
+        end
+        if diode
+            VL(uu + 1, [1 4]) = [-R_open, -1];
+        else
+            VL(uu + 1, 1) = -R_closed;
+        end
+        if leg.src_lv
+            VL(uu + 1, 2:3) = [c_HV, c_LV];        % [V_load = V_HV, V_src = V_LV]
+            if h == 1
+                IC(uu + 1) = s;                    % s*h
+            end
+        else
+            VL(uu + 1, 2:3) = [c_LV, c_HV];        % [V_load = V_LV, V_src = V_HV]
+            IC(uu + 1) = -s;
+        end
     end
-    if p.switch_mode == 0          % NO: u = 1 -> closed
-        pL = VL_open;   qL = VL_closed - VL_open;
-        pC = IC_open;   qC = IC_closed - IC_open;
-    else                           % NC: u = 1 -> open
-        pL = VL_closed; qL = VL_open - VL_closed;
-        pC = IC_closed; qC = IC_open - IC_closed;
-    end
+    pL = VL(1, :);   qL = VL(2, :) - VL(1, :);
+    pC = IC(1);      qC = IC(2) - IC(1);
 
     %% Complex matrices
     Ac = zeros(n);

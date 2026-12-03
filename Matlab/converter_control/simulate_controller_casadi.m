@@ -21,7 +21,7 @@
 clear; clc; close all;
 
 %% Settings
-converter = "Boost";             % "Boost" | "Buck" | "Bidirectional"
+converter = "Boost";             % "Boost" | "Buck" | "BoostBidirectional" | "BuckBidirectional"
 law = "FeedbackLinearization";   % "Open" | "PI" | "FeedbackLinearization"
 observer = "None";               % "None" (ADC samples) | "Kalman" | "SavitzkyGolay" | "AlgebraicEstimator" | "LowPass"
 plant_id = false;                % plant identification (R_L, VD), firmware observer.c
@@ -69,7 +69,7 @@ t = res.t;  N = numel(res.adc.t);
 Z = [res.adc.IL, res.adc.LV, res.adc.HV];
 D = res.duty;  REF = res.IL_ref;
 [~, load_side] = bus_sides(p);
-sign_meas = 1 - 2*(converter ~= "Boost");   % measured current = sign_meas*IL (as sensor_noise)
+sign_meas = 1 - 2*(p.converter == "Buck");  % measured current = sign_meas*IL (as sensor_noise; orientation)
 
 %% Results
 IL = res.IL;  V_load = res.("V_" + load_side);

@@ -21,7 +21,8 @@ function sw = switching_reference(p, options)
     ref_dir = fullfile(fileparts(fileparts(mfilename('fullpath'))), "reference");   % gssam/reference
     gssam_only = ["log_decimation", "log_decimation_dc", "max_run_time", "rel_tol", "abs_tol", "max_step", ...
                   "lut_min_points", "lut_points_per_harmonic", "expint_spp", "expint_dense_pts", "sensor_spp_gssam", "gssam_load", ...
-                  "R_closed", "R_open"];   % R_closed/R_open: copies of p.components values
+                  "R_closed", "R_open", "t_dead_shift"];   % R_closed/R_open: copies of p.components values;
+                                                           % t_dead_shift: GSSAM pulse delay only
 
     if ~options.Force
         [sw, file] = saved_runs("load", ref_dir, "switching", p, Ignore=gssam_only);

@@ -37,7 +37,7 @@ t_total = tic;
 
 %% Settings
 laws = ["PI", "FeedbackLinearization"];
-convs = ["Boost", "Buck"];       % "Bidirectional" too
+convs = ["Boost", "Buck"];       % "BoostBidirectional", "BuckBidirectional" too
 V_LV = 24;          % [V] LV side (boost source; buck / bidirectional load side, nominal)
 V_HV = 48;          % [V] HV side (buck / bidirectional source; boost load side, nominal)
 IL_ref = 5;         % [A] current reference per phase after the step

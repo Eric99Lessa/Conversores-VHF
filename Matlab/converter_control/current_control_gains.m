@@ -1,7 +1,8 @@
 function [Kp_i, Ki_i, note] = current_control_gains(law, conv, p, V_HV, design)
 %CURRENT_CONTROL_GAINS Gains Kp_i, Ki_i of a current-control law, in the controller's
 %   convention (complementary PI: low IGBT, negated). law "PI" | "FeedbackLinearization",
-%   conv "Boost" | "Buck" | "Bidirectional", p from current_test_point, V_HV the HV voltage,
+%   conv "Boost" | "Buck" | "BoostBidirectional" | "BuckBidirectional", p from
+%   current_test_point, V_HV the HV voltage,
 %   design the struct of compare_current_control (method "FrequencyResponse" |
 %   "PolePlacement", fc_*, PM_fblin, pi_phase, pi_discrete, ts, zeta, IL_ref). note: text
 %   describing the design. Used by compare_current_control and simulate_controller_casadi.
@@ -47,15 +48,18 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, conv, p, V_HV, design)
                 [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
                 note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_pi, PM);
             end
+            if conv == "BuckBidirectional"
+                % designed on d_top (the buck's main switch, currentPlantSmallSignal); the law
+                % is written for u = 1 - d_top (current_control_duty), as the generated (pole
+                % placement) gains. BoostBidirectional: designed on u (the boost's main switch)
+                Kp_i = -Kp_i;  Ki_i = -Ki_i;
+            end
         case "FeedbackLinearization"
             G = @(s) ext(s)./s;                              % imposed IL_dot -> IL
             wc = 2*pi*design.fc_fblin;
             PM = design.PM_fblin;
             [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
             note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_fblin, PM);
-    end
-    if law == "PI" && conv == "Bidirectional"
-        Kp_i = -Kp_i;  Ki_i = -Ki_i;                    % law written for u = 1 - duty_top
     end
 end
 

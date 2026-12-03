@@ -2,7 +2,7 @@ function files = saveDistinctExpressions(exprs, labels, group, base_name, output
 %SAVEDISTINCTEXPRESSIONS Write one matlabFunction file per distinct expression.
 %   files = SAVEDISTINCTEXPRESSIONS(exprs, labels, group, base_name, output_name)
 %   exprs: cell array of symbolic expressions, one per case; labels: string
-%   array with the name of each case (e.g. ["Boost" "Buck" "Bidirectional"]).
+%   array with the name of each case (e.g. ["Boost" "Buck" "BuckBidirectional"]).
 %   Cases whose expressions are equal (same variables, difference simplifies to
 %   0) share one file:
 %     all cases equal       generated/<group>/<base_name>.m

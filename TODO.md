@@ -46,6 +46,14 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
 6. **Bidirectional residual at R_load = 0.5 Ω** (0.046 A against 0.012 A in the buck, at 0.4 / 0.6). Probably
    dead time and its compensation; not verified.
 7. (Done 2026-12-02, see *Done*.)
+18. (Done 2026-12-02 for CCM, see *Done*; with zero crossings: per-edge model, together with item 2.)
+19. **Dead-time compensation at light load (bidirectional boost).** At R_load = 30 Ω (low-IGBT duty 0.617)
+   the current reverses (min -0.27 A, no DCM; the single boost sits at 0), but the compensation uses the
+   sign of the filtered mean current (positive) while the current at the low IGBT's turn-on edge is
+   negative (the low diode conducts during the dead time): it adds duty, and V_HV ends at 33.4 V like the
+   DCM boost (GSSAM without dead time: 30.3 V). The firmware item "ramp instead of sign" (CLAUDE.md).
+   Same in the bidirectional buck at light load (it removes duty): whenever the current crosses zero
+   within a period the dead time leaves the pulse as commanded, and any sign compensation is wrong.
 
 ## Placeholder parameters (bench or datasheet data needed)
 
@@ -80,6 +88,32 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
     set up on 2026-12-02 (zram compresses ≈ 4.6×, ≈ 2 GB more available); more physical RAM being looked into.
 
 ## Done
+
+- 2026-12-02: four converter cases in the simulation (`common/converter_mode.m`): orientation Boost / Buck
+  times gating single / complementary. New: BoostBidirectional (source on LV, the firmware's
+  `PWM_MODE_COMPLEMENTARY`); BuckBidirectional is the former Bidirectional (simulation only). The model's
+  `converter` now selects only the sides, `gating` the MCPWM, `pwm_mode` (computed in
+  `simulate_converter`) the Controller; `control_task` gets mode 3 (complementary buck) and follows
+  `control.c` in mode 2 (boost orientation, synchronous-bridge feedback linearization, VD neglected).
+  Control design: cases BoostBidirectional / BuckBidirectional (generated laws regenerated); the
+  frequency-response PI is designed on each orientation's main switch (the boost's d_top gain is
+  negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
+  Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
+  in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-02: one GSSAM leg model (`gssam/gssam_leg.m`): `gssam_matrices` and the GSSAM blocks describe
+  the leg by `src_lv` (source side; the source is a measured input), `i_dir` (current direction, which
+  diode conducts in CCM) and `u_low` (which IGBT u drives) instead of Boost/Buck x switch_mode. Matrices
+  bit-identical in every case; the order-12 runs of the four saved studies rerun identical. Next stages
+  (agreed): gating modes as in the firmware with LV / HV side selectors, then more side circuits.
+- 2026-12-02: bidirectional boost, dead-time edge shift in the GSSAM (CCM only). In CCM its current is
+  positive at both dead intervals: the low IGBT turns on `t_dead` late, and the Controller's compensation
+  restores the width by moving the falling edge, so the switching model's low pulse is `t_dead` late (the
+  bidirectional buck's error is at the falling edge: compensated exactly, no shift). The GSSAM pulses now
+  start `p.t_dead_shift` (= `t_dead`, set by `converter_params` for this case only) later, added to the
+  gate-driver delay in `simulate_converter`; ignored when matching the switching reference. Study
+  `boost_bidir_iload_80uH_R1/20261202_221939`: the boost's ripple errors at every order (order 12:
+  2.09 % / 0.26 %; before: ≈ 28 % / 8 % from order 3), suggested order 36. DC error 0.051 A / 10 mV,
+  5.5× / 6.8× the boost's, not investigated.
 
 - 2026-12-02: truncated Taylor series for the exact step's `expm` tested and dropped (unstable at h = T/3:
   ρ(A)·h ≈ 2πN/3). Cleanup: the generated `gssam_ss` files, `build_gssam` and `use_gssam_order` removed

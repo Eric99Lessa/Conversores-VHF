@@ -8,7 +8,8 @@ to find the order at which adding harmonics no longer improves the model.
 
 **Run:** `run_gssam_study` (with `Conversores.prj` open). Edit `../common/converter_params.m` to change
 the circuit or the test; edit at the top of the script `converter` (`"Boost"` or
-`"Buck"`), `bidirectional` (complementary gates: the current can reverse, no DCM), `load_model`
+`"Buck"`: the orientation), `bidirectional` (complementary gates: the current can reverse, no DCM;
+either orientation, see `../common/converter_mode.m`), `load_model`
 (`"resistor"`: R_load inside A(d); `"current"`: R_load removed and the load current
 measured in the switching model fed to the GSSAM as input), `orders` and `method`
 (`"expint"` or `"ode45"`), `inductor_dict`. Each study is saved to
@@ -29,7 +30,14 @@ Studies of 2026-12-02 with `interleaved_3ph_converter`, orders 0–45 (0, 1 and 
 identical to the deleted studies of 2026-12-01. Gate-driver
 delay in every plant (`p.t_gate_delay` = 50 ns, see below), `p.ic_order = 12`.
 Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
-compensated in the simulated controller (see *Simulink models used*).
+compensated in the simulated controller (see *Simulink models used*). In these pages
+"bidirectional" is the **bidirectional buck** (source on HV). The bidirectional boost (source on LV,
+the firmware's `PWM_MODE_COMPLEMENTARY`; GSSAM = the boost's, `switch_mode = 0`, u = low IGBT with
+duty 1 − d_top) was added on 2026-12-02. In CCM its current is positive at both dead intervals, so
+the compensated low pulse comes `t_dead` late (the compensation fixes the width, not the position):
+the GSSAM pulses start `p.t_dead_shift` (= `t_dead`) later, CCM only (`docs/index.html`, step 1).
+Study `results/studies/boost_bidir_iload_80uH_R1/20261202_221939`: the boost's ripple errors at every
+order (order 12: 2.09 % / 0.26 %; without the shift ≈ 28 % / 8 % from order 3), suggested order 36.
 
 Duties (since 2026-12-01): the amplitude of harmonic n of the switching function goes with
 sin(nπd). With the previous 0.4 / 0.6 it is zero at every multiple of 5, so the load-side voltage
@@ -228,7 +236,8 @@ run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 | `symbolic/approxSystemFourier.m` | Harmonic balance: projects the equations on the truncated basis |
 | `symbolic/plot_comp_approx.m` | Plots PWM vs its Fourier approximation (`approxPWM(..., true)`) |
 | `symbolic/build_symbolic_gssam.m` | Derives one order symbolically and writes `[A, B] = gssam_ss(d, L, C, R_L, R_load, T, t_delay)` to `symbolic/generated/<circuit>/order_<n>/` (not tracked by git; minutes at order 10). No gate delay or device resistances. Only the reference `tools/test_gssam_matrices.m` checks `gssam_matrices` against: the simulations never use it |
-| `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/converter/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Called directly by the GSSAM plant's MATLAB Function blocks (extrinsic, with `gssam_p`: numeric fields, `order`, `boost`, `C`) and `simulate_converter` |
+| `gssam_leg.m` | The leg's connection and drive from `p` (`src_lv`, `i_dir`, `u_low`), used by `gssam_matrices` and the GSSAM blocks |
+| `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/leg connection/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Called directly by the GSSAM plant's MATLAB Function blocks (extrinsic, with `gssam_p`: numeric fields, `order`, `boost`, `C`) and `simulate_converter` |
 | `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the symbolic `gssam_ss` files (`build_symbolic_gssam`, order 1 built if missing) and `interleavedConverterModel` |
 | `../simulink/simulate_converter.m` | The one run function of `../simulink/interleaved_3ph_converter.slx`, every plant: `Plant="Simscape"`, `"SPS"`, `"GSSAM"` (ode45) or `"GSSAM_expint"` (the default; exact step; rebuilds the exact waveforms between steps inside the comparison windows), `Order=` for the GSSAM (default 12), in the mode of `p` (workspace `converter`), starting in periodic steady state (switching plants: the GSSAM waveforms at t = 0). It sets the workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it, else the step `p.d0` → `p.d1` at `p.t_step`), the initial values `IL0`, `V_LV0`, `V_HV0`, nominal components, and for the GSSAM `gssam_p`, `x0`, `I_load_ts`, `log_windows`. `Controller=`, `LoadCurrent=` (GSSAM), `SimulationInputOnly=true` (the set-up `Simulink.SimulationInput`, for the audit's algebraic-loop check), `TimingRuns=N` (reruns it N times only to time the execution) |
 | `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every Plant variant of the Simulink model (Simscape, SPS, GSSAM ode45 and exact step; not the CasADi plant: averaged, no ripple to compare; orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
@@ -382,7 +391,14 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   (no DCM). When the ripple makes a phase current cross zero, the drop flips sign within the
   period, which the GSSAM (constant `VD` input) does not model. The diode drop is a fixed
   value (`diode.Vf = 0.8 V`) until IGBT datasheet data is available.
-- Bidirectional GSSAM: `converter_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
+- One leg model (since 2026-12-02, `gssam_leg.m`): `gssam_matrices` no longer has per-converter rows;
+  the leg is described by `src_lv` (source, a measured voltage, on LV: state V_HV; else state V_LV),
+  `i_dir` (+1: current from LV to the switch node, -1: the reverse; picks the diode that conducts in
+  CCM; current states i_dir*IL) and `u_low` (u, the MCPWM output A, drives the low IGBT, else the high
+  one). Boost 1/+1/1, buck 0/-1/0, bidirectional boost 1/+1/1, bidirectional buck 0/-1/1. Matrices
+  bit-identical to the former Boost/Buck x NO/NC rows; the order-12 runs of the four saved studies rerun
+  identical. The firmware's three PWM modes are the three gatings of this leg.
+- Bidirectional buck GSSAM: `converter_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
   the GSSAM switching function u is the low IGBT, whose pulse starts the period like the MCPWM
   output A; u has duty `1 - d` (`p.d0`/`p.d1` are always the main switch's duty, d_top here; the
   GSSAM models and the initial steady state convert it). With the high IGBT as u the comparison

@@ -4,7 +4,10 @@ function p = converter_params(converter, options)
 %   p = CONVERTER_PARAMS() for the boost, CONVERTER_PARAMS("Buck") for the buck.
 %   CONVERTER_PARAMS(..., Bidirectional=true): complementary gate signals (both
 %   switches of each leg driven), so the phase current can reverse and the
-%   converter never enters DCM; p.bidirectional = true. The legs are IGBTs with
+%   converter never enters DCM; p.bidirectional = true. Either orientation:
+%   CONVERTER_PARAMS("Boost", Bidirectional=true) has the source on LV (the firmware's
+%   PWM_MODE_COMPLEMENTARY), CONVERTER_PARAMS("Buck", Bidirectional=true) on HV
+%   (simulation only). See converter_mode. The legs are IGBTs with
 %   antiparallel diodes (as the hardware): an IGBT conducts only collector ->
 %   emitter, so while the current keeps its sign the circuit is the same as with
 %   one switch driven (same VD, R_closed, R_open). The GSSAM does not model the
@@ -24,7 +27,7 @@ function p = converter_params(converter, options)
 %   used by the GSSAM.
 %
 %   Bus voltages and capacitances are named by side (bus_sides): the source
-%   voltage is p.V_LV in the boost and p.V_HV in the buck / bidirectional mode;
+%   voltage is p.V_LV in the boost and p.V_HV in the buck (bidirectional: by orientation);
 %   the GSSAM uses the capacitance of the load side (p.C_HV in the boost, p.C_LV
 %   in the buck).
 
@@ -76,9 +79,10 @@ function p = converter_params(converter, options)
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
     p.d0     = 0.383;           % duty before the step (all phases), of the main switch (low IGBT
-    p.d1     = 0.617;           %   in the boost, high IGBT in the buck); duty after the step.
-                                %   The GSSAM switching function u has duty d (switch_mode 0,
-                                %   NO) or 1 - d (switch_mode 1, NC: u is the other switch).
+    p.d1     = 0.617;           %   in the boost, high IGBT in the buck; d_top in both bidirectional
+                                %   orientations); duty after the step.
+                                %   The GSSAM switching function u has duty d, or 1 - d in the
+                                %   bidirectional mode (u = low IGBT, d = d_top; converter_mode).
                                 %   ~1 - 1/phi and 1/phi (golden ratio), not 0.4 / 0.6: the
                                 %   amplitude of harmonic n goes with sin(n*pi*d), which is 0 at
                                 %   every multiple of 5 for d = 0.4 / 0.6 (harmonics 15, 30, 45
@@ -161,11 +165,32 @@ function p = converter_params(converter, options)
     %% Bidirectional: complementary gate signals
     if options.Bidirectional
         p.bidirectional = true;     % only then, so runs saved before still match
-        p.switch_mode = 1;          % NC: the GSSAM switching function u is the low IGBT (u = 1 ->
-                                    %   high IGBT open), whose pulse starts the period as the
-                                    %   MCPWM output A; u has duty 1 - d (p.d0/p.d1 stay d_top)
+        % The GSSAM switching function u is the low IGBT, whose pulse starts the period as
+        % the MCPWM output A; u has duty 1 - d (p.d0/p.d1 stay d_top). Boost: u = 1 closes
+        % the main switch (NO, switch_mode 0, as the single-switch boost). Buck: u = 1 opens
+        % the main (high) switch: NC
+        p.switch_mode = double(converter == "Buck");
+        if converter == "Boost"
+            % same low-IGBT duties as the single-switch boost (the same operating points):
+            % d_top = 1 - 0.383 -> 1 - 0.617
+            [p.d0, p.d1] = deal(1 - p.d0, 1 - p.d1);
+        end
         p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (switching model
                                     %   only; firmware PWM_DEADTIME_RED/FED = 20). The GSSAM has none
+        if converter == "Boost"
+            % [s] delay of the GSSAM pulses (on top of t_gate_delay), bidirectional boost only.
+            % Each turn-on comes t_dead after its PWM edge; in the boost orientation the phase
+            % current is positive (LV -> switch node) at both dead intervals, so the high diode
+            % conducts in both: the low state starts t_dead late and ends on time. The
+            % controller's compensation (d_top - sign(IL)*t_dead/T, switching plants) restores the
+            % width by moving the falling edge, so the switching model's low pulse is the
+            % commanded one t_dead later. In the buck orientation the current is negative at both
+            % dead intervals (low diode): the low state ends t_dead late and the compensation
+            % removes exactly that, no shift. Valid in CCM only (the current keeps its sign at
+            % both edges); at light load the edges differ and the sign compensation is wrong
+            % (TODO.md items 18, 19)
+            p.t_dead_shift = p.t_dead;
+        end
     end
 end
 

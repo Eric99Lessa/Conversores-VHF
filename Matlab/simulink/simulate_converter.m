@@ -14,10 +14,13 @@ function res = simulate_converter(p, options)
 %                     averaged model (order 0 of interleavedConverterModel) + the sensor RC filters,
 %                     integrated by CasADi (CVODES) with the duty held (see casadi_run below)
 %   The first four are the Plant variants of simulink/interleaved_3ph_converter.slx.
-%   The converter mode comes from p (workspace string converter): "Boost" (source on LV, load on
-%   HV, low IGBTs switched), "Buck" (source on HV, load on LV, high IGBTs switched),
-%   "Bidirectional" (converter_params(..., Bidirectional=true): as Buck, both IGBTs of each leg
-%   switched, d_top = d, complementary gates with dead time p.t_dead).
+%   The converter mode comes from p (converter_mode): the orientation p.converter (workspace
+%   string converter) "Boost" (source on LV, load on HV) or "Buck" (source on HV, load on LV),
+%   and the gating (workspace string gating) "Single" (only the main switch: low IGBTs in the
+%   boost, high IGBTs in the buck) or "Complementary" (converter_params(..., Bidirectional=true):
+%   both IGBTs of each leg, d_top = d, dead time p.t_dead). Four cases: Boost, Buck,
+%   BoostBidirectional (the firmware's PWM_MODE_COMPLEMENTARY) and BuckBidirectional
+%   (simulation only).
 %
 %   Every run starts in the periodic steady state of duty p.d0 (from the GSSAM: of order
 %   p.ic_order for a switching plant, evaluated at t = 0, see below; of order Order for a GSSAM
@@ -126,16 +129,24 @@ function res = simulate_converter(p, options)
     n_basis = 1 + 2*order;
     n_states = n_basis*(p.n_phases + 1);
 
-    % gssam_matrices arguments, numeric only (a Simulink parameter); C is the load-side bus
-    % capacitance (C_HV boost, C_LV buck)
-    [~, load_side] = bus_sides(p);
-    gssam_p = struct('order', order, 'switch_mode', p.switch_mode, ...
-                     'L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', p.t_gate_delay, ...
+    % gssam_matrices arguments, numeric only (a Simulink parameter): the leg (gssam_leg: source
+    % side, current direction, which IGBT u drives) and C, the load-side bus capacitance
+    % Pulse delay: gate driver, plus the dead time's shift of the bidirectional boost (p.t_dead_shift,
+    % converter_params: the compensated switching plant's low pulse starts t_dead late in CCM)
+    t_delay = p.t_gate_delay;
+    if isfield(p, 't_dead_shift')
+        t_delay = t_delay + p.t_dead_shift;
+    end
+    gssam_p = struct('order', order, ...
+                     'L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', t_delay, ...
                      'n', n_states, 'n_basis', n_basis, 'n_phases', p.n_phases);
     gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
     gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
-    gssam_p.u_low = double(p.switch_mode == 1 || p.converter == "Boost");   % u is the low IGBT
-    gssam_p.boost = double(load_side == "HV");      % load on HV (boost) or LV (buck)
+    mode = converter_mode(p);
+    leg = gssam_leg(p);
+    gssam_p.src_lv = leg.src_lv;                    % source on LV (state V_HV) or on HV (state V_LV)
+    gssam_p.i_dir = leg.i_dir;                      % current states i_dir*IL
+    gssam_p.u_low = leg.u_low;                      % u is the low IGBT (else the high one)
     gssam_p.u_src = [source_voltage(p); p.VD];      % constant inputs [V_src; VD]
 
     % Load of a GSSAM plant: resistor R_load (I_load = 0), or current I_load(t) with R_load removed
@@ -151,7 +162,7 @@ function res = simulate_converter(p, options)
     end
 
     % Start in the periodic steady state of the initial duty
-    d_u = (1 - p.switch_mode)*p.d0 + p.switch_mode*(1 - p.d0);   % duty of u (NC: 1 - d)
+    d_u = mode.u_duty(p.d0);                        % duty of u (complementary: 1 - d_top)
     [A, B] = gssam_matrices(d_u*ones(p.n_phases, 1), order, gssam_p);
     x0 = -A\(B*[source_voltage(p); p.VD; I0]);
 
@@ -325,11 +336,14 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %   [simIn, ctrl] = SIMULATION_INPUT(p, plant, ctrl, x0, n_basis) sets the variables
 %   every plant needs:
 %     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
-%     converter  "Boost" | "Buck" | "Bidirectional" (from p)
+%     converter  "Boost" | "Buck": orientation (LV / HV side variants), from p
+%     gating     "Single" | "Complementary" (p.bidirectional): the MCPWM variant
+%     pwm_mode   the Controller's mode (converter_mode: 0 boost, 1 buck, 2 complementary boost,
+%                3 complementary buck)
 %     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 is set here to the
 %                average phase current of the initial state (bumpless closed-loop start)
 %     t_dead     dead time of the complementary gates (p.t_dead) for a switching plant
-%                (Simscape or SPS) in bidirectional mode; 0 for a GSSAM plant (no dead time in the model, so the
+%                (Simscape or SPS) with complementary gating; 0 for a GSSAM plant (no dead time in the model, so the
 %                Controller's dead-time compensation is off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
 %     duty_profile
@@ -353,19 +367,15 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
         n_basis (1,1) double {mustBeInteger, mustBePositive}
     end
 
-    bidirectional = isfield(p, 'bidirectional') && p.bidirectional;
-    if ~ismember(p.converter, ["Boost", "Buck"]) || p.n_phases ~= 3 || p.switch_mode ~= double(bidirectional)
+    mode = converter_mode(p);
+    if p.n_phases ~= 3 || p.switch_mode ~= double(mode.name == "BuckBidirectional")
         error("simulate_converter:unsupported", ...
-              "interleaved_3ph_converter is 3-phase boost or buck, with switch_mode 0 (NO), or 1 (NC) " + ...
-              "in bidirectional mode (GSSAM described by the low IGBT).");
+              "interleaved_3ph_converter is 3-phase, with switch_mode 0 (NO), or 1 (NC) in the " + ...
+              "bidirectional buck (GSSAM described by the low IGBT).");
     end
-    converter = p.converter;
     t_dead = 0;
-    if bidirectional
-        converter = "Bidirectional";
-        if ismember(plant, ["Simscape", "SPS"])
-            t_dead = p.t_dead;
-        end
+    if mode.gating == "Complementary" && ismember(plant, ["Simscape", "SPS"])
+        t_dead = p.t_dead;
     end
 
     % Initial values (source side: its constant voltage): the GSSAM waveforms at t = 0 for a
@@ -387,7 +397,9 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = Simulink.SimulationInput("interleaved_3ph_converter");
     simIn = simIn.setVariable("p", p);
     simIn = simIn.setVariable("plant", plant);
-    simIn = simIn.setVariable("converter", converter);
+    simIn = simIn.setVariable("converter", mode.converter);
+    simIn = simIn.setVariable("gating", mode.gating);
+    simIn = simIn.setVariable("pwm_mode", mode.pwm_mode);
     simIn = simIn.setVariable("ctrl", ctrl);
     simIn = simIn.setVariable("t_dead", t_dead);
     simIn = simIn.setVariable("T_pwm", p.T);
@@ -537,26 +549,19 @@ function res = casadi_run(p, ctrl)
 %   ctrl.IL_ref1 at p.t_step. The run starts in the averaged steady state of the duty command
 %   at t = 0.
     setup_casadi();
-    converter = p.converter;
-    if isfield(p, 'bidirectional') && p.bidirectional
-        converter = "Bidirectional";
-    end
+    mode = converter_mode(p);
+    converter = mode.name;
     fprintf("  CasADi plant (%s): building the averaged model...\n", converter);
     t_run = tic;
-    cp = casadi_plant(converter, p);
+    cp = casadi_plant(mode, p);
     res.init_time = toc(t_run);
     n = cp.n;  Ts = p.T_ctrl;
-    pwm_mode = dictionary("Boost", 0, "Buck", 1, "Bidirectional", 2);   % config.h PWM_MODE_*
-    pwm_mode = pwm_mode(converter);
+    pwm_mode = mode.pwm_mode;
     prof = duty_profile_of(p);
     d_cmd_at = @(t) prof.signals.values(find(prof.time <= t, 1, 'last'), :).';   % held between points
 
-    % Initial state: steady state of the duty command at t = 0 (model input u: bidirectional 1 - d_top)
-    u0 = d_cmd_at(0);
-    if converter == "Bidirectional"
-        u0 = 1 - u0;
-    end
-    x = cp.x0(u0);
+    % Initial state: steady state of the duty command at t = 0 (model input u: complementary 1 - d_top)
+    x = cp.x0(mode.u_duty(d_cmd_at(0)));
     ctrl.IL_ref0 = mean(x(1:n));          % control direction = GSSAM sign
     sd = struct('IL', sqrt(p.var_IL/p.adc_samples), 'LV', sqrt(p.var_LV/p.adc_samples), ...
                 'HV', sqrt(p.var_HV/p.adc_samples));   % std of the averaged ADC reading
@@ -588,7 +593,7 @@ function res = casadi_run(p, ctrl)
         x = full(r.xf);
         X(k + 1, :) = x.';
         Z(k, :) = [IL_adc.', V.LV, V.HV];
-        D(k, :) = (converter == "Boost")*D_bot.' + (converter ~= "Boost")*D_top.';
+        D(k, :) = (pwm_mode == 0)*D_bot.' + (pwm_mode ~= 0)*D_top.';   % main switch: d_top unless boost
         REF(k) = ref;
     end
     res.exec_time = toc(t_exec);
@@ -611,24 +616,25 @@ function res = casadi_run(p, ctrl)
     res.theta_sys = TS;
 end
 
-function plant = casadi_plant(conv, p)
+function plant = casadi_plant(mode, p)
 %CASADI_PLANT Averaged model of the interleaved converter + sensor RC filters, as
 %   CasADi functions, for casadi_run.
-%   plant = CASADI_PLANT(conv, p), conv "Boost" | "Buck" | "Bidirectional", p from
-%   converter_params / current_test_point (component values from the data dictionaries).
+%   plant = CASADI_PLANT(mode, p), mode = converter_mode(p), p from converter_params /
+%   current_test_point (component values from the data dictionaries).
 %
 %   Model: interleavedConverterModel(n, 0, ...) (order 0 = the averaged model, the same
 %   symbolic model as the GSSAM), with the load resistor p.R_load and no load current source.
 %   It has the inductor resistance R_L and the diode drop VD, not the switch resistances of
 %   the GSSAM (R_closed, R_open), and no dead time (as the GSSAM plants of
 %   interleaved_3ph_converter: the controller runs with t_dead = 0).
-%   Bidirectional: the buck model with switch_mode = 1 (u = low IGBT = 1 - d_top).
+%   Bidirectional: the model of the orientation with u = low IGBT = 1 - d_top (buck:
+%   switch_mode = 1, NC; boost: switch_mode = 0, as the single-switch boost).
 %   States x = [IL (n, GSSAM sign: boost LV -> switch node, buck toward the load);
 %   V_load; IL_s (n); V_load_s]: the last n + 1 are the sensor RC filters (cutoff
 %   p.f_sensor, as sensor_noise) of the currents and of the load-side voltage; the
 %   source-side voltage is constant, so its filter output is the source voltage.
-%   The input u (n) is the duty of the model's switching function: boost D_bot, buck D_top,
-%   bidirectional D_bot.
+%   The input u (n) is the duty of the model's switching function: boost and bidirectional
+%   D_bot, buck D_top.
 %
 %   plant.F      CasADi integrator over one control period p.T_ctrl (CVODES), input u held
 %                (ZOH): r = plant.F('x0', x, 'p', u); x_next = full(r.xf) (two statements:
@@ -636,17 +642,14 @@ function plant = casadi_plant(conv, p)
 %   plant.f      CasADi Function x_dot = f(x, u)
 %   plant.x0     steady state for a duty u0 (per phase): x = plant.x0(u0)
 %   plant.n, plant.source_side, plant.load_side, plant.V_src, plant.sign_meas (measured
-%   current = sign_meas*state: +1 boost, -1 buck / bidirectional, as sensor_noise's IL0),
+%   current = sign_meas*state: +1 boost orientation, -1 buck orientation, as sensor_noise's IL0),
 %   plant.u_of(D_bot, D_top) (the model input from the controller's duties).
 
     import casadi.*
     n = p.n_phases;
-    model_conv = conv;  sw = 0;
-    if conv == "Bidirectional"
-        model_conv = "Buck";  sw = 1;
-    end
+    model_conv = mode.converter;
     [src, ld] = bus_sides(model_conv);
-    X_dot = interleavedConverterModel(n, 0, model_conv, sw, true);
+    X_dot = interleavedConverterModel(n, 0, model_conv, p.switch_mode, true);
     X = sym('X', [n + 1, 1]);  d = sym('d', [n, 1]);
     pars = [sym('L'), sym('R_L'), sym('VD'), sym("C_" + ld), sym("V_" + src), sym('R_load'), sym('I_load')];
     vals = {p.L, p.R_L, p.VD, load_capacitance(p), source_voltage(p), p.R_load, 0};
@@ -663,25 +666,25 @@ function plant = casadi_plant(conv, p)
     g = Function('g', {xp, u}, {f_avg(xp, u, vals{:})});
     rf = rootfinder('rf', 'newton', struct('x', xp, 'p', u, 'g', g(xp, u)));
     V_src = source_voltage(p);
-    plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, conv);
+    plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, mode);
     plant.n = n;
     plant.source_side = src;  plant.load_side = ld;  plant.V_src = V_src;
-    plant.sign_meas = 1 - 2*(conv ~= "Boost");
-    if conv == "Buck"
-        plant.u_of = @(D_bot, D_top) D_top;
+    plant.sign_meas = 1 - 2*(model_conv == "Buck");
+    if mode.u_low
+        plant.u_of = @(D_bot, D_top) D_bot;     % u = low IGBT (boost, bidirectional)
     else
-        plant.u_of = @(D_bot, D_top) D_bot;     % boost: low IGBT; bidirectional: u = low IGBT
+        plant.u_of = @(D_bot, D_top) D_top;     % buck: high IGBT
     end
 end
 
-function x = steady_state(rf, u0, n, V_src, conv)
-    % initial guess: ideal conversion ratio, current 1 A per phase
-    if conv == "Boost"
-        V0 = V_src/(1 - mean(u0));
-    elseif conv == "Buck"
-        V0 = V_src*mean(u0);
+function x = steady_state(rf, u0, n, V_src, mode)
+    % initial guess: ideal conversion ratio, current 1 A per phase (u0: duty of u)
+    if mode.converter == "Boost"
+        V0 = V_src/(1 - mean(u0));               % u = low IGBT
+    elseif mode.u_low
+        V0 = V_src*(1 - mean(u0));               % bidirectional buck: u = low IGBT
     else
-        V0 = V_src*(1 - mean(u0));               % u = low IGBT
+        V0 = V_src*mean(u0);
     end
     xp = full(rf([ones(n, 1); V0], u0));         % linear model in x: Newton converges in one step
     x = [xp; xp];                                % sensor filters at the same values

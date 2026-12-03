@@ -31,14 +31,15 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 4. Audit:
    ```matlab
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
-   p = converter_params("Boost");                                    % "Buck"; Bidirectional=true
+   p = converter_params("Boost");                                    % "Buck"; Bidirectional=true (either)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
    % other plants: Plant="SPS" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default)
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
-   Run the loop check in each configuration touched: plants Simscape, GSSAM, GSSAM_expint; Boost,
-   Buck, Bidirectional; open loop and closed loop (PI, feedback linearization, observer on).
+   Run the loop check in each configuration touched: plants Simscape, SPS, GSSAM, GSSAM_expint; Boost,
+   Buck, BoostBidirectional, BuckBidirectional; open loop and closed loop (PI, feedback
+   linearization, observer on).
 5. Project-wide: `run_model_audit` (`Matlab/simulink_audit/`, see its README) regenerates
    `report.md` / `findings.csv` for every model; `open` findings are problems. Exceptions go in
    `accepted_findings.csv` with a reason, only with the user's agreement. Commit the regenerated
@@ -78,8 +79,8 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 ## Names
 
 - **Bus quantities by side, never in/out**: `V_LV`, `V_HV`, `C_LV`, `C_HV`, `I_LV`, `I_HV`
-  (`common/bus_sides.m`). Boost: source on LV, load on HV; Buck / Bidirectional: source on HV,
-  load on LV.
+  (`common/bus_sides.m`). Boost orientation: source on LV, load on HV; Buck orientation: source on
+  HV, load on LV (single switch or bidirectional alike).
 - Phase currents `IL` (vector) and `IL_U`, `IL_V`, `IL_W`; phases **U, V, W** in that order
   (U at 0, V at T/3, W at 2T/3, as the firmware). Leg blocks `High U`, `Low U`, `L_U`,
   `Enable U`, `Gate driver high U`; gate tags `D_Utop`, `D_Ubot`.
@@ -87,20 +88,23 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   `sensor_noise` + ZOH), `duty` (`D_bot`, `D_top`), `inputs` (GSSAM: `d`, `u`). The `meas`
   element names are the result fields of `simulate_converter` (`res.V_HV`, ...); every plant
   produces the same `meas` (conventions of `half_bridge_3ph`).
-- Duty: `d` is the main switch's duty (low IGBT in boost, high IGBT in buck); bidirectional
-  d = d_top, d_bot = 1 − d; MCPWM output A drives the LOW IGBT.
+- Duty: `d` is the main switch's duty (low IGBT in boost, high IGBT in buck); bidirectional (either
+  orientation) d = d_top, d_bot = 1 − d; MCPWM output A drives the LOW IGBT.
 
 ## Parameters and data
 
 - Component values: data dictionaries `Matlab/components/*.sldd`, linked through
   `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
 - Run values: `p` (`converter_params`), plus the variables `simulate_converter` sets
-  (`plant`, `converter`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`; for the GSSAM
+  (`plant`, `converter`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`; for the GSSAM
   also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
 - Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
-  update variants) and `converter` = "Boost" | "Buck" | "Bidirectional" (LV / HV side, Controller
-  duty logic, MCPWM).
+  update variants), `converter` = "Boost" | "Buck" (orientation: LV / HV side variants, IL0 sign,
+  logging) and `gating` = "Single" | "Complementary" (MCPWM variant); the Controller reads the
+  number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware PWM_MODE_COMPLEMENTARY,
+  3 complementary buck, simulation only). All set from `p` by `simulate_converter`
+  (`common/converter_mode.m`).
 - Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in
   `Matlab/simulink_audit/accepted_findings.csv`.
 - `1*(n_phases >= k)` in the phase-enable constants is the one expression left in a dialog.

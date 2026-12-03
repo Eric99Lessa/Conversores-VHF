@@ -32,26 +32,41 @@ Coding style for every change: @AGENTS.md
   "GSSAM_expint" selects the Plant variant: the switching model on the power stage `half_bridge_3ph.slx`
   (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors; Simscape), the same with
   Specialized Power Systems blocks (`half_bridge_3ph_sps.slx`, `simulate_converter(p, Plant="SPS")`),
-  or the GSSAM (ode45 / exact step), all with the same `duty` → `meas` interface. The workspace string `converter` = "Boost" | "Buck" |
-  "Bidirectional" selects the LV/HV side variants (source or load), the Controller's duty logic and the
-  MCPWM variant. `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
+  or the GSSAM (ode45 / exact step), all with the same `duty` → `meas` interface. Four converter cases
+  (`common/converter_mode.m`): the orientation `p.converter` = "Boost" | "Buck" (workspace string
+  `converter`: LV/HV side variants, source or load) times the gating, single switch or complementary
+  (`converter_params(..., Bidirectional=true)`, workspace string `gating` = "Single" | "Complementary": the
+  MCPWM variant); case names "Boost", "Buck", "BoostBidirectional", "BuckBidirectional". The Controller's
+  mode is the workspace number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware
+  `PWM_MODE_COMPLEMENTARY`, 3 complementary buck: simulation only, by application choice the firmware
+  has no such mode). `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
   both from `p`. Every converter simulation goes through it, including `Plant="CasADi"` (the firmware
   controller in a MATLAB loop on the averaged model, CVODES; no Simulink).
 - Bus quantities are named by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`common/bus_sides.m`).
-  Boost: source on LV, load (capacitor state) on HV; Buck / Bidirectional: source on HV, load on LV. `p` has
+  Boost orientation: source on LV, load (capacitor state) on HV; Buck orientation: source on HV, load on
+  LV (single switch or bidirectional alike). `p` has
   only the source side's voltage (`p.V_LV` or `p.V_HV`) and both capacitances; results have `V_LV` and `V_HV`.
 - Duty convention: `p.d0`/`p.d1` are the main switch's duty (low IGBT in boost, high IGBT in buck); in
-  bidirectional mode d = d_top, d_bot = 1 - d.
+  bidirectional mode (either orientation) d = d_top, d_bot = 1 - d. The bidirectional boost's defaults
+  are 1 - 0.383 / 1 - 0.617 (the single boost's low-IGBT duties).
 - The ESP32 MCPWM in complementary mode drives the LOW IGBT on output A (its pulse starts the period); the
   high gate is the complement, with dead time 2 µs (`PWM_DEADTIME_RED/FED = 20`). The simulation reproduces
-  this, so the bidirectional GSSAM uses `switch_mode = 1` (NC: u = low IGBT, duty 1 - d).
+  this: the bidirectional GSSAM's u is the low IGBT, duty 1 - d; in the buck orientation that needs
+  `switch_mode = 1` (NC), in the boost orientation it is the single boost's u (`switch_mode = 0`).
+  The GSSAM itself is one leg model (`gssam/gssam_leg.m`, since 2026-12-02): `src_lv` (source side; the
+  source is not modelled, its voltage is a measured input), `i_dir` (current direction, picks the
+  conducting diode in CCM; current states i_dir*IL) and `u_low` (which IGBT u drives), derived from `p`.
+  Next stages (agreed): gating modes as in the firmware (low / high / complementary) with LV / HV side
+  selectors instead of the four cases; then more side circuits. Control code untouched for now.
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
 - Gate-driver propagation delay `gate_driver.t_delay` (`components/gate_driver.sldd`, 50 ns placeholder =
   the Simscape block default, until the real driver's datasheet value): every switching edge comes that
   long after the PWM edge, in every plant. Simscape: the Gate Driver blocks of `half_bridge_3ph`
   (`Devices.t_delay`); SPS: the `PWM_Shifter` mask parameter `t_gate_delay` of its MCPWM (exact PWM
   edges; a Transport Delay on the gates is not, it lands on the next solver step); GSSAM: pulses start
-  at t_i + `p.t_gate_delay` (`gssam_matrices`, field `t_delay` of its parameter struct).
+  at t_i + `p.t_gate_delay` (`gssam_matrices`, field `t_delay` of its parameter struct), plus
+  `p.t_dead_shift` (= `t_dead`) in the bidirectional boost: in CCM its compensated low pulse is
+  `t_dead` late (the dead-time compensation fixes the width, not the position). CCM only.
 - Dead-time compensation (`D_top = d - sign(IL)*t_dead/T`) exists only in the simulation's Controller, and
   only with the Simscape plant (`t_dead = 0` for a GSSAM plant, which has no dead time). Not in
   the firmware until bench tests (would need a ramp instead of sign, a calibrated magnitude, and the model /

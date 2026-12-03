@@ -4,28 +4,29 @@ function [A, B, C, op] = currentPlantSmallSignal(conv, p, IL_op)
 %   (interleavedConverterModel, order 0, with the load resistor) at the steady state where
 %   every phase carries IL_op, and returns
 %       x_dot = A*x + B*d,   IL_1 = C*x,   x = [IL_1..IL_n; V_load] (deviations)
-%   conv: "Boost", "Buck" or "Bidirectional" (buck model, low IGBT as the model input).
-%   d is the duty of the main switch as the controller writes it (boost: low IGBT; buck
-%   and bidirectional: high IGBT), the same for every phase (common mode: a reference step
+%   conv: "Boost", "Buck", "BoostBidirectional" or "BuckBidirectional" (converter_mode;
+%   bidirectional: the model of the orientation with the low IGBT as the model input).
+%   d is the duty of the main switch of the orientation (boost orientation: low IGBT; buck
+%   orientation: high IGBT), the same for every phase (common mode: a reference step
 %   common to all phases). Unlike the frozen-voltage design, the load-side capacitor and
 %   the load are in the model, so the LC resonance and the voltage that follows the duty
-%   are taken into account. Currents in the control direction (buck: toward the load).
+%   are taken into account. Currents in the control direction (buck: toward the load), so
+%   the gain d -> IL is positive in every case (the frequency-response design assumes it).
+%   The bidirectional controller writes d_top: in the buck orientation d_top = d, in the
+%   boost orientation d_top = 1 - d (current_control_gains converts the gains).
 %   Values from p (converter_params): p.L, p.R_L, p.VD, p.R_load, source_voltage(p),
 %   load_capacitance(p). op: steady state (op.d main-switch duty, op.V_load).
 %   G(s) = C*((s*I - A)\B).
 
     arguments
-        conv (1,1) string {mustBeMember(conv, ["Boost", "Buck", "Bidirectional"])}
+        conv (1,1) string {mustBeMember(conv, ["Boost", "Buck", "BoostBidirectional", "BuckBidirectional"])}
         p (1,1) struct
         IL_op (1,1) double
     end
 
-    model_conv = conv;
-    sw = 0;
-    if conv == "Bidirectional"
-        model_conv = "Buck";
-        sw = 1;                                      % u = low IGBT = 1 - d_top
-    end
+    mode = converter_mode(conv);
+    model_conv = mode.converter;
+    sw = double(conv == "BuckBidirectional");       % u = low IGBT = 1 - d_top: NC in the buck
     n = p.n_phases;
     X_dot = interleavedConverterModel(n, 0, model_conv, sw, true);
 
@@ -51,8 +52,8 @@ function [A, B, C, op] = currentPlantSmallSignal(conv, p, IL_op)
     A = double(subs(jacobian(f, X), [X; d], [x_op; u_op*ones(n, 1)]));
     B = double(subs(jacobian(f, d)*ones(n, 1), [X; d], [x_op; u_op*ones(n, 1)]));
     op.d = u_op;
-    if sw == 1
-        B = -B;                                      % input d_top = 1 - u
+    if conv == "BuckBidirectional"
+        B = -B;                                      % input d_top = 1 - u (the high IGBT)
         op.d = 1 - u_op;
     end
     C = [1, zeros(1, n)];

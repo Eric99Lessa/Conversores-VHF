@@ -3,7 +3,8 @@
 ## Current-control comparison on the switching model
 
 `compare_current_control.m` runs `../simulink/interleaved_3ph_converter.slx` (Simscape plant, through
-`../simulink/simulate_converter.m`) for every converter (Boost, Buck, Bidirectional) with each
+`../simulink/simulate_converter.m`) for each converter case in `convs` (Boost, Buck by default;
+BoostBidirectional, BuckBidirectional too, see `../common/converter_mode.m`) with each
 current-control law derived in `../control_design`:
 
 | Law | Derivation | Generated (control_design/generated) |
@@ -13,8 +14,8 @@ current-control law derived in `../control_design`:
 
 Test: start in the open-loop steady state of `p.d0`, the controller holds that current
 (bumpless start: the integrator is preloaded), then the reference steps to `IL_ref` per
-phase at `p.t_step`. Operating point: LV 24 V, HV 48 V (boost: source on LV, load on HV;
-buck / bidirectional: source on HV, load on LV), load resistor sized for these voltages at
+phase at `p.t_step`. Operating point: LV 24 V, HV 48 V (boost orientation: source on LV, load
+on HV; buck orientation: source on HV, load on LV), load resistor sized for these voltages at
 `IL_ref`; `t_end` = 0.3 s.
 
 Gains (`design.method` in the script):
@@ -39,14 +40,14 @@ Gains (`design.method` in the script):
     stable up to fc ≈ 5 Hz. In both, the current settling is set by the plant's own load
     pole (boost R_load·C ≈ 77 ms): ~120 ms (buck) to ~220 ms (boost).
     Study 2026-11-29 (`results/20261129_185852`): boost clean (no overshoot, settles in
-    238 ms); buck / bidirectional reach 5 A on average but with a sustained irregular
+    238 ms); buck / bidirectional buck reach 5 A on average but with a sustained irregular
     ±0.4 A oscillation that the averaged model with the same gains does not show (smooth,
     5.00 A): the phase-current ripple (~7.5 A p-p) passes the 1 kHz sensor filter
     (~1/20) and is sampled at 1 kHz, and the strong PI integral reacts to it.
     Study 2026-11-29 at 2 kHz (`f_ctrl = 2e3`, `observers = ["None", "Kalman"]`,
     `results/20261129_220457`): with the ADC samples every case settles without
     oscillation (PI 130–250 ms, feedback linearization 7–15 % overshoot, 73–93 ms); the
-    firmware Kalman filter (calibration.h covariances) makes buck / bidirectional unusable
+    firmware Kalman filter (calibration.h covariances) makes buck / bidirectional buck unusable
     (PI: sustained ±0.7 A oscillation; feedback linearization: slow ~6 Hz oscillation,
     not settled) and the boost feedback linearization overshoot 46 %.
     Same study with the ADC noise on (placeholder 3 counts, mean of 4; 2026-12-01,
@@ -54,7 +55,7 @@ Gains (`design.method` in the script):
     with the ADC samples is unaffected (no visible noise; settles 205–260 ms); feedback
     linearization with the ADC samples carries a ±0.5–1 A noise on the current (the measured
     voltages enter the duty directly) and never stays within ±2 %; with the Kalman filter the
-    results are as without noise (unusable in buck / bidirectional).
+    results are as without noise (unusable in buck / bidirectional buck).
     With a digital low-pass on every signal (`observers = ["None", "Kalman", "LowPass"]`,
     boost and buck, 2026-12-01, `results/20261201_140807`): feedback linearization keeps
     about two thirds of the noise of the ADC case (overshoot 35 % / 49 % instead of 54 % /
@@ -77,8 +78,11 @@ firmware control task (`Firmware/main/control.c`): measurements → Kalman filte
 → plant identification (R_L, VD, optional) → load identification (G, IDC, optional) →
 current error and its integral (Tustin, anti-windup: integrate only while the duty is
 inside its limits) → `switch` on the mode (open / PI / feedback linearization) → duty
-clamp [0, 0.7] → dead-time compensation (bidirectional, simulation only). It runs at
-`p.T_ctrl` (1 kHz) on the sensor + ADC signals.
+clamp [0, 0.7] → dead-time compensation (complementary gating, simulation only). It runs at
+`p.T_ctrl` (1 kHz) on the sensor + ADC signals. Modes (`pwm_mode`, set by `simulate_converter`
+from `converter_mode`): 0 boost, 1 buck, 2 complementary in the boost orientation (the
+firmware's `PWM_MODE_COMPLEMENTARY`, synchronous-bridge model as `model.c`), 3 complementary in
+the buck orientation (simulation only: the firmware has no such mode).
 
 | File | What it does |
 |---|---|
@@ -112,8 +116,8 @@ machine (`getpref("Conversores", "casadi_path")`), in `CASADI_PATH`, or in
 `~/Documents/casadi-*`, and saves what it found. On a new machine: download the MATLAB build
 from https://web.casadi.org/get/ and run `setup_casadi("<folder>")` once.
 
-Currents in the controller are in the control direction: boost as measured (LV → switch
-node), buck / bidirectional toward the load (the sign of the GSSAM buck states).
+Currents in the controller are in the control direction: boost orientation as measured (LV →
+switch node), buck orientation toward the load (the sign of the GSSAM buck states).
 
 ## One run and the observers' dataset
 
