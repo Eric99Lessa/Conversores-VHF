@@ -343,10 +343,11 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   Devices come in one struct (`Devices`: IGBT `R_on`, `Vf`, `G_off`, `Vth`; diode
   `Vf_diode`, `R_diode`, `G_diode`). Measurement noise and
   the sensor RC filter are a separate block, `sensor_noise.slx`.
-- Simscape plant and the parts every plant shares. The workspace string `converter`
-  (`"Boost"`, `"Buck"`, `"Bidirectional"`, set from `p`) selects, at update diagram:
+- Simscape plant and the parts every plant shares. The workspace strings `lv_side`, `hv_side`
+  (`"Source"` | `"Load"`) and `gating` (`"Low"` | `"High"` | `"Complementary"`), set from `p`
+  by `simulate_converter`, select at update diagram:
   - *LV side* / *HV side* (variant subsystems): DC source or load resistor (`p.R_load`).
-    Boost: source on LV; Buck and Bidirectional: source on HV. The sources and the bus initial
+    Boost and bidirectional boost: source on LV; buck and bidirectional buck: source on HV. The sources and the bus initial
     voltages use `V_LV0` / `V_HV0`, set by `simulate_converter` (source side: `p.V_LV` or `p.V_HV`;
     load side: the GSSAM steady state at t = 0).
   - *Controller* (atomic, `p.T_ctrl` = 1 kHz like the firmware): the MATLAB Function *Control logic*,
@@ -356,8 +357,9 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     decides which IGBT is driven, as the firmware `duty_open` (Boost: `D_bot = d`; Buck: `D_top = d`;
     Bidirectional: `D_top = d - sign(IL)*t_dead/T`, `D_bot = 1 - D_top`, dead-time compensation;
     duty clamped to [0, 0.7]). Output: bus `duty`.
-  - *MCPWM* (variant subsystem, one choice per firmware `PWM_MODE`): Boost: PWM(`D_bot`) on the low
-    gates, high gates off; Buck: PWM(`D_top`) on the high gates; Complementary: as the ESP32 MCPWM in
+  - *MCPWM* (variant subsystem on `gating`, one choice per firmware `PWM_MODE`): Low IGBTs
+    (`PWM_MODE_BOOST`): PWM(`D_bot`) on the low gates, high gates off; High IGBTs (`PWM_MODE_BUCK`):
+    PWM(`D_top`) on the high gates; Complementary: as the ESP32 MCPWM in
     `MCPWM_ACTIVE_HIGH_COMPLIMENT_MODE` with the firmware writing `duty_bot = 1 - d` to output A:
     low IGBT = A with its rising edge delayed by `p.t_dead` (high on [t_dead, d_bot·T)), high IGBT =
     complement of A with its falling edge delayed by `p.t_dead` (high on [d_bot·T + t_dead, T)), 2 µs

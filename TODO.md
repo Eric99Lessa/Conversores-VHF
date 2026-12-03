@@ -100,6 +100,11 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-02: the model's selectors without the four cases: `lv_side`, `hv_side` = "Source" | "Load"
+  (side variants, SPS power stage per source side, capacitor deviation, logging) and `gating` =
+  "Low" | "High" | "Complementary" (MCPWM variants = the firmware's PWM modes); `IL0` set as measured
+  (no sign expressions in the dialogs). `p` and the controller unchanged. Checks: Simscape and SPS
+  (5 ms, four cases) and the four saved GSSAM order-12 runs identical; audit 0 open findings.
 - 2026-12-02: one GSSAM leg model (`gssam/gssam_leg.m`): `gssam_matrices` and the GSSAM blocks describe
   the leg by `src_lv` (source side; the source is a measured input), `i_dir` (current direction, which
   diode conducts in CCM) and `u_low` (which IGBT u drives) instead of Boost/Buck x switch_mode. Matrices

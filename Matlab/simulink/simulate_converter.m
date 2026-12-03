@@ -14,11 +14,12 @@ function res = simulate_converter(p, options)
 %                     averaged model (order 0 of interleavedConverterModel) + the sensor RC filters,
 %                     integrated by CasADi (CVODES) with the duty held (see casadi_run below)
 %   The first four are the Plant variants of simulink/interleaved_3ph_converter.slx.
-%   The converter mode comes from p (converter_mode): the orientation p.converter (workspace
-%   string converter) "Boost" (source on LV, load on HV) or "Buck" (source on HV, load on LV),
-%   and the gating (workspace string gating) "Single" (only the main switch: low IGBTs in the
+%   The converter mode comes from p (converter_mode): the orientation p.converter "Boost" (source
+%   on LV, load on HV) or "Buck" (source on HV, load on LV; workspace strings lv_side, hv_side),
+%   and the gating "Single" (only the main switch: low IGBTs in the
 %   boost, high IGBTs in the buck) or "Complementary" (converter_params(..., Bidirectional=true):
-%   both IGBTs of each leg, d_top = d, dead time p.t_dead). Four cases: Boost, Buck,
+%   both IGBTs of each leg, d_top = d, dead time p.t_dead; workspace string gating "Low" | "High" |
+%   "Complementary", the firmware's PWM modes). Four cases: Boost, Buck,
 %   BoostBidirectional (the firmware's PWM_MODE_COMPLEMENTARY) and BuckBidirectional
 %   (simulation only).
 %
@@ -228,7 +229,7 @@ function res = simulate_converter(p, options)
                 order, n_states, solver_str, p.t_end, max_run_time);
     else
         fprintf("  Switching model (%s, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
-                plant, simIn.getVariable("converter"), p.t_end, p.f_sw/1e3);
+                plant, converter_mode(p).name, p.t_end, p.f_sw/1e3);
     end
     t_sim = tic;
     out = sim(simIn);
@@ -336,8 +337,12 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %   [simIn, ctrl] = SIMULATION_INPUT(p, plant, ctrl, x0, n_basis) sets the variables
 %   every plant needs:
 %     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
-%     converter  "Boost" | "Buck": orientation (LV / HV side variants), from p
-%     gating     "Single" | "Complementary" (p.bidirectional): the MCPWM variant
+%     lv_side, hv_side
+%                "Source" | "Load": what each bus is connected to (the LV side / HV side
+%                variants of the switching plants), from the source side of p (bus_sides)
+%     gating     "Low" | "High" | "Complementary": the MCPWM variant, the firmware's three PWM
+%                modes (PWM_MODE_BOOST drives the low IGBTs, PWM_MODE_BUCK the high ones,
+%                PWM_MODE_COMPLEMENTARY both), from p (gssam_leg: which IGBT u drives)
 %     pwm_mode   the Controller's mode (converter_mode: 0 boost, 1 buck, 2 complementary boost,
 %                3 complementary buck)
 %     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 is set here to the
@@ -352,8 +357,8 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %                time, 1 or n_phases columns) if p has it, else the duty step p.d0 -> p.d1 at
 %                p.t_step
 %     IL0, V_LV0, V_HV0
-%                initial values (inductor currents, bus voltages; sensor filters) from the
-%                GSSAM state x0 (n_basis = 2*order + 1): its waveforms at t = 0 for a
+%                initial values (inductor currents as measured, LV -> switch node; bus voltages;
+%                sensor filters) from the GSSAM state x0 (current states i_dir*IL) (n_basis = 2*order + 1): its waveforms at t = 0 for a
 %                switching plant; its DC states for a GSSAM plant, whose Sensors filter the
 %                averaged outputs (there they only set the sensor filters)
 %   and links the component dictionaries of p at their nominal values.
@@ -388,6 +393,8 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
         V_load0 = X0(1, end);
     end
     ctrl.IL_ref0 = mean(X0(1, 1:p.n_phases));         % average phase current (GSSAM sign)
+    leg = gssam_leg(p);
+    IL0 = leg.i_dir*IL0;                              % as measured: LV -> switch node
     [source_side, load_side] = bus_sides(p);
     V0.(source_side) = source_voltage(p);
     V0.(load_side) = V_load0;
@@ -397,8 +404,15 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = Simulink.SimulationInput("interleaved_3ph_converter");
     simIn = simIn.setVariable("p", p);
     simIn = simIn.setVariable("plant", plant);
-    simIn = simIn.setVariable("converter", mode.converter);
-    simIn = simIn.setVariable("gating", mode.gating);
+    sides = ["Load", "Source"];
+    simIn = simIn.setVariable("lv_side", sides(1 + (source_side == "LV")));
+    simIn = simIn.setVariable("hv_side", sides(1 + (source_side == "HV")));
+    gating = "Complementary";
+    if mode.gating == "Single"
+        gating = ["High", "Low"];
+        gating = gating(1 + leg.u_low);
+    end
+    simIn = simIn.setVariable("gating", gating);
     simIn = simIn.setVariable("pwm_mode", mode.pwm_mode);
     simIn = simIn.setVariable("ctrl", ctrl);
     simIn = simIn.setVariable("t_dead", t_dead);

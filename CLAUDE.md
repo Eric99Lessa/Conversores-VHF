@@ -33,10 +33,12 @@ Coding style for every change: @AGENTS.md
   (the hardware: IGBT + antiparallel diode legs, LV/HV bus capacitors; Simscape), the same with
   Specialized Power Systems blocks (`half_bridge_3ph_sps.slx`, `simulate_converter(p, Plant="SPS")`),
   or the GSSAM (ode45 / exact step), all with the same `duty` → `meas` interface. Four converter cases
-  (`common/converter_mode.m`): the orientation `p.converter` = "Boost" | "Buck" (workspace string
-  `converter`: LV/HV side variants, source or load) times the gating, single switch or complementary
-  (`converter_params(..., Bidirectional=true)`, workspace string `gating` = "Single" | "Complementary": the
-  MCPWM variant); case names "Boost", "Buck", "BoostBidirectional", "BuckBidirectional". The Controller's
+  (`common/converter_mode.m`): the orientation `p.converter` = "Boost" | "Buck" (source on LV or HV)
+  times the gating, single switch or complementary (`converter_params(..., Bidirectional=true)`); case
+  names "Boost", "Buck", "BoostBidirectional", "BuckBidirectional". The model itself sees no case
+  (since 2026-12-02): workspace strings `lv_side`, `hv_side` = "Source" | "Load" (side variants; the
+  source is a measured voltage) and `gating` = "Low" | "High" | "Complementary" (MCPWM variant: the
+  firmware's PWM_MODE_BOOST / BUCK / COMPLEMENTARY); `IL0` as measured (LV -> switch node). The Controller's
   mode is the workspace number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware
   `PWM_MODE_COMPLEMENTARY`, 3 complementary buck: simulation only, by application choice the firmware
   has no such mode). `simulink/simulate_converter.m` (every plant: `Plant=`, default `"GSSAM_expint"`; `Order=` for the GSSAM, default 12) sets
@@ -56,8 +58,9 @@ Coding style for every change: @AGENTS.md
   The GSSAM itself is one leg model (`gssam/gssam_leg.m`, since 2026-12-02): `src_lv` (source side; the
   source is not modelled, its voltage is a measured input), `i_dir` (current direction, picks the
   conducting diode in CCM; current states i_dir*IL) and `u_low` (which IGBT u drives), derived from `p`.
-  Next stages (agreed): gating modes as in the firmware (low / high / complementary) with LV / HV side
-  selectors instead of the four cases; then more side circuits. Control code untouched for now.
+  Next stages (agreed): the model's selectors are done (sides + firmware gatings, 2026-12-02); still to
+  do: `p` and the controller without the four cases (`pwm_mode` 3, `p.converter`), only with control
+  tests allowed; then more side circuits. Control code untouched for now.
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
 - Gate-driver propagation delay `gate_driver.t_delay` (`components/gate_driver.sldd`, 50 ns placeholder =
   the Simscape block default, until the real driver's datasheet value): every switching edge comes that
@@ -98,7 +101,7 @@ Coding style for every change: @AGENTS.md
     based on the MAB guidelines) and the audit script `scripts/audit_simulink_model.m`.
   - `conversores-simulink`: this project's conventions (Controller → Plant (MCPWM → `half_bridge_3ph`, or
     the GSSAM) → `meas` path, `plant` variants, LV/HV sides, U/V/W phases, `meas`/`adc`/`duty` buses, `p` and component dictionaries,
-    `converter` variants, shared subsystem files, how to run the checks here).
+    side and gating variants, shared subsystem files, how to run the checks here).
 - Validate first, prettify after: while a model change is still being tested (works? accurate? fast
   enough?), keep it functional only; spend time on layout, crossings and labels only once the method is
   accepted (then before committing).

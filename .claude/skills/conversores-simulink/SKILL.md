@@ -96,12 +96,13 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Component values: data dictionaries `Matlab/components/*.sldd`, linked through
   `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
 - Run values: `p` (`converter_params`), plus the variables `simulate_converter` sets
-  (`plant`, `converter`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`; for the GSSAM
+  (`plant`, `lv_side`, `hv_side`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`; for the GSSAM
   also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
 - Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
-  update variants), `converter` = "Boost" | "Buck" (orientation: LV / HV side variants, IL0 sign,
-  logging) and `gating` = "Single" | "Complementary" (MCPWM variant); the Controller reads the
+  update variants), `lv_side`, `hv_side` = "Source" | "Load" (LV / HV side variants, which capacitor
+  gets the deviation, logging) and `gating` = "Low" | "High" | "Complementary" (MCPWM variant: the
+  firmware's three PWM modes); `IL0` is as measured (LV -> switch node); the Controller reads the
   number `pwm_mode` (0 boost, 1 buck, 2 complementary boost = firmware PWM_MODE_COMPLEMENTARY,
   3 complementary buck, simulation only). All set from `p` by `simulate_converter`
   (`common/converter_mode.m`).
