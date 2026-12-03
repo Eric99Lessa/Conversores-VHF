@@ -100,6 +100,16 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: side circuits coupled to the GSSAM: one shared file `simulink/side_circuit.slx`
+  (all circuits, mask `circuit` / `V_dc`) used by the Simscape plant (LV / HV side) and by the GSSAM
+  plant's new Inputs u variant "Circuits" (`gssam_inputs`): source side current-driven (converter
+  current from the GSSAM state, pulsed on HV), load side voltage-driven (V_load(t) with ripple),
+  step averages back to u. `SideSolver` "Variable" (ode23t) or "Fixed" (local solver T/30). Checks:
+  DC source + resistor through the circuits = constant path (2 mV in transients, step-average lag);
+  generator + ZIP vs Simscape: V_LV 7.633 / 7.64, V_HV 14.676 / 14.67, IL 17.587 / 17.59; buck ZIP
+  6.937 / 6.951 (GSSAM buck error); saved order-12 studies and Simscape / SPS runs identical; audit
+  0 open. Speed: 30 ms in 2.2 s (Variable) / 11.7 s (Fixed) execution. Open: SPS versions of the
+  circuits.
 - 2026-12-03: side circuits in the Simscape plant: `lv_side` "Generator" (3-phase generator + diode
   rectifier VUO110-12NO7 on LV; `generator.sldd`, `rectifier.sldd`; p.rpm such that the no-load
   rectified voltage is p.V_LV, ~1824 rpm) and "ZIP" (ZIP load on either side,

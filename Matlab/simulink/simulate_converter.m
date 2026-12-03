@@ -83,6 +83,19 @@ function res = simulate_converter(p, options)
 %     (an input of the GSSAM, e.g. measured in the switching model) instead of the resistor
 %     p.R_load, which is removed from A(d) (R_load = Inf). The initial state is the steady state
 %     at duty p.d0 with the current I_load(0). Default (empty struct): resistor p.R_load.
+%   Side circuits (p.source_circuit, p.load_circuit from converter_params(..., SourceCircuit=,
+%     LoadCircuit=); SideCircuits=true forces them with the default DC source and resistor): the
+%     Simscape plant connects them to its buses (LV side / HV side, the shared simulink/side_circuit.slx).
+%     A GSSAM plant connects them through its inputs (Plant / GSSAM / Inputs u / Circuits): the
+%     source-side circuit, with the bus capacitor, carries the current the converter delivers to
+%     it (from the GSSAM state, ripple included) and gives V_src; the load-side circuit is driven
+%     at the GSSAM's V_load(t) (ripple included) and gives I_load (the resistor leaves A(d)); both
+%     enter the GSSAM as their averages over each GSSAM step. The GSSAM keeps its own step.
+%     SideSolver= the circuits' solver: "Variable" (default; global ode23t, MaxStep
+%     T/p.side_circuit_spp, steps down at the diode commutations) or "Fixed" (Simscape local solver,
+%     backward Euler, step T/p.side_circuit_spp; p.side_circuit_spp default 30, a multiple of
+%     p.expint_spp). Not in SPS / CasADi yet. Without circuits a GSSAM plant runs as before
+%     (constant V_src, resistor in A(d) or LoadCurrent): saved runs unchanged.
 %   MaxRunTime (GSSAM plants): limit on the execution wall time in seconds (Simulink TimeOut;
 %     compile time is not counted). Default: from p.max_run_time = [limit at order 1, limit at
 %     order 10], linear in the order, at least 60 s (NaN: that default). A run that hits it stops with the error
@@ -103,12 +116,18 @@ function res = simulate_converter(p, options)
         options.LoadCurrent (1,1) struct = struct()
         options.TimingRuns (1,1) double {mustBeInteger, mustBeNonnegative} = 0
         options.MaxRunTime (1,1) double = NaN
+        options.SideCircuits (1,1) logical = false
+        options.SideSolver (1,1) string {mustBeMember(options.SideSolver, ["Variable", "Fixed"])} = "Variable"
     end
 
     plant = options.Plant;
-    if plant ~= "Simscape" && (isfield(p, 'source_circuit') || isfield(p, 'load_circuit'))
-        error("simulate_converter:sideCircuit", "The generator and ZIP side circuits " + ...
-              "(p.source_circuit, p.load_circuit) exist only in the Simscape plant for now.");
+    circuits = options.SideCircuits || isfield(p, 'source_circuit') || isfield(p, 'load_circuit');
+    if circuits && ismember(plant, ["SPS", "CasADi"])
+        error("simulate_converter:sideCircuit", "The side circuits (p.source_circuit, " + ...
+              "p.load_circuit, SideCircuits=true) exist only in the Simscape and GSSAM plants for now.");
+    end
+    if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
+        error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
     end
     if plant == "CasADi"
         if options.SimulationInputOnly || options.TimingRuns > 0 || ~isempty(fieldnames(options.LoadCurrent))
@@ -153,6 +172,8 @@ function res = simulate_converter(p, options)
     gssam_p.i_dir = leg.i_dir;                      % current states i_dir*IL
     gssam_p.u_low = leg.u_low;                      % u is the low IGBT (else the high one)
     gssam_p.u_src = [source_voltage(p); p.VD];      % constant inputs [V_src; VD]
+    gssam_p.VD = p.VD;
+    gssam_p.inv_h = 1/gssam_p.h;                    % step average of the side circuits' signals
 
     % Load of a GSSAM plant: resistor R_load (I_load = 0), or current I_load(t) with R_load removed
     current_load = gssam && ~isempty(fieldnames(options.LoadCurrent));
@@ -182,6 +203,25 @@ function res = simulate_converter(p, options)
     end
     [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis);
 
+    if gssam && circuits
+        % Side circuits (Inputs u / Circuits): the GSSAM gives them V_load(t) and the current it
+        % draws from the source bus (ripple included); they give back the averages over each
+        % GSSAM step of the source voltage and the load current. The resistor leaves A(d)
+        X0 = reshape(x0, n_basis, p.n_phases + 1);
+        I_load0 = X0(1, end)/gssam_p.R_load;
+        gssam_p.R_load = Inf;
+        simIn = simIn.setVariable("gssam_inputs", "Circuits");
+        simIn = simIn.setVariable("side_avg_ic", -[source_voltage(p); I_load0]*gssam_p.h);
+        side_spp = 30;
+        if isfield(p, 'side_circuit_spp')
+            side_spp = p.side_circuit_spp;
+        end
+        if mod(side_spp, p.expint_spp) ~= 0
+            error("simulate_converter:step", "p.side_circuit_spp = %d must be a multiple of p.expint_spp = %d.", ...
+                  side_spp, p.expint_spp);
+        end
+        side_step = num2str(p.T/side_spp, 17);
+    end
     if gssam
         simIn = simIn.setVariable("gssam_p", gssam_p);
         simIn = simIn.setVariable("x0", x0);
@@ -208,6 +248,28 @@ function res = simulate_converter(p, options)
                                             "RelTol", num2str(p.rel_tol), "AbsTol", num2str(p.abs_tol), ...
                                             "MaxStep", num2str(p.max_step, 17));
             solver_str = sprintf("ode45, RelTol %g, AbsTol %g, MaxStep T/%g", p.rel_tol, p.abs_tol, p.T/p.max_step);
+        end
+        if circuits
+            % Side circuits: their own fixed step T/side_spp (Simscape local solver, backward
+            % Euler; the model's base step), or the global variable-step solver ode23t (step down
+            % at the diode commutations, at most T/side_spp to follow the ripple). The GSSAM keeps
+            % its own step either way (exact step: discrete blocks at h)
+            circ = "interleaved_3ph_converter/Plant/GSSAM/Inputs u/Circuits/";
+            if options.SideSolver == "Fixed"
+                for sc = ["Solver source side", "Solver load side"]
+                    simIn = simIn.setBlockParameter(char(circ + sc), 'UseLocalSolver', 'on');
+                    simIn = simIn.setBlockParameter(char(circ + sc), 'LocalSolverSampleTime', char(side_step));
+                end
+                if expint
+                    simIn = simIn.setModelParameter("FixedStep", side_step);
+                end
+                solver_str = solver_str + sprintf(", side circuits local solver T/%d", side_spp);
+            else
+                simIn = simIn.setModelParameter("SolverType", "Variable-step", "Solver", "ode23t", ...
+                                                "RelTol", num2str(p.rel_tol), "AbsTol", num2str(p.abs_tol), ...
+                                                "MaxStep", side_step);
+                solver_str = sprintf("ode23t (side circuits), RelTol %g, MaxStep T/%d", p.rel_tol, side_spp);
+            end
         end
     else
         if isfield(p, 'sw_rel_tol')                   % runs saved before: the model's own RelTol 1e-4
@@ -263,6 +325,17 @@ function res = simulate_converter(p, options)
         res.load = "resistor";
         if current_load
             res.load = "current";
+        end
+        if circuits
+            % Source side: the side circuit's voltage (the GSSAM input V_src, the average over
+            % each GSSAM step), from the logged meas, not the constant of p
+            res.load = "circuits";
+            source_side = bus_sides(p);
+            V_src = out.("V_" + source_side);
+            f_src = "V_" + source_side;
+            res.(f_src) = interp1(V_src.Time, V_src.Data(:), res.t, "previous", "extrap");
+            res.(f_src + "_avg") = interp1(V_src.Time, V_src.Data(:), res.t_dc, "previous", "extrap");
+            res.win.(f_src) = interp1(V_src.Time, V_src.Data(:), res.win.t, "previous", "extrap");
         end
         res.solver = solver_str;
     else
@@ -425,6 +498,11 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     end
     simIn = simIn.setVariable("lv_side", side.LV);
     simIn = simIn.setVariable("hv_side", side.HV);
+    simIn = simIn.setVariable("source_circuit", side.(source_side));   % GSSAM plant: the side
+    simIn = simIn.setVariable("load_circuit", side.(load_side));       %   circuits by role
+    simIn = simIn.setVariable("V_src0", source_voltage(p));
+    simIn = simIn.setVariable("gssam_inputs", "Constant");            % simulate_converter: "Circuits"
+    simIn = simIn.setVariable("side_avg_ic", [0; 0]);
     simIn = simIn.setVariable("generator_emf", generator_emf(p));
     simIn = simIn.setVariable("zip_load", zip_load_values(p, V_load0));
     gating = "Complementary";

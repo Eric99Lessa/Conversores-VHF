@@ -26,8 +26,7 @@ function p = converter_params(converter, options)
 %   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
 %   used by the GSSAM.
 %
-%   Side circuits (switching plant "Simscape" only, for now; the other plants still see a
-%   constant source voltage and the resistor):
+%   Side circuits (Simscape plant and GSSAM plants, see simulate_converter; not SPS / CasADi yet):
 %     CONVERTER_PARAMS(..., SourceCircuit="Generator"): the source is the 3-phase generator +
 %       diode rectifier (generator.sldd, rectifier.sldd; boost orientation only: the generator is
 %       on LV) instead of the ideal DC source. p.rpm (generator speed) is set so that the
