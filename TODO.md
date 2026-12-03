@@ -100,6 +100,15 @@ results marked "at 0.4 / 0.6" were not redone (their runs were deleted on 2026-1
   negative); fixed the pole-placement PI of the bidirectional buck (its gains were negated twice).
   Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
   in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: side circuits in the Simscape plant: `lv_side` "Generator" (3-phase generator + diode
+  rectifier VUO110-12NO7 on LV; `generator.sldd`, `rectifier.sldd`; p.rpm such that the no-load
+  rectified voltage is p.V_LV, ~1824 rpm) and "ZIP" (ZIP load on either side,
+  `simulink/+side_circuits/zip_load.ssc`; by default sized to start in the resistor's steady state),
+  via `converter_params(..., SourceCircuit=, LoadCircuit=)`. Existing runs (Simscape, SPS, four
+  cases) identical; the ZIP current matches its formula; audit 0 open. Fixed G_off unit in
+  `generation_system/scripts` (uS value passed as S: 0.083 S leakage per diode). Open: generator
+  K_e / R / L to be revised (bench: ~72 V rectified, not at top speed); GSSAM / SPS / CasADi with these
+  circuits (GSSAM: the measured source voltage and load current as inputs).
 - 2026-12-03: controller with the firmware's three modes only (`pwm_mode` 3 removed): the load side is
   `ctrl.load_hv` (observer models, HV-current estimate, load identification), the complementary mode
   uses the measured current and the firmware's synchronous law in either direction, and

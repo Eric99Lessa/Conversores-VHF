@@ -470,7 +470,8 @@ run_gssam_study</code></pre>
     <div class="card">
       <h3 style="margin-top:0">Switching reference</h3>
       <p style="margin:0"><code>simulink/interleaved_3ph_converter.slx</code> with <code>plant = "Simscape"</code>; one model for every mode, chosen by the workspace strings
-        <code>lv_side</code> / <code>hv_side</code> (<code>"Source"</code> or <code>"Load"</code>: the side variants) and
+        <code>lv_side</code> / <code>hv_side</code> (<code>"Source"</code> or <code>"Load"</code>: the side variants; the Simscape plant also has
+        <code>"Generator"</code> on LV and <code>"ZIP"</code> on either side, not used by the GSSAM study) and
         <code>gating</code> (<code>"Low"</code>, <code>"High"</code> or <code>"Complementary"</code>: the MCPWM variant, the firmware's
         three PWM modes), and the Controller's <code>pwm_mode</code> (the firmware's modes: 0 boost, 1 buck, 2 complementary; the load side
         is a controller setting), all set from

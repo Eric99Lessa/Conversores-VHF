@@ -36,7 +36,7 @@ L_ger = 77; % uH - conferir unidade no simulink
 %% Retificador trifásico
 V_fwd = 1.46; % em Volts e I_fwd = 150A
 R_on = (1.46-1.13)/(150 - 50); % Ohm - on resistance
-G_off = 100/1200; % uS - off Conductance
+G_off = 100e-6/1200; % S - off conductance: I_R = 100 uA at V_R = 1200 V (VUO110-12NO7 datasheet, Documentação/Rectifier); the Simscape block reads S
 %% Capacitor
 Cout = 12000e-6;
 

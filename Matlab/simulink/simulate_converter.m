@@ -106,6 +106,10 @@ function res = simulate_converter(p, options)
     end
 
     plant = options.Plant;
+    if plant ~= "Simscape" && (isfield(p, 'source_circuit') || isfield(p, 'load_circuit'))
+        error("simulate_converter:sideCircuit", "The generator and ZIP side circuits " + ...
+              "(p.source_circuit, p.load_circuit) exist only in the Simscape plant for now.");
+    end
     if plant == "CasADi"
         if options.SimulationInputOnly || options.TimingRuns > 0 || ~isempty(fieldnames(options.LoadCurrent))
             error("simulate_converter:casadi", "Plant ""CasADi"" takes only the Controller option.");
@@ -338,8 +342,15 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %   every plant needs:
 %     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
 %     lv_side, hv_side
-%                "Source" | "Load": what each bus is connected to (the LV side / HV side
-%                variants of the switching plants), from the source side of p (bus_sides)
+%                what each bus is connected to (the LV side / HV side variants of the
+%                switching plants), from the source side of p (bus_sides) and its side
+%                circuits: "Source" (ideal DC source), "Generator" (3-phase generator +
+%                diode rectifier, LV only; p.source_circuit), "Load" (resistor p.R_load) or
+%                "ZIP" (ZIP load, p.load_circuit). Simscape only for the last two
+%     generator_emf, zip_load
+%                block values of those circuits (always set): generator_emf.V_ll_rms (line-line
+%                RMS EMF, K_e*rpm) and .f (electrical frequency [Hz]); zip_load.V0, .P0, .z, .i,
+%                .p (fractions), .V_min
 %     gating     "Low" | "High" | "Complementary": the MCPWM variant, the firmware's three PWM
 %                modes (PWM_MODE_BOOST drives the low IGBTs, PWM_MODE_BUCK the high ones,
 %                PWM_MODE_COMPLEMENTARY both), from p (gssam_leg: which IGBT u drives)
@@ -404,9 +415,18 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = Simulink.SimulationInput("interleaved_3ph_converter");
     simIn = simIn.setVariable("p", p);
     simIn = simIn.setVariable("plant", plant);
-    sides = ["Load", "Source"];
-    simIn = simIn.setVariable("lv_side", sides(1 + (source_side == "LV")));
-    simIn = simIn.setVariable("hv_side", sides(1 + (source_side == "HV")));
+    side.(source_side) = "Source";
+    side.(load_side) = "Load";
+    if isfield(p, 'source_circuit')
+        side.(source_side) = p.source_circuit;      % "Generator"
+    end
+    if isfield(p, 'load_circuit')
+        side.(load_side) = p.load_circuit;          % "ZIP"
+    end
+    simIn = simIn.setVariable("lv_side", side.LV);
+    simIn = simIn.setVariable("hv_side", side.HV);
+    simIn = simIn.setVariable("generator_emf", generator_emf(p));
+    simIn = simIn.setVariable("zip_load", zip_load_values(p, V_load0));
     gating = "Complementary";
     if mode.gating == "Single"
         gating = ["High", "Low"];
@@ -421,6 +441,37 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("IL0", IL0);
     simIn = simIn.setVariable("V_LV0", V0.LV);
     simIn = simIn.setVariable("V_HV0", V0.HV);
+end
+
+function g = generator_emf(p)
+%GENERATOR_EMF Line-line RMS EMF [V] and electrical frequency [Hz] of the generator at p.rpm
+%   (zeros without a generator: the block is then inactive).
+    g = struct('V_ll_rms', 0, 'f', 0);
+    if isfield(p, 'source_circuit') && p.source_circuit == "Generator"
+        gen = p.components.generator;
+        g.V_ll_rms = gen.K_e*p.rpm;
+        g.f = gen.pole_pairs*p.rpm/60;
+    end
+end
+
+function z = zip_load_values(p, V_load0)
+%ZIP_LOAD_VALUES Parameters of the ZIP load block from p.zip: V0 / P0 NaN take the initial
+%   load-side voltage (DC) and the power of the resistor p.R_load there. Without a ZIP load:
+%   placeholder values (the block is then inactive).
+    z = struct('V0', 1, 'P0', 0, 'z', 1, 'i', 0, 'p', 0, 'V_min', 0.5);
+    if ~isfield(p, 'load_circuit') || p.load_circuit ~= "ZIP"
+        return
+    end
+    V0 = p.zip.V0;
+    if isnan(V0)
+        V0 = mean(V_load0);
+    end
+    P0 = p.zip.P0;
+    if isnan(P0)
+        P0 = V0^2/p.R_load;
+    end
+    z = struct('V0', V0, 'P0', P0, 'z', p.zip.fractions(1), 'i', p.zip.fractions(2), ...
+               'p', p.zip.fractions(3), 'V_min', p.zip.V_min_frac*V0);
 end
 
 function prof = duty_profile_of(p)

@@ -14,6 +14,16 @@ function build_component_dictionaries(options)
 %     gate_driver.sldd       gate_driver.t_delay: propagation delay of the gate driver (50 ns,
 %                            the Simscape Gate Driver block default, until the real driver's
 %                            datasheet value is known)
+%     generator.sldd         generator.K_e [V/rpm] line-line RMS EMF per rpm, .pole_pairs, .R [Ohm],
+%                            .L [H] per phase (generation_system/scripts/dados_conversor.m; K_e
+%                            as simulacao_gerador uses it, the magnitude of a Programmable Voltage
+%                            Source (Three-Phase): 60.4 V rectified at 8400 rpm, no load; values as
+%                            given, to be revised later)
+%     rectifier.sldd         rectifier.Vf [V], .R_on [Ohm], .G_off [S] of each diode of the
+%                            3-phase bridge, IXYS VUO110-12NO7 (datasheet in Documentação/Rectifier):
+%                            Vf + R_on*I through its 25 degC points 1.13 V at 50 A and 1.46 V at
+%                            150 A; G_off from I_R = 100 uA at 1200 V
+%   generator and rectifier are always referenced by components.sldd (one variant each).
 %
 %   Every entry also has a field tol: the relative tolerance of each value
 %   (tol.L = 0.10 means +-10 %), 0 where no data exists yet. The nominal values are
@@ -51,6 +61,10 @@ function build_component_dictionaries(options)
         "mosfet",           "mosfet",    with_tol(struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...
                                                          'body_Vf', 0.8, 'body_R_on', 1e-4))
         "gate_driver",      "gate_driver", with_tol(struct('t_delay', 50e-9))
+        "generator",        "generator", with_tol(struct('K_e', 5.4e-3, 'pole_pairs', 5, ...
+                                                         'R', 1.94e-3, 'L', 77e-6))
+        "rectifier",        "rectifier", with_tol(struct('Vf', 1.13 - 50*(1.46 - 1.13)/100, ...
+                                                         'R_on', (1.46 - 1.13)/100, 'G_off', 100/1200*1e-6))
     };
     folder = fileparts(mfilename('fullpath'));
     Simulink.data.dictionary.closeAll('-discard');
@@ -76,7 +90,7 @@ function build_component_dictionaries(options)
         if isfile(file), delete(file); end
         dd = Simulink.data.dictionary.create(file);
         dd.EnableAccessToBaseWorkspace = true;   % the models also read p, IL0, ... from the workspace
-        for name = ["inductor_80uH", "capacitor", "diode", "igbt", "gate_driver"]
+        for name = ["inductor_80uH", "capacitor", "diode", "igbt", "gate_driver", "generator", "rectifier"]
             addDataSource(dd, name + ".sldd");
         end
         addEntry(getSection(dd, 'Design Data'), 'deviation', component_deviation("nominal", Apply=false));

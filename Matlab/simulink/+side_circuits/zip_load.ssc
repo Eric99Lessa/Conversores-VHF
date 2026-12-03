@@ -1,0 +1,57 @@
+component zip_load
+% ZIP load
+% DC load whose current is the sum of a constant-conductance (Z), a constant-current (I) and a
+% constant-power (P) part, sized by the nominal voltage V0 and the nominal power P0 split by
+% the fractions z_frac, i_frac, p_frac (sum 1):
+%
+%   v >= V_min:  i = G*v + I0 + P/v
+%   v <  V_min:  i = G*v + I0*v/V_min + P*v/V_min^2
+%
+% with G = z_frac*P0/V0^2, I0 = i_frac*P0/V0, P = p_frac*P0. Below V_min the I and P parts
+% turn into conductances (continuous at V_min), so the current stays finite and goes to zero
+% with the voltage. The Z part is a conductance, not an impedance, so a zero Z part needs no
+% division by zero. Current flows into + and out of -.
+
+    nodes
+        p = foundation.electrical.electrical;   % +
+        n = foundation.electrical.electrical;   % -
+    end
+
+    parameters
+        V0     = {48,   'V'};   % Nominal voltage
+        P0     = {100,  'W'};   % Nominal power (at V0)
+        z_frac = {1/3,  '1'};   % Constant-conductance fraction
+        i_frac = {1/3,  '1'};   % Constant-current fraction
+        p_frac = {1/3,  '1'};   % Constant-power fraction
+        V_min  = {24,   'V'};   % Voltage below which the I and P parts are conductances
+    end
+
+    parameters (Access = private)
+        G     = z_frac*P0/V0^2;  % constant conductance
+        I0    = i_frac*P0/V0;    % constant current
+        P_cst = p_frac*P0;       % constant power
+    end
+
+    variables
+        i = {0, 'A'};   % Current
+        v = {0, 'V'};   % Voltage
+    end
+
+    branches
+        i : p.i -> n.i;
+    end
+
+    equations
+        assert(V0 > 0, 'V0 must be positive');
+        assert(P0 >= 0, 'P0 must be nonnegative');
+        assert(V_min > 0, 'V_min must be positive');
+        assert(z_frac >= 0 && i_frac >= 0 && p_frac >= 0, 'The fractions must be nonnegative');
+        assert(abs(z_frac + i_frac + p_frac - 1) < 1e-9, 'The fractions must sum to 1');
+        v == p.v - n.v;
+        if v >= V_min
+            i == G*v + I0 + P_cst/v;
+        else
+            i == G*v + I0*v/V_min + P_cst*v/V_min^2;
+        end
+    end
+end

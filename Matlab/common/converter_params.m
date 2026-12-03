@@ -26,6 +26,22 @@ function p = converter_params(converter, options)
 %   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
 %   used by the GSSAM.
 %
+%   Side circuits (switching plant "Simscape" only, for now; the other plants still see a
+%   constant source voltage and the resistor):
+%     CONVERTER_PARAMS(..., SourceCircuit="Generator"): the source is the 3-phase generator +
+%       diode rectifier (generator.sldd, rectifier.sldd; boost orientation only: the generator is
+%       on LV) instead of the ideal DC source. p.rpm (generator speed) is set so that the
+%       no-load rectified voltage is the source voltage p.V_LV: sqrt(2)*K_e*rpm - 2*Vf = V_LV
+%       (K_e: line-line RMS EMF per rpm). Under load the bus sags (generator R, L, diodes).
+%     CONVERTER_PARAMS(..., LoadCircuit="ZIP"): ZIP load instead of the resistor
+%       (simulink/+side_circuits/zip_load.ssc), p.zip = fractions [z i p] (sum 1) of the
+%       nominal power taken as constant conductance, constant current and constant power,
+%       V0 / P0 (NaN: the initial load-side voltage and the power the resistor p.R_load takes
+%       there, so the run starts in the same steady state as with the resistor) and V_min_frac
+%       (below V_min_frac*V0 the I and P parts are conductances: finite current down to 0 V).
+%     The fields p.source_circuit / p.load_circuit exist only when not the default ("DC",
+%     "Resistor"), so runs saved before still match.
+%
 %   Bus voltages and capacitances are named by side (bus_sides): the source
 %   voltage is p.V_LV in the boost and p.V_HV in the buck (bidirectional: by orientation);
 %   the GSSAM uses the capacitance of the load side (p.C_HV in the boost, p.C_LV
@@ -39,6 +55,8 @@ function p = converter_params(converter, options)
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
         options.GateDriver (1,1) string = "gate_driver"
+        options.SourceCircuit (1,1) string {mustBeMember(options.SourceCircuit, ["DC", "Generator"])} = "DC"
+        options.LoadCircuit (1,1) string {mustBeMember(options.LoadCircuit, ["Resistor", "ZIP"])} = "Resistor"
     end
 
     %% Converter
@@ -161,6 +179,24 @@ function p = converter_params(converter, options)
                                 %   over a step (first-order hold)
     p.expint_dense_pts = 400;   % points per period when rebuilding the waveforms between
                                 %   steps inside the comparison windows (expint_dense_output)
+
+    %% Side circuits (only when not the default: runs saved before still match)
+    if options.SourceCircuit == "Generator"
+        if source_side ~= "LV"
+            error("converter_params:generatorSide", "The generator is on LV: boost orientation only.");
+        end
+        p.source_circuit = "Generator";
+        p.components.generator = read_component("generator", "generator");
+        p.components.rectifier = read_component("rectifier", "rectifier");
+        p.rpm = (p.V_LV + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.generator.K_e);  % [rpm]
+    end
+    if options.LoadCircuit == "ZIP"
+        p.load_circuit = "ZIP";
+        p.zip = struct('fractions', [1 1 1]/3, ... % [z i p] of the nominal power, sum 1
+                       'V0', NaN, ...             % [V] nominal voltage (NaN: initial load voltage)
+                       'P0', NaN, ...             % [W] nominal power (NaN: V0^2/R_load)
+                       'V_min_frac', 0.5);        % I and P parts are conductances below V_min_frac*V0
+    end
 
     %% Bidirectional: complementary gate signals
     if options.Bidirectional

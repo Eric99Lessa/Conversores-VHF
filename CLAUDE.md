@@ -61,8 +61,12 @@ Coding style for every change: @AGENTS.md
   source is not modelled, its voltage is a measured input), `i_dir` (current direction, picks the
   conducting diode in CCM; current states i_dir*IL) and `u_low` (which IGBT u drives), derived from `p`.
   Next stages (agreed): the model's selectors are done (sides + firmware gatings, 2026-12-02); still to
-  do: `p` and the controller without the four cases (`pwm_mode` 3, `p.converter`), only with control
-  tests allowed; then more side circuits. Control code untouched for now.
+  do: `p` without the four cases (`p.converter`). Controller with the firmware's three modes since
+  2026-12-03. Side circuits (2026-12-03, Simscape plant only for now): `lv_side` "Generator" (3-phase
+  generator + diode rectifier, `generator.sldd` / `rectifier.sldd`, values as given in
+  `generation_system`, to be revised) and "ZIP" on either side (`simulink/+side_circuits/zip_load.ssc`:
+  constant conductance + current + power, I and P parts conductances below V_min), from
+  `converter_params(..., SourceCircuit="Generator", LoadCircuit="ZIP")`; other plants refuse them.
 - Phase order (firmware and simulation): U at 0, V at T/3, W at 2T/3.
 - Gate-driver propagation delay `gate_driver.t_delay` (`components/gate_driver.sldd`, 50 ns placeholder =
   the Simscape block default, until the real driver's datasheet value): every switching edge comes that
