@@ -1,12 +1,10 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m;  Vin_m = data.LV_m;  Vout_m = data.HV_m;  Ts = data.Ts;   % IL_m: N x n_phases
 
 n_phases = min(size(IL_m));
-IL_m = IL_m';
-
-u = 0.5*ones(n_phases, 1);
 
 %% Savitzky-Golay filter
 m = 12;
@@ -41,10 +39,10 @@ n_x     = n_phases + 1;
 n_theta = 3*n_phases + 1;   % alpha_i, beta_i, delta_i per phase + gamma_C
 
 %% Nominal values & initial theta
-L_nom  = 80e-3;
-C_nom  = 12e-3;
-RL_nom = 10e-3;
-VD_nom = 0.8;
+L_nom  = p.L;
+C_nom  = p.C_HV;
+RL_nom = p.R_L;
+VD_nom = p.VD;
 
 theta_hat = zeros(n_theta, 1);
 for i = 1:n_phases
@@ -147,6 +145,7 @@ PC_store   = zeros(1, N);
 
 %% ── Main Loop ─────────────────────────────────────────────────────────────
 for k = 1:N
+    u = data.duty(k, :).';
 
     %% Current measurements
     y         = [IL_m(k,:)'; Vout_m(k)];

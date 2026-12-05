@@ -87,6 +87,13 @@ will rewrite it later (#20).
 - [ ] Folder split of `observers/` (methods used vs experiments): user said pages only for now
 - **Status:** complete
 
+### Phase 8: control_task as the firmware (user, 2026-12-05)
+
+- [x] One local function per C function, same names and order as `control.c` (behaviour unchanged, user's choice)
+- [x] Laws of `current_control_duty.m` moved in (`duty_cascade`, `duty_fb_lin`, `duty_model_free`); file removed
+- [x] Behaviour differences marked "Firmware:" in the code and listed in findings.md
+- **Status:** complete
+
 ## Key Questions
 
 1. #3: what gain threshold (per Gflop) picks the GSSAM order, and should it scale with the run's cost?

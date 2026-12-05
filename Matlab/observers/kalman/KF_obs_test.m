@@ -1,22 +1,16 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m.';  Vin_m = data.LV_m.';  Vout_m = data.HV_m.';  Ts = data.Ts;   % one column per sample
 
 %% Boost Converter Parameters
-L  = 80e-3;       % Inductance [H]
-RL = 10e3;        % Inductor series resistance [Ohm]
-VD = 0.8;         % Diode voltage drop [V]
-C  = 12e-3;       % Output capacitance [F]
+L  = p.L;     % Inductance [H]
+RL = p.R_L;   % Inductor series resistance [Ohm]
+VD = p.VD;    % Diode voltage drop [V]
+C  = p.C_HV;  % Output capacitance [F]
 
 n_phases = min(size(IL_m));
-
-%% Input duty cycle
-d = 0.5*ones(n_phases, 1);
-
-%% Make measurement data row-consistent
-Vout_m = Vout_m(:).';
-Vin_m  = Vin_m(:).';
 
 %% State Definition
 % x = [IL_1; IL_2; ...; IL_n; Vout; Vin; 

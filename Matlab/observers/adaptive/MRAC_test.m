@@ -1,18 +1,18 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m;  Vin_m = data.LV_m;  Vout_m = data.HV_m;  Ts = data.Ts;   % IL_m: N x n_phases
 
 n_phases = min(size(IL_m));
-IL_m = IL_m';
 n_meas = n_phases + 2;
 
 %% System parameters (initial estimates)
-L_nom = 80e-3;
-C_nom = 12e-3;
+L_nom = p.L;
+C_nom = p.C_HV;
 L_est   = L_nom  * ones(n_phases, 1);
-RL_est  = 10e-3  * ones(n_phases, 1);
-VD_est  = 0.8    * ones(n_phases, 1);
+RL_est  = p.R_L  * ones(n_phases, 1);
+VD_est  = p.VD    * ones(n_phases, 1);
 C_est   = C_nom;
 G_est   = 0;
 Idc_est = 0;
@@ -47,8 +47,6 @@ theta_min = [L_min*ones(n_phases,1); RL_min*ones(n_phases,1); VD_min*ones(n_phas
              C_min; G_load_min; Idc_load_min; CP_load_min];
 theta_max = [L_max*ones(n_phases,1); RL_max*ones(n_phases,1); VD_max*ones(n_phases,1);
              C_max; G_load_max; Idc_load_max; CP_load_max];
-
-u = 0.5*ones(n_phases, 1);
 
 %% Savitzky-Golay filter
 m = 12;
@@ -95,6 +93,7 @@ PC_store             = zeros(1, N);
 
 %% ── Main Loop ─────────────────────────────────────────────────────────────
 for k = 1:N
+    u = data.duty(k, :).';
 
     %% S-G filtering
     y_last = [y_last(2:end, :); IL_m(k, :) Vout_m(k) Vin_m(k)];

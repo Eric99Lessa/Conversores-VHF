@@ -1,12 +1,11 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m;  Vin_m = data.LV_m;  Vout_m = data.HV_m;  Ts = data.Ts;   % IL_m: N x n_phases
 
 n_phases = min(size(IL_m));
 
-%% Make measurement data row-consistent
-IL_m = IL_m';
 n_meas = n_phases + 2;
 
 %% Window size

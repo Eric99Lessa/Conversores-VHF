@@ -1,27 +1,15 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
-
-% Expected variables inside boost_data.mat:
-% IL_m    : measured inductor currents, size [n_phases x N]
-% Vout_m  : measured output voltage,    size [1 x N] or [N x 1]
-% Vin_m   : measured input voltage,     size [1 x N] or [N x 1]
-% Ts      : sampling time
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m.';  Vin_m = data.LV_m.';  Vout_m = data.HV_m.';  Ts = data.Ts;   % one column per sample
 
 %% Boost Converter Parameters
 % Only C is used in the pseudo-measurement (soft node constraint).
 % L, RL, VD are NOT used anywhere in the filter.
-C  = 12e-3;   % Output capacitance [F]
+C  = p.C_HV;  % Output capacitance [F]
 
 n_phases = min(size(IL_m));
-
-%% Input duty cycle
-d = 0.5 * ones(n_phases, 1);   % per-phase duty cycle [n_phases x 1]
-
-%% Make measurement data row-consistent
-Vout_m = Vout_m(:).';
-Vin_m  = Vin_m(:).';
 
 %% Simulation length
 N = size(IL_m, 2);
@@ -82,8 +70,8 @@ end
 H(n_phases+1, idx_Vout) = 1;       % measure Vout
 H(n_phases+2, idx_Vin)  = 1;       % measure Vin
 
-% Pseudo-measurement row:  Σq_i·IL_i - C·dVout - Iload = 0
-q = 1 - d;
+% Pseudo-measurement row:  Σq_i·IL_i - C·dVout - Iload = 0, q = 1 - duty (set every step)
+q = 1 - data.duty(1, :).';
 for i = 1:n_phases
     H(n_phases+3, idx_IL(i)) = q(i);   % ∂node/∂IL_i
 end
@@ -171,7 +159,8 @@ for k = 1:N-1
 
     x_pred_store(:, k+1) = x_pred;
 
-    % Update (real measurements + soft node constraint)
+    % Update (real measurements + soft node constraint at this sample's duty)
+    H(n_phases+3, idx_IL) = 1 - data.duty(k+1, :);
     [x_hat, P] = ekf_update(x_pred, P_pred, z_meas(:, k+1), H, R_meas);
 
     x_hat_store(:, k+1) = x_hat;
@@ -231,7 +220,7 @@ xlabel('Time (s)');
 %% Figure 5 – Load current (smooth independent state)
 figure('Name','Load Current'); hold on; grid on;
 % Reference: instantaneous algebraic node value (pre-filter)
-Iload_node = q' * IL_m - C * ([diff(Vout_m), 0] / Ts);
+Iload_node = sum((1 - data.duty.') .* IL_m, 1) - C * ([diff(Vout_m), 0] / Ts);
 plot(t, Iload_node,                   'Color', colors(1,:), 'LineWidth', 0.8, ...
      'LineStyle','--', 'DisplayName', 'Node eq. (raw)');
 plot(t, x_hat_store(idx_Iload,:),     'Color', colors(2,:), 'LineWidth', 1.5, ...
@@ -242,6 +231,8 @@ legend('Location','best');
 
 %% Figure 6 – Innovations (all rows including pseudo-measurement)
 innovation = z_meas - H * x_hat_store;
+innovation(n_phases+3, :) = -(sum((1 - data.duty.') .* x_hat_store(idx_IL, :), 1) ...
+    - C*x_hat_store(idx_dVout, :) - x_hat_store(idx_Iload, :));   % node row at each sample's duty
 meas_labels = [arrayfun(@(i) sprintf('I_{L%d}',i), 1:n_phases, 'UniformOutput',false), ...
                {'V_{out}', 'V_{in}', 'Node residual'}];
 figure('Name','Innovations');
@@ -271,7 +262,6 @@ for i = 1:n_states
     if i == 1; title('State Estimation Std Dev  (\surdP_{ii})'); end
 end
 xlabel('Time (s)');
-
 
 %% ════════════════════════════════════════════════════════════════════════
 %%  EKF FUNCTIONS
@@ -337,7 +327,6 @@ function [x_pred, P_pred] = ekf_predict(x, P, Q, Ts, n_phases, ...
     % ── Covariance prediction ─────────────────────────────────────────────
     P_pred = F * P * F' + Q;
 end
-
 
 function [x_upd, P_upd] = ekf_update(x_pred, P_pred, z, H, R)
 % EKF_UPDATE  Standard linear measurement update  (z = H·x is linear).

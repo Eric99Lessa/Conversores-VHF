@@ -168,7 +168,7 @@
     <div class="card">
       <h3 style="margin-top:0">Integral (Tustin) with anti-windup</h3>
       \[ I_k[n] = I_k[n-1] + \frac{T_s}{2}\,\big(e_k[n] + e_k[n-1]\big) \quad \text{only if } D_{MIN} < d_k[n-1] < D_{MAX} \]
-      <p style="margin:0">Both laws are affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>current_control_duty.m</code>): the error is
+      <p style="margin:0">Both laws are affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>, <code>duty_fb_lin</code> in <code>control_task.m</code>): the error is
         not integrated while the previous duty sat on a limit.</p>
     </div>
     <div class="card">
@@ -433,8 +433,7 @@
   <div class="card">
     <table>
       <tr><th>File</th><th>Content</th></tr>
-      <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws, limits, gates</td></tr>
-      <tr><td><code>controller/current_control_duty.m</code></td><td>the PI and feedback-linearization duties (\(d = f_0 + g\,I\))</td></tr>
+      <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws (\(d = f_0 + g\,I\)), limits, gates; one local function per C function, with its name</td></tr>
       <tr><td><code>controller/controller_settings.m</code></td><td>the <code>ctrl</code> struct: mode, gains, observer, identification</td></tr>
       <tr><td><code>tools/current_control_gains.m</code></td><td>gains of both laws</td></tr>
       <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>

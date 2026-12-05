@@ -104,10 +104,24 @@ Changes made for cases nobody runs yet: check them the first time the case is us
   voltage (V_HV with the source on HV).
 - 2026-12-05, `current_control_test.m`: only CasADi short runs tested. Not run: the control-page
   tests with `docs = true` (GSSAM_expint, figure names), Simscape / SPS (compact_result), "ModelFree".
-  `observers/make_observer_dataset.m` (new IL sign, new save path) not run.
-- 2026-12-05, observer experiments (`observers/kalman`, `wynda`, `adaptive`, `derivative_filters` tests) read
-  `Vin_m` / `Vout_m`; `make_observer_dataset.m` writes `LV_m` / `HV_m`: they will not run on a new dataset
-  until renamed (pre-existing; noted on `observers/docs/experiments.html`).
+- 2026-12-05, observer experiments read their data from `observers/observer_dataset.m` (Simscape Boost run,
+  0.1 s, 101 samples at 1 kHz) and the component values from the dictionaries, the duty per sample. Tested: all
+  12 scripts run to the end on one such run. Not checked: whether the estimates are sensible (the
+  windows / gains were tuned for the old 3 s dataset and the old values); `Plant=` other than Simscape.
+
+## control_task vs firmware (2026-12-05)
+
+`control_task.m` now mirrors `Firmware/main` function by function; where they compute different things
+(kept as they were, user's choice; marked "Firmware:" in the code):
+- `duty_cascade`: gains constants in C (`Kp_I`, `Ti_I`), `ctrl.Kp_i` / `Ki_i` here; complementary mode
+  `duty_top = u_I` in C, PI on the low IGBT here (`duty_top = 1 - u`).
+- `duty_fb_lin`: same law, C gains as `Kp_I*(err + int/Ti_I)` constants.
+- `plant_id_update`: C boost only (`1 - duty_bot`) and regresses on `x_dot_model` (residual zero); here
+  any mode and load side, observer derivative.
+- `load_id_update`: C load on HV only.
+- Simulation only: modes chosen at run time, bumpless start (duties and integrator preloaded from `d_cmd`),
+  dead-time compensation in `pwm_update_duty`, observers 1-4, model-free law.
+- Not in the simulation: voltage loop / `model_IL_eq`, `model_derivatives`, `model_power`, telemetry.
 
 ## Technical Decisions
 

@@ -1,28 +1,16 @@
 clear; clc; close all;
 
-%% Load data
-load('boost_data.mat')
-
-% Expected variables inside boost_data.mat:
-% IL_m    : measured inductor currents, size [n_phases x N]
-% Vout_m  : measured output voltage,    size [1 x N] or [N x 1]
-% Vin_m   : measured input voltage,     size [1 x N] or [N x 1]
-% Ts      : sampling time
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m.';  Vin_m = data.LV_m.';  Vout_m = data.HV_m.';  Ts = data.Ts;   % one column per sample
 
 %% Boost Converter Parameters
-L  = 80e-3;   % Inductance [H]
-RL = 10e-3;    % Inductor series resistance [Ohm]
-VD = 0.8;     % Diode forward voltage [V]
-C  = 12e-3;   % Output capacitance [F]
+L  = p.L;     % Inductance [H]
+RL = p.R_L;   % Inductor series resistance [Ohm]
+VD = p.VD;    % Diode forward voltage [V]
+C  = p.C_HV;  % Output capacitance [F]
 
 n_phases = min(size(IL_m));
-
-%% Input duty cycle
-d = 0.5 * ones(n_phases, 1);   % per-phase duty cycle
-
-%% Make measurement data row-consistent
-Vout_m = Vout_m(:).';
-Vin_m  = Vin_m(:).';
 
 %% Simulation length from data
 N = size(IL_m, 2);
@@ -86,6 +74,7 @@ P_store(:,:,  1)  = P_pred;
 
 %% ── Main EKF Loop ────────────────────────────────────────────────────────
 for k = 1:N-1
+    d = data.duty(k, :).';   % duty cycle per phase
     %% ── UPDATE STEP ──────────────────────────────────────────────────
     [x_hat, P] = ekf_update(x_pred, P_pred, z_meas(:, k+1), H, R_meas);
 
@@ -165,7 +154,6 @@ for i = 1:n_states
 end
 xlabel('Time (s)');
 
-
 %% ════════════════════════════════════════════════════════════════════════
 %%  EKF FUNCTIONS
 %% ════════════════════════════════════════════════════════════════════════
@@ -244,7 +232,6 @@ function [x_pred, P_pred, F] = ekf_predict(x, P, Q, d, L, C, RL, VD, Ts, n_phase
     % ── Covariance prediction ─────────────────────────────────────────────
     P_pred = F * P * F' + Q;
 end
-
 
 function [x_upd, P_upd] = ekf_update(x_pred, P_pred, z, H, R)
 % EKF_UPDATE  EKF measurement update step.

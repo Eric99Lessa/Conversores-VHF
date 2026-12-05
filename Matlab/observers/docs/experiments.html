@@ -36,11 +36,11 @@
 <section id="dataset">
   <h2>Dataset</h2>
   <div class="card">
-    <p style="margin:0">Every script loads <code>boost_data.mat</code> (<code>observers/data/</code>, on the project path): ADC samples
-      every \(T_s\) and the ideal continuous signals. <code>observers/make_observer_dataset.m</code> writes it from one Simscape run
-      of <code>interleaved_3ph_converter</code> (<code>IL_m</code>, <code>LV_m</code>, <code>HV_m</code>, <code>td</code>, <code>Ts</code>;
-      <code>IL</code>, <code>LV</code>, <code>HV</code>, <code>I_load</code>, <code>tc</code>). The committed file is still the dataset
-      of the former <code>boost_control</code> model (3 s, load steps).</p>
+    <p style="margin:0">Every script calls <code>[data, p] = observer_dataset()</code> (<code>observers/</code>): one simulated run of the
+      Boost through <code>simulate_converter</code> (Simscape by default, open loop, duty step 0.383 → 0.617 at 20 ms, 0.1 s), with the
+      ADC samples every \(T_s\) (<code>IL_m</code>, <code>LV_m</code>, <code>HV_m</code>, <code>duty</code>, <code>td</code>) and the plant's
+      signals (<code>IL</code>, <code>LV</code>, <code>HV</code>, <code>I_load</code>, <code>tc</code>). The component values the estimators
+      use (\(L\), \(R_L\), \(V_D\), \(C\)) come from <code>p = converter_params("Boost")</code>, so from the data dictionaries.</p>
   </div>
 </section>
 
@@ -102,9 +102,10 @@
 
 <section id="notes">
   <h2>Notes</h2>
-  <div class="callout warn"><b>Dataset names.</b> The scripts read <code>Vin_m</code> / <code>Vout_m</code> (the old dataset's
-    names); <code>make_observer_dataset.m</code> writes <code>LV_m</code> / <code>HV_m</code>, so they need updating before they can run
-    on a new dataset. <code>test_observer.m</code> (the old controller code <code>controller_mtlbfun.m</code> on the dataset) reads both.</div>
+  <div class="callout warn"><b>Checked only to run.</b> Since 2026-12-05 every script runs to the end on this dataset
+    (the scripts keep their boost names, <code>Vin_m</code> = <code>LV_m</code>, <code>Vout_m</code> = <code>HV_m</code>); the estimates
+    themselves were not reviewed. Until then they used hard-coded values (some wrong: \(L\) = 80 mH, \(R_L\) = 10 kΩ) and a fixed
+    duty 0.5.</div>
   <div class="callout"><b>No results recorded.</b> These experiments have no saved results or figures in the repository yet.</div>
 </section>
 

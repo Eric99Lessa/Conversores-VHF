@@ -1,8 +1,10 @@
 clear; clc; close all;
  clear controller_mtlbfun;
 
-%% Load data
-load('boost_data.mat')
+%% Data
+[data, p] = observer_dataset();        % one Boost run; p: component values from the data dictionaries
+IL_m = data.IL_m;  LV_m = data.LV_m;  HV_m = data.HV_m;  td = data.td;  Ts = data.Ts;
+tc = data.tc;  IL = data.IL;  LV = data.LV;  HV = data.HV;  I_load = data.I_load;
 
 N = length(td);
 n_phases = min(size(IL_m));

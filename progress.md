@@ -209,3 +209,19 @@ appended at the end, oldest first.
   `converter_control/results/filters_20261201_162218`) and `experiments.html` (KF/EKF/UKF, WyNDA, MRAC/RLS,
   window filter tests); pointers in CLAUDE.md and the READMEs
 - Checks: every local link and anchor of the five pages resolves; three pages rendered in headless Chromium
+
+### Observer experiments without boost_data.mat (user, 2026-12-05)
+- `observers/observer_dataset.m` (function) replaces `make_observer_dataset.m` and `data/boost_data.mat`
+  (deleted, `data/` off the project path); the 12 scripts call it, take L, R_L, V_D, C from `p`
+  (data dictionaries; were 80 mH / 10 kOhm / 12 mF hard-coded) and the duty per sample (was 0.5);
+  `ekf_boost_test2`: node-constraint row of H follows the duty
+- `step_metrics.m` added to the MATLAB project (was missing; runChecks failed)
+- Checks: one Simscape dataset run (50 s); every script runs to the end on it; project checks pass
+
+### Phase 8: control_task as the firmware
+- **Status:** complete
+- `control_task.m` restructured as `control.c` (+ observer.c, model.c, optim.c, adc/pwm): local functions with
+  the C names; `current_control_duty.m` folded in and removed from the project
+- Checks: 240 configurations (4 converter setups x 5 modes x 6 observers x ID off/on, dead time on) called
+  directly on fixed noisy inputs, all outputs bit-identical before/after; one Simulink closed-loop run
+  (GSSAM_expint, Bidirectional, FBLIN + model Kalman + plant ID, 5 ms) compiles and runs; checkcode clean

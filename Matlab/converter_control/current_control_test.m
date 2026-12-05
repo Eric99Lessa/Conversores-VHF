@@ -18,7 +18,7 @@
 % docs = true the figures of plot_control_results go to docs/img/<src>_* instead, the figures
 % of docs/index.html (DC test: Boost, V_LV 12 V, 2.5 ohm, d0 0.58, IL_ref 16 A, GSSAM_expint;
 % variac test: the same with sides.LV = "Variac").
-% To add a controller: a law in current_control_duty, a mode in controller_settings, its gains
+% To add a controller: a law in control_task (duty_* functions), a mode in controller_settings, its gains
 % in current_control_gains and its runs below.
 
 clear; clc; close all;
