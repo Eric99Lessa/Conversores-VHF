@@ -9,90 +9,10 @@
                      chtml: { scale: 0.98 } };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<style>
-  :root {
-    --bg: #f7f8fa; --card: #ffffff; --text: #1d2430; --muted: #5b6575; --line: #e2e6ec;
-    --accent: #2f6fdb; --accent-soft: #e8f0fd; --green: #1f8a5b; --green-soft: #e4f5ec;
-    --amber: #b26a00; --amber-soft: #fdf2e1; --red: #c0392b; --red-soft: #fbe9e7; --code: #f1f3f6;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12161d; --card: #1a2029; --text: #e4e8ee; --muted: #9aa5b5; --line: #2b3340;
-      --accent: #6ea2ff; --accent-soft: #1d2b44; --green: #4cc38a; --green-soft: #17302a;
-      --amber: #f0a944; --amber-soft: #332714; --red: #ff7b6b; --red-soft: #3a1f1c; --code: #222a35;
-    }
-    figure img { background: #fff; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { background: linear-gradient(135deg, #1e3c72, #2f6fdb 60%, #3fa7d6); color: #fff; padding: 48px 24px 40px; }
-  header .wrap { max-width: 1100px; margin: 0 auto; }
-  header h1 { margin: 0 0 8px; font-size: 2.1rem; letter-spacing: -0.5px; }
-  header p { margin: 0; max-width: 780px; opacity: 0.92; font-size: 1.05rem; }
-  .pills { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
-          border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
-  nav { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
-  nav .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; display: flex; gap: 22px; overflow-x: auto; }
-  nav a { color: var(--muted); text-decoration: none; padding: 12px 0; white-space: nowrap; font-size: 0.93rem;
-          border-bottom: 2px solid transparent; }
-  nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
-  main { max-width: 1100px; margin: 0 auto; padding: 8px 24px 64px; }
-  section { margin-top: 44px; }
-  h2 { font-size: 1.5rem; margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
-  h3 { font-size: 1.15rem; margin: 26px 0 8px; }
-  h4 { font-size: 1rem; margin: 16px 0 6px; color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
-  .card + .card { margin-top: 14px; }
-  .grid { display: grid; gap: 16px; }
-  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  .figs { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
-  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .stat .v { font-size: 1.7rem; font-weight: 700; color: var(--accent); }
-  .stat .l { color: var(--muted); font-size: 0.9rem; }
-  code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 0.88em;
-         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
-  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; }
-  pre code { background: none; padding: 0; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.4px; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  tr.best td { background: var(--green-soft); }
-  table.coef th { text-transform: none; font-size: 0.92rem; }
-  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px;
-             border-radius: 0 10px 10px 0; margin: 14px 0; }
-  .callout.ok { border-color: var(--green); background: var(--green-soft); }
-  .callout.warn { border-color: var(--amber); background: var(--amber-soft); }
-  .callout.bad { border-color: var(--red); background: var(--red-soft); }
-  .callout b { display: block; margin-bottom: 2px; }
-  figure { margin: 0; }
-  figure img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; cursor: zoom-in; }
-  figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
-  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
-         background: var(--accent-soft); color: var(--accent); margin-left: 6px; vertical-align: middle; }
-  .tag.green { background: var(--green-soft); color: var(--green); }
-  .tag.amber { background: var(--amber-soft); color: var(--amber); }
-  .tag.red { background: var(--red-soft); color: var(--red); }
-  .step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-          border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.85rem; font-weight: 700; margin-right: 8px; }
-  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
-  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px;
-                 padding: 6px 14px; font: inherit; font-size: 0.9rem; cursor: pointer; }
-  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pane { display: none; } .pane.on { display: block; }
-  .math { overflow-x: auto; }
-  svg text { font-family: system-ui, sans-serif; }
-  .diagram { width: 100%; height: auto; }
-  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center;
-              justify-content: center; z-index: 20; cursor: zoom-out; padding: 20px; }
-  .lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 8px; }
-  .lightbox.on { display: flex; }
-  footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px; border-top: 1px solid var(--line); }
-</style>
+<link rel="stylesheet" href="../../../docs/style.css">
 </head>
 <body>
+<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="index.html" class="on">GSSAM</a><a href="../../converter_control/docs/index.html">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a></div></div>
 
 <header>
   <div class="wrap">
@@ -129,9 +49,11 @@ run_gssam_study</code></pre>
     <div class="card">
       <table>
         <tr><th>Setting</th><th>Values</th></tr>
-        <tr><td><code>converter</code></td><td><code>"Boost"</code>, <code>"Buck"</code>: the orientation (source on LV or on HV)</td></tr>
-        <tr><td><code>bidirectional</code></td><td>complementary gates, either orientation: the phase current can reverse, no DCM (IGBT + diode legs;
-          four cases Boost, Buck, BoostBidirectional, BuckBidirectional, <code>common/converter_mode.m</code>)</td></tr>
+        <tr><td><code>converter</code></td><td><code>"Boost"</code>, <code>"Buck"</code>, <code>"Bidirectional"</code> (complementary gates:
+          the phase current can reverse, no DCM; IGBT + diode legs; <code>common/converter_mode.m</code>)</td></tr>
+        <tr><td><code>lv_circuit</code>, <code>hv_circuit</code></td><td>the circuit on each side (<code>converter_params(conv, LV=, HV=)</code>):
+          one source (<code>"DC"</code>), one load (<code>"Resistor"</code>); the source side sets the power flow (Boost: LV, Buck: HV,
+          Bidirectional: either)</td></tr>
         <tr><td><code>load_model</code></td><td><code>"resistor"</code> (R<sub>load</sub> in A(d)) or <code>"current"</code> (measured I<sub>load</sub> as input)</td></tr>
         <tr><td><code>inductor_dict</code></td><td><code>"inductor_80uH"</code> (80 µH, 0.1 Ω: the test inductor)</td></tr>
         <tr><td><code>orders</code></td><td>harmonic orders to compare, default <code>[0 1 3 6 9 12]</code> (0: the averaged model)</td></tr>
@@ -142,8 +64,8 @@ run_gssam_study</code></pre>
   <div class="callout">
     <b>Where results go</b>
     <code>results/studies/&lt;config&gt;/&lt;yyyyMMdd_HHmmss&gt;/</code>: <code>study.mat</code>, <code>metrics.csv</code> and the figures,
-    with <code>&lt;config&gt;</code> = <code>&lt;converter&gt;[_bidir][_iload]_&lt;inductor&gt;_R&lt;R_load&gt;[_ode45]</code>, e.g.
-    <code>buck_bidir_iload_80uH_R1</code>. <code>replot_gssam_study("&lt;config&gt;/&lt;date_time&gt;")</code> redraws a saved study.
+    with <code>&lt;config&gt;</code> = <code>&lt;run_name(p)&gt;[_iload]_&lt;inductor&gt;_R&lt;R_load&gt;[_ode45]</code> (<code>run_name</code>: converter and side circuits), e.g.
+    <code>bidirectional_LV-resistor_HV-dc_iload_80uH_R1</code>. <code>replot_gssam_study("&lt;config&gt;/&lt;date_time&gt;")</code> redraws a saved study.
   </div>
 </section>
 
@@ -154,7 +76,7 @@ run_gssam_study</code></pre>
     <p>The converter has \(n = 3\) phases in parallel, each with its own inductor \(L\) (series resistance \(R_L\)) and switch leg;
        the inductors connect to the LV bus, the legs to the HV bus. One bus has the source, the other the load (\(R\) or a load
        current \(I_{\text{load}}\)) and its capacitor. Buses are named by side (<code>common/bus_sides.m</code>): boost: source
-       \(V_s = V_{LV}\), load-side voltage \(v = v_{HV}\), capacitance \(C = C_{HV}\) (also the bidirectional boost); buck and bidirectional buck: \(V_s = V_{HV}\),
+       \(V_s = V_{LV}\), load-side voltage \(v = v_{HV}\), capacitance \(C = C_{HV}\) (also the Bidirectional with the source on LV); buck and Bidirectional with the source on HV: \(V_s = V_{HV}\),
        \(v = v_{LV}\), \(C = C_{LV}\) (<code>p.V_LV</code> / <code>p.V_HV</code>, <code>p.C_LV</code>, <code>p.C_HV</code>;
        the source is not modelled: its voltage is a measured input, a disturbance, so its own bus capacitor does not enter). The states are the phase
        currents \(i_1,\dots,i_n\) and \(v\); the inputs are \(V_s\), the diode drop \(V_D\) and \(I_{\text{load}}\).</p>
@@ -167,7 +89,7 @@ run_gssam_study</code></pre>
     <p><b>One leg model for every case</b> (since 2026-12-02, <code>gssam_leg.m</code>). The leg is the same in all of them; three
        numbers say how it is connected and driven:</p>
     <table>
-      <tr><th>Field</th><th>Meaning</th><th>Boost</th><th>Buck</th><th>Bidir. boost</th><th>Bidir. buck</th></tr>
+      <tr><th>Field</th><th>Meaning</th><th>Boost</th><th>Buck</th><th>Bidir., source LV</th><th>Bidir., source HV</th></tr>
       <tr><td><code>src_lv</code></td><td>the source (a measured voltage, an input) is on LV, the state is \(v_{HV}\); 0: the reverse</td>
           <td>1</td><td>0</td><td>1</td><td>0</td></tr>
       <tr><td><code>i_dir</code></td><td>+1: phase current from LV to the switch node, −1: the reverse. In CCM it keeps this sign, so it
@@ -184,10 +106,10 @@ run_gssam_study</code></pre>
       \text{leg current into the load-side capacitor: } -i_{dir}\,z_i \text{ (LV)},\; i_{dir}\,h\,z_i \text{ (HV)}.
     \]</div>
     <p>The firmware's three PWM modes are the three gatings of this leg: low IGBT only, high IGBT only, complementary. The two
-       bidirectional orientations differ only in the connections (<code>src_lv</code>) and the current direction. Rewritten from the
+       Bidirectional power flows differ only in the connections (<code>src_lv</code>) and the current direction. Rewritten from the
        former per-converter rows (Boost / Buck, <code>p.switch_mode</code> NO / NC): the matrices are bit-identical in every case.
-       <code>p.d0</code>, <code>p.d1</code> are always the main switch's duty; the GSSAM gives \(u_i\) the duty \(d\), or \(1-d\) when
-       \(u_i\) is the other switch (complementary gates). The device that carries the
+       <code>p.d0</code> and the duty profile (<code>duty_profiles(p, "step")</code>) are the switched IGBT's duty (the low IGBT in the Bidirectional since 2026-12-03, d<sub>top</sub>
+       before); the GSSAM gives \(u_i\) the duty \(d\). The device that carries the
        phase current adds its on-resistance: \(R_{\text{closed}}\) while an IGBT conducts,
        \(R_{\text{open}}\) while a diode does (passed to <code>gssam_matrices</code> as <code>[R_L, R_closed, R_open]</code>). Written over \(u_i\):</p>
     <div class="math">\[
@@ -206,7 +128,7 @@ run_gssam_study</code></pre>
 
   <div class="tabs" data-group="conv1">
     <button class="on" data-pane="sw-boost">Boost</button><button data-pane="sw-buck">Buck</button>
-    <button data-pane="sw-sync">Bidirectional (buck / boost)</button>
+    <button data-pane="sw-sync">Bidirectional (source on HV / LV)</button>
   </div>
 
   <div class="pane on" id="sw-boost"><div class="card">
@@ -267,14 +189,14 @@ run_gssam_study</code></pre>
        \(V_D\) is a fixed value (<code>diode.Vf</code>) until IGBT datasheet data is available.</p>
     <p><b>Which switch is \(u_i\).</b> The ESP32 MCPWM (<code>MCPWM_ACTIVE_HIGH_COMPLIMENT_MODE</code>) builds both gates from
        output A, the low IGBT, whose pulse starts the period; the high gate is its complement. The GSSAM therefore describes the
-       bidirectional mode by the low IGBT: buck equations with <code>p.switch_mode = 1</code> (NC), \(u_i\) with duty
-       \(1-d\). With the high IGBT as \(u_i\) the comparison was a pure time shift (54.9 % I<sub>L</sub> ripple error).</p>
-    <p><b>Bidirectional boost</b> (source on LV, load on HV: the firmware's <code>PWM_MODE_COMPLEMENTARY</code>). The same leg with the
+       Bidirectional by the low IGBT: with the source on HV, buck equations with <code>p.switch_mode = 1</code> (NC), \(u_i\) with
+       duty \(d\) (\(1-d_{top}\)). With the high IGBT as \(u_i\) the comparison was a pure time shift (54.9 % I<sub>L</sub> ripple error).</p>
+    <p><b>Bidirectional with the source on LV</b> (source on LV, load on HV: the firmware's <code>PWM_MODE_COMPLEMENTARY</code>). The same leg with the
        sides swapped: for \(i_i &gt; 0\) it is the boost circuit (high diode while the low IGBT is off), and the reversed current flows
        through the high IGBT. The GSSAM uses the boost equations, with \(u_i\) the low IGBT, which in the boost is already the
        main switch (<code>p.switch_mode = 0</code>), duty \(1 - d_{top}\). It does not enter DCM: at R<sub>load</sub> = 30 Ω, low-IGBT
        duty 0.617 (SPS, 2026-12-02), the single-switch boost holds the phase current at zero for part of the period (DCM) while
-       the bidirectional boost goes to −0.27 A and back.</p>
+       the Bidirectional with the source on LV goes to −0.27 A and back.</p>
     <p><b>Dead time</b> (2 µs, firmware <code>PWM_DEADTIME_RED/FED = 20</code> × 100 ns). The MCPWM delays each turn-on by
        \(t_{dead}\): the low IGBT (output A, its pulse starts the period) turns on at \(t_{dead}\) and off at \(dT\) (\(d\) here the low
        duty), the high one turns on at \(dT + t_{dead}\) and off at the period start. In the two dead intervals both IGBTs are off and
@@ -284,18 +206,18 @@ run_gssam_study</code></pre>
     <table>
       <tr><th>\(i_L\) at \([0, t_{dead}]\) (min)</th><th>at \([dT, dT + t_{dead}]\) (max)</th><th>effective low state</th>
           <th>with the sign compensation</th></tr>
-      <tr><td>&gt; 0 (bidirectional boost, CCM)</td><td>&gt; 0</td><td>\([t_{dead}, dT]\): starts late</td><td>right width, \(t_{dead}\) late</td></tr>
-      <tr><td>&lt; 0 (bidirectional buck, CCM)</td><td>&lt; 0</td><td>\([0, dT + t_{dead}]\): ends late</td><td>exact</td></tr>
+      <tr><td>&gt; 0 (Bidirectional with the source on LV, CCM)</td><td>&gt; 0</td><td>\([t_{dead}, dT]\): starts late</td><td>right width, \(t_{dead}\) late</td></tr>
+      <tr><td>&lt; 0 (Bidirectional with the source on HV, CCM)</td><td>&lt; 0</td><td>\([0, dT + t_{dead}]\): ends late</td><td>exact</td></tr>
       <tr><td>&lt; 0 (light load: \(i_L\) crosses zero)</td><td>&gt; 0</td><td>\([0, dT]\): as commanded</td><td>width wrong by \(t_{dead}\)</td></tr>
     </table>
     <p style="margin-bottom:0">The simulated controller compensates by the sign of the measured (filtered) current,
        \(d_{top} = d - \operatorname{sign}(i_{L})\,t_{dead}/T\) (switching plants only; not in the firmware yet). It can only move the
-       falling edge of output A (the duty), the rising edge being fixed at the period start: exact in the bidirectional buck, where the
-       error is at that edge; in the bidirectional boost it restores the width but leaves the pulse \(t_{dead}\) late, which the GSSAM
+       falling edge of output A (the duty), the rising edge being fixed at the period start: exact in the Bidirectional with the source on HV, where the
+       error is at that edge; in the Bidirectional with the source on LV it restores the width but leaves the pulse \(t_{dead}\) late, which the GSSAM
        reproduces by starting its pulses \(t_{dead}\) later (<code>p.t_dead_shift</code>, CCM only, see step 4). When the current crosses
        zero within a period the dead time leaves the pulse as commanded and the sign compensation adds or removes \(t_{dead}\)
-       (0.04 of duty): at R<sub>load</sub> = 30 Ω the bidirectional boost ends at V<sub>HV</sub> = 33.4 V instead of ≈ 30.3 V. A per-edge
-       model (in the GSSAM, with DCM) and compensation (ramp instead of sign) are open (<code>TODO.md</code> items 2, 19).</p>
+       (0.04 of duty): at R<sub>load</sub> = 30 Ω the Bidirectional with the source on LV ends at V<sub>HV</sub> = 33.4 V instead of ≈ 30.3 V. A per-edge
+       model (in the GSSAM, with DCM) and compensation (ramp instead of sign) are open (<code>task_plan.md</code> #2, #19).</p>
   </div></div>
 
 </section>
@@ -364,7 +286,7 @@ run_gssam_study</code></pre>
 
   <div class="tabs" data-group="conv2">
     <button class="on" data-pane="hb-boost">Boost</button><button data-pane="hb-buck">Buck</button>
-    <button data-pane="hb-sync">Bidirectional (buck / boost)</button>
+    <button data-pane="hb-sync">Bidirectional (source on HV / LV)</button>
   </div>
 
   <div class="pane on" id="hb-boost"><div class="card math">\[
@@ -388,13 +310,13 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="hb-sync"><div class="card">
-    <p style="margin:0">With IGBT + diode legs the bidirectional buck has, in CCM, the same equations as the buck
+    <p style="margin:0">With IGBT + diode legs the Bidirectional with the source on HV has, in CCM, the same equations as the buck
        (same \(V_D\), \(R_c\), \(R_o\)): the same leg (step 1) with \(u_i\) = low IGBT, duty \(1-d\)
        (<code>src_lv</code> 0, <code>i_dir</code> −1, <code>u_low</code> 1). The difference, current reversal without
        DCM, is in the switching model only; the GSSAM keeps the \(i_i &gt; 0\) drop (see step 1).</p>
-    <p style="margin:8px 0 0">The bidirectional <b>boost</b> (source on LV, the firmware's <code>PWM_MODE_COMPLEMENTARY</code>;
+    <p style="margin:8px 0 0">The Bidirectional with the source <b>on LV</b> (the firmware's <code>PWM_MODE_COMPLEMENTARY</code>;
        added 2026-12-02, <code>common/converter_mode.m</code>) has the boost's equations (<code>src_lv</code> 1, <code>i_dir</code> +1,
-       <code>u_low</code> 1): \(u_i\) is already the low IGBT, with duty \(1-d_{top}\). Elsewhere on this page "bidirectional" is the bidirectional buck.
+       <code>u_low</code> 1): \(u_i\) is already the low IGBT, with duty \(d = 1-d_{top}\). Elsewhere on this page the study case is the Bidirectional with the source on HV.
        Dead time: in CCM the phase current is positive at both dead intervals, so the low IGBT's turn-on comes \(t_{dead}\)
        late and the controller's compensation keeps the width but not the position (step 1). The GSSAM starts its pulses
        \(t_{dead}\) later as well (<code>p.t_dead_shift</code>, set by <code>converter_params</code> for this case only, added to the
@@ -462,7 +384,7 @@ run_gssam_study</code></pre>
       <p style="margin:0">Periodic steady state at \(d_0\): \(\mathbf x_0 = -A^{-1}B\,\mathbf u\). The switching model starts from the GSSAM
         waveforms at \(t = 0\) (in <code>simulate_converter</code>, order <code>p.ic_order</code> = 12), otherwise each phase keeps a DC offset
         that decays only with \(L/R_L\). Order 3 (until 2026-11-30) rounded off the corner of the current triangle at \(t = 0\) (the
-        bidirectional period starts at the peak): every phase started 0.09 A low, a start-up bump of ≈ 5 ms. A smaller bump remains
+        Bidirectional (source on HV) period starts at the peak): every phase started 0.09 A low, a start-up bump of ≈ 5 ms. A smaller bump remains
         (accepted): the MCPWM's PWM blocks set each phase by <code>InitialDelay</code> and output 0 before it, so phases V and W miss
         the end of the period that began before \(t = 0\) (in complementary mode W's high gate is on for its first 33 µs). Fixes that
         add that pulse were exact but made the Simscape runs 15–80 % slower; the windowed metrics start after the bump has decayed.</p>
@@ -481,8 +403,8 @@ run_gssam_study</code></pre>
         <b>MCPWM</b> (variant per firmware PWM mode; complementary gates with 2 µs dead time) → <code>half_bridge_3ph</code> (the hardware
         power stage: three IGBT + antiparallel-diode legs, phase inductors, LV and HV bus capacitors, per-phase enable switches),
         with <b>LV side</b> / <b>HV side</b> variants: DC source or load resistor. Boost: source on LV, low IGBTs switched; buck: source on
-        HV, high IGBTs; bidirectional: the same sides with both IGBTs, \(d_{top} = d\) (bidirectional boost: source on LV, as the
-        firmware; bidirectional buck: source on HV, simulation only). Near-ideal devices (fixed \(V_D\) = <code>diode.Vf</code>,
+        HV, high IGBTs; Bidirectional: both IGBTs, \(d_{bot} = d\), \(d_{top} = 1-d\), source on LV (as the
+        firmware) or on HV (simulation only). Near-ideal devices (fixed \(V_D\) = <code>diode.Vf</code>,
         on-resistances, IGBT drop ≈ 0), so the differences come from the approximation. The controller sees the measurements through
         noise + RC filter (discrete, step T/30) + ADC (ZOH); the comparison uses the ideal continuous signals.
         The GSSAM runs on the same model with <code>plant = "GSSAM"</code> (ode45) or <code>"GSSAM_expint"</code> (exact step): the
@@ -507,7 +429,7 @@ run_gssam_study</code></pre>
 
   <div class="grid g3">
     <div class="card stat"><div class="v">0.26 %</div><div class="l">Inductor-current ripple error at order 12 (all four cases; 0.041 % at 45)</div></div>
-    <div class="card stat"><div class="v">1.09 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (bidirectional buck 0.64 %, boost and bidirectional boost 2.08 / 2.09 %)</div></div>
+    <div class="card stat"><div class="v">1.09 %</div><div class="l">Buck V<sub>LV</sub> ripple error at order 12 (Bidirectional with the source on HV 0.64 %, boost and Bidirectional with the source on LV 2.08 / 2.09 %)</div></div>
     <div class="card stat"><div class="v">≈ 210×</div><div class="l">Faster execution than Simscape: exact-step GSSAM (step T/3), order 12, 0.1 s (0.10 s against 21.7 s; SPS 9.6 s) – <a href="#benchmark">plant benchmark</a></div></div>
   </div>
 
@@ -515,8 +437,8 @@ run_gssam_study</code></pre>
   <div class="card">
     <table>
       <tr><th class="num">Order</th><th class="num">States</th>
-          <th class="num">Bidir. buck V<sub>LV</sub></th><th class="num">Buck V<sub>LV</sub></th>
-          <th class="num">Boost V<sub>HV</sub></th><th class="num">Bidir. boost V<sub>HV</sub></th><th class="num">I<sub>L</sub> (all four)</th></tr>
+          <th class="num">Bidir. (source HV) V<sub>LV</sub></th><th class="num">Buck V<sub>LV</sub></th>
+          <th class="num">Boost V<sub>HV</sub></th><th class="num">Bidir. (source LV) V<sub>HV</sub></th><th class="num">I<sub>L</sub> (all four)</th></tr>
       <tr><td class="num">0</td><td class="num">4</td><td class="num">33.2 %</td><td class="num">33.6 %</td><td class="num">29.1 %</td><td class="num">29.1 %</td><td class="num">28.9 %</td></tr>
       <tr><td class="num">1</td><td class="num">12</td><td class="num">33.2 %</td><td class="num">33.6 %</td><td class="num">29.1 %</td><td class="num">29.1 %</td><td class="num">5.73 %</td></tr>
       <tr><td class="num">3</td><td class="num">28</td><td class="num">7.66 %</td><td class="num">7.46 %</td><td class="num">13.6 %</td><td class="num">13.6 %</td><td class="num">2.17 %</td></tr>
@@ -531,11 +453,11 @@ run_gssam_study</code></pre>
       <tr><td class="num">45</td><td class="num">364</td><td class="num">0.46 %</td><td class="num">1.04 %</td><td class="num">0.42 %</td><td class="num">0.42 %</td><td class="num">0.041 %</td></tr>
     </table>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">RMS error of the ripple (y minus its period average centred on t, the same for both models) over the last periods, in % of the
-      switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, bidirectional), 3.8 A (boost); load-side bus voltage 57–59 µV (buck,
-      bidirectional, V<sub>LV</sub>), 3.8 mV (boost). Studies of 2026-12-02 with <code>interleaved_3ph_converter</code>, exact step T/3, gate-driver
-      delay in every plant, <code>p.ic_order</code> = 12, orders 0–45 (<code>boost_iload_80uH_R1/20261202_194415</code>,
-      <code>buck_iload_80uH_R1/20261202_194507</code>, <code>buck_bidir_iload_80uH_R1/20261202_194816</code>), identical to the deleted studies of 2026-12-01; figures from them.
-      Bidirectional boost: <code>boost_bidir_iload_80uH_R1/20261202_221939</code> (low-IGBT duties 0.617 → 0.383, the boost's; GSSAM pulses
+      switching ripple. Switching ripple: I<sub>L</sub> 1.9 A p-p (buck, Bidirectional (source on HV)), 3.8 A (boost); load-side bus voltage 57–59 µV (buck,
+      Bidirectional (source on HV), V<sub>LV</sub>), 3.8 mV (boost). Studies of 2026-12-02 with <code>interleaved_3ph_converter</code>, exact step T/3, gate-driver
+      delay in every plant, <code>p.ic_order</code> = 12, orders 0–45 (<code>boost_LV-dc_HV-resistor_iload_80uH_R1/20261202_194415</code>,
+      <code>buck_LV-resistor_HV-dc_iload_80uH_R1/20261202_194507</code>, <code>bidirectional_LV-resistor_HV-dc_iload_80uH_R1/20261202_194816</code>), identical to the deleted studies of 2026-12-01; figures from them.
+      Bidirectional with the source on LV: <code>bidirectional_LV-dc_HV-resistor_iload_80uH_R1/20261202_221939</code> (low-IGBT duties 0.617 → 0.383, the boost's; GSSAM pulses
       \(t_{dead}\) later, step 1), the boost's ripple errors within 0.03 %-points at every order.
       No limit of machine precision up to order 45. Without the delay in the GSSAM (duties 0.4 / 0.6) order 12 gave 0.70 / 1.01 / 1.65 % and
       I<sub>L</sub> 0.34 %; with it, still at 0.4 / 0.6, 0.53 / 0.96 / 1.50 % and 0.27 %.</p>
@@ -543,7 +465,7 @@ run_gssam_study</code></pre>
       amplitude of harmonic n goes with sin(nπd), which is zero at every multiple of 5 for 0.4 / 0.6, so the load-side voltage (multiples of 3
       only) had no 15th, 30th or 45th harmonic and the boost gained nothing at 12 → 15, 27 → 30, 42 → 45. Now |sin(nπd)| ≥ 0.066 up to
       n = 45 (≥ 0.135 on the multiples of 3).</p>
-    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Right after the step (order 12): V<sub>LV</sub> 2.99 % (bidirectional),
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Right after the step (order 12): V<sub>LV</sub> 2.99 % (Bidirectional (source on HV)),
       2.73 % (buck), V<sub>HV</sub> 1.44 % (boost). Until 2026-12-01 the buck read ≈ 195 % there: the GSSAM's ripple was y − y<sub>dc</sub>
       and the switching one y − (centred period average); while V<sub>LV</sub> curves after the step these differ by ≈ 0.14 mV, which was
       booked as ripple error and divided by the 74 µV final ripple. <code>compare_gssam</code> now uses the centred average on both sides.</p>
@@ -553,8 +475,8 @@ run_gssam_study</code></pre>
       plant: the Simscape Gate Driver blocks, the SPS MCPWM (<code>PWM_Shifter</code> mask <code>t_gate_delay</code>; a Transport Delay on the
       gates landed ≈ 1 µs late, on the next solver step) and the GSSAM (pulses start at t<sub>i</sub> + <code>p.t_gate_delay</code>).
       Remaining offset: &lt; 0.4 ns.</p>
-    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Bidirectional: IGBT + diode legs, GSSAM by the low IGBT
-      (NC), dead time compensated in the simulated controller; DC error before the step 0.4 µV, as the buck. Bidirectional boost: final DC
+    <p style="color:var(--muted);font-size:0.88rem;margin:6px 0 0">Bidirectional (source on HV): IGBT + diode legs, GSSAM by the low IGBT
+      (NC), dead time compensated in the simulated controller; DC error before the step 0.4 µV, as the buck. Bidirectional with the source on LV: final DC
       error 0.051 A (I<sub>L</sub>, of 21.7) and 10 mV (V<sub>HV</sub>), 5.5× and 6.8× the boost's (0.009 A, 1.5 mV); not investigated
       (candidates: the dead intervals' diode conduction, the compensation's sign from the filtered current). Boost and buck reproduce
       the studies of 2026-11-25 made with the previous separate switching models.</p>
@@ -562,22 +484,22 @@ run_gssam_study</code></pre>
 
   <h3>Comparison figures</h3>
   <div class="tabs" data-group="res">
-    <button class="on" data-pane="res-sync">Bidirectional buck</button><button data-pane="res-buck">Buck</button>
-    <button data-pane="res-boost">Boost</button><button data-pane="res-bboost">Bidirectional boost</button><button data-pane="res-time">Run time</button>
+    <button class="on" data-pane="res-sync">Bidirectional with the source on HV</button><button data-pane="res-buck">Buck</button>
+    <button data-pane="res-boost">Boost</button><button data-pane="res-bboost">Bidirectional with the source on LV</button><button data-pane="res-time">Run time</button>
   </div>
 
   <div class="pane on" id="res-sync"><div class="grid figs">
-    <figure><img src="img/bidir_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.383 → 0.617: averaged V<sub>LV</sub> and I<sub>L1</sub>. Right after the step the valley current reaches zero: the dead time then acts with the sign of the current at each edge and holds the valley near zero for ≈ 1.2 ms, which the GSSAM (no dead time) does not model.</figcaption></figure>
-    <figure><img src="img/bidir_IL.png" alt="Bidirectional inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM described by the low IGBT and the dead time compensated, the triangles line up.</figcaption></figure>
-    <figure><img src="img/bidir_Vout.png" alt="Bidirectional LV bus voltage"><figcaption>V<sub>LV</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
-    <figure><img src="img/bidir_errors.png" alt="Bidirectional error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_averaged.png" alt="Bidirectional averaged response"><figcaption>Duty step 0.383 → 0.617: averaged V<sub>LV</sub> and I<sub>L1</sub>. Right after the step the valley current reaches zero: the dead time then acts with the sign of the current at each edge and holds the valley near zero for ≈ 1.2 ms, which the GSSAM (no dead time) does not model.</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_IL.png" alt="Bidirectional inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM described by the low IGBT and the dead time compensated, the triangles line up.</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_Vout.png" alt="Bidirectional LV bus voltage"><figcaption>V<sub>LV</sub> over one period: the 60 kHz ripple (3 × f<sub>sw</sub>) appears from order 3.</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_errors.png" alt="Bidirectional error vs order"><figcaption>Ripple and DC error vs order.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-buck"><div class="grid figs">
     <figure><img src="img/buck_averaged.png" alt="Buck averaged response"><figcaption>After the step the phase current of the switching model is clamped at zero by the diode (DCM, ≈ 23 ms) while the CCM-only GSSAM swings negative; the two rejoin once the oscillation decays.</figcaption></figure>
     <figure><img src="img/buck_IL.png" alt="Buck inductor current"><figcaption>Phase-1 inductor current over one PWM period.</figcaption></figure>
     <figure><img src="img/buck_Vout.png" alt="Buck LV bus voltage"><figcaption>V<sub>LV</sub> over one period.</figcaption></figure>
-    <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the bidirectional mode.</figcaption></figure>
+    <figure><img src="img/buck_errors.png" alt="Buck error vs order"><figcaption>Ripple and DC error vs order: in steady state the same as the Bidirectional (source on HV).</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-boost"><div class="grid figs">
@@ -588,19 +510,19 @@ run_gssam_study</code></pre>
   </div></div>
 
   <div class="pane" id="res-bboost"><div class="grid figs">
-    <figure><img src="img/boost_bidir_averaged.png" alt="Bidirectional boost averaged response"><figcaption>Low-IGBT duty step 0.617 → 0.383 (d<sub>top</sub> 0.383 → 0.617): averaged V<sub>HV</sub> and I<sub>L1</sub>, as the boost.</figcaption></figure>
-    <figure><img src="img/boost_bidir_IL.png" alt="Bidirectional boost inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM pulses t<sub>dead</sub> later (the compensated switching model's low pulse) the triangles line up.</figcaption></figure>
-    <figure><img src="img/boost_bidir_Vout.png" alt="Bidirectional boost HV bus voltage"><figcaption>V<sub>HV</sub> over one period.</figcaption></figure>
-    <figure><img src="img/boost_bidir_errors.png" alt="Bidirectional boost error vs order"><figcaption>Ripple and DC error vs order: the boost's ripple errors.</figcaption></figure>
+    <figure><img src="img/bidirectional_lv_averaged.png" alt="Bidirectional with the source on LV averaged response"><figcaption>Low-IGBT duty step 0.617 → 0.383 (d<sub>top</sub> 0.383 → 0.617): averaged V<sub>HV</sub> and I<sub>L1</sub>, as the boost.</figcaption></figure>
+    <figure><img src="img/bidirectional_lv_IL.png" alt="Bidirectional with the source on LV inductor current"><figcaption>Phase-1 inductor current over one PWM period: with the GSSAM pulses t<sub>dead</sub> later (the compensated switching model's low pulse) the triangles line up.</figcaption></figure>
+    <figure><img src="img/bidirectional_lv_Vout.png" alt="Bidirectional with the source on LV HV bus voltage"><figcaption>V<sub>HV</sub> over one period.</figcaption></figure>
+    <figure><img src="img/bidirectional_lv_errors.png" alt="Bidirectional with the source on LV error vs order"><figcaption>Ripple and DC error vs order: the boost's ripple errors.</figcaption></figure>
   </div></div>
 
   <div class="pane" id="res-time"><div class="grid figs">
-    <figure><img src="img/bidir_timing.png" alt="Run time by part"><figcaption>Time of one run by part (bidirectional, exact step T/3, orders 1–45, 2026-12-02; mean of 10 timing runs, made before they were turned off). Execution: 0.06 s at order 1 to 0.60 s at 45, against 25.5 s for the switching model (43–450× faster); compile (12–24 s; 132 s and 96 s at the first run of each of the two sessions, orders 1 and 15) is nearly all of a GSSAM run. See also the <a href="#benchmark">plant benchmark</a>.</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_timing.png" alt="Run time by part"><figcaption>Time of one run by part (Bidirectional (source on HV), exact step T/3, orders 1–45, 2026-12-02; mean of 10 timing runs, made before they were turned off). Execution: 0.06 s at order 1 to 0.60 s at 45, against 25.5 s for the switching model (43–450× faster); compile (12–24 s; 132 s and 96 s at the first run of each of the two sessions, orders 1 and 15) is nearly all of a GSSAM run. See also the <a href="#benchmark">plant benchmark</a>.</figcaption></figure>
   </div></div>
 
   <h3 id="benchmark">Plant benchmark <span class="tag">2026-12-02 · <code>benchmark_plants.m</code></span></h3>
   <div class="card">
-    <p style="margin:0 0 10px">Every <b>Plant</b> variant of <code>interleaved_3ph_converter</code> on the study case (bidirectional buck, 80 µH,
+    <p style="margin:0 0 10px">Every <b>Plant</b> variant of <code>interleaved_3ph_converter</code> on the study case (Bidirectional with the source on HV, 80 µH,
       measured load current, duty step 0.383 → 0.617), 0.1 s simulated, one after the other in a fresh MATLAB session, CPU at full speed.
       Not the CasADi plant of <code>simulate_converter</code>: an averaged model, no ripple to compare, and the benchmark is about the ripple.
       Errors against Simscape, as in <code>compare_gssam</code>: DC error RMS over the whole run, ripple error RMS in the final window (% of the
@@ -628,24 +550,24 @@ run_gssam_study</code></pre>
     SPS now matches Simscape's ripple almost exactly (0.04 % on V<sub>LV</sub>): since 2026-12-01 both have the gate-driver delay; its DC error
     (39 mA, 6.3 mV) comes from the device details (snubbers, gate model). The GSSAM's DC error (0.26 A, 48 mV RMS over the whole run) is the same
     at every order and with both solvers, so it comes from the averaged model itself, not from the truncation: after the step the valley current
-    reaches zero (DCM in the buck, dead time acting with the current sign in the bidirectional mode; see below).</div>
+    reaches zero (DCM in the buck, dead time acting with the current sign in the Bidirectional (source on HV); see below).</div>
 
   <h3>Why the buck DC error is 30× the boost's</h3>
   <div class="card">
-    <p style="margin:0 0 10px">Whole-run DC error (order 12): buck and bidirectional V<sub>LV</sub> 48 mV, I<sub>L</sub> 0.26 A; boost
-      V<sub>HV</sub> 1.5 mV, I<sub>L</sub> 9 mA. It is not a parameter error in the buck equations (shared by the bidirectional mode): split
+    <p style="margin:0 0 10px">Whole-run DC error (order 12): buck and Bidirectional (source on HV) V<sub>LV</sub> 48 mV, I<sub>L</sub> 0.26 A; boost
+      V<sub>HV</sub> 1.5 mV, I<sub>L</sub> 9 mA. It is not a parameter error in the buck equations (shared by the Bidirectional (source on HV)): split
       by window, the buck's steady-state error is far below the boost's, and all of it sits in the 20 ms after the step.</p>
     <table>
-      <tr><th>DC error, RMS</th><th class="num">Boost V / I<sub>L</sub></th><th class="num">Buck V / I<sub>L</sub></th><th class="num">Bidirectional V / I<sub>L</sub></th></tr>
+      <tr><th>DC error, RMS</th><th class="num">Boost V / I<sub>L</sub></th><th class="num">Buck V / I<sub>L</sub></th><th class="num">Bidirectional (source on HV) V / I<sub>L</sub></th></tr>
       <tr><td>Before the step (5–20 ms)</td><td class="num">0.28 mV / 1.6 mA</td><td class="num">0.12 mV / 1.1 mA</td><td class="num">0.76 mV / 6.6 mA</td></tr>
       <tr class="best"><td>After the step (21–40 ms)</td><td class="num">0.38 mV / 1.4 mA</td><td class="num"><b>109 mV / 0.59 A</b></td><td class="num"><b>109 mV / 0.59 A</b></td></tr>
       <tr><td>Final (60–100 ms)</td><td class="num">0.36 mV / 1.4 mA</td><td class="num">0.3 µV / 5 µA</td><td class="num">0.3 µV / 4 µA</td></tr>
     </table>
     <p style="margin:10px 0 0">A wrong parameter (R<sub>L</sub>, on-resistances, diode V<sub>f</sub>, dead time or its compensation,
       gate-driver delay, source voltage) would leave a constant offset in steady state; the buck's is 1000× smaller than the boost's. After the
-      step the averaged current oscillates, and in the buck / bidirectional mode the phase current is small against its ripple (2.3 A average,
+      step the averaged current oscillates, and in the buck / Bidirectional (source on HV) the phase current is small against its ripple (2.3 A average,
       1.9 A p-p; boost 21.7 A, 3.8 A): the valley reaches zero (lowest I<sub>L</sub> 0 A in the buck, where the diode blocks: DCM;
-      −0.16 A in the bidirectional mode, where the dead time acts with the current sign; +7.95 A in the boost). The continuous-conduction
+      −0.16 A in the Bidirectional (source on HV), where the dead time acts with the current sign; +7.95 A in the boost). The continuous-conduction
       GSSAM keeps swinging to −1.2 A while the switching average stays near 0.8 A; the curves match until the valley reaches zero and rejoin
       after ≈ 30 ms. So the gap comes from the operating point, not from each converter's model (a boost at light load would show the same);
       confirmed with R<sub>load</sub> = 0.5 Ω (valley above zero: buck error ×17 smaller). The boost's own steady offset (0.36 mV, 1.4 mA)
@@ -658,7 +580,7 @@ run_gssam_study</code></pre>
     <p style="margin:0 0 10px">Truncation is not a boost-only problem: I<sub>L</sub> converges the same slowly in all three (0.26 % at
       order 12, 0.10 % at 24, 0.041 % at 45; its triangle has every harmonic). The load-side voltage ripple has only multiples of
       3·f<sub>sw</sub> (the phases cancel the rest), so it gains only at orders 3k: the boost V<sub>HV</sub> (sawtooth from the diode pulses)
-      falls until about order 36, then stays at 0.42–0.47 %; the buck and bidirectional V<sub>LV</sub> stop at a floor from order 12 / 15
+      falls until about order 36, then stays at 0.42–0.47 %; the buck and Bidirectional (source on HV) V<sub>LV</sub> stop at a floor from order 12 / 15
       (1.04 % / 0.46 %, ≈ 0.6 / 0.3 µV of 57 µV) that no order changes: not truncation, cause not verified.</p>
     <p style="margin:0 0 10px"><code>gssam_ops</code>, <code>gssam_order_gain</code> (figure <code>order_choice.png</code>, table
       <code>order_gain.csv</code> per study; since 2026-12-02): gain of each step = −Δ(final ripple error) / Δ(operations), in %-points per
@@ -676,12 +598,12 @@ run_gssam_study</code></pre>
       <tr><th></th><th class="num">V</th><th class="num">I<sub>L</sub></th><th class="num">Suggested</th></tr>
       <tr><td>Boost</td><td class="num">36</td><td class="num">24</td><td class="num">36</td></tr>
       <tr><td>Buck</td><td class="num">15</td><td class="num">24</td><td class="num">24</td></tr>
-      <tr><td>Bidirectional buck</td><td class="num">15</td><td class="num">24</td><td class="num">24</td></tr>
-      <tr><td>Bidirectional boost</td><td class="num">36</td><td class="num">24</td><td class="num">36</td></tr>
+      <tr><td>Bidirectional with the source on HV</td><td class="num">15</td><td class="num">24</td><td class="num">24</td></tr>
+      <tr><td>Bidirectional with the source on LV</td><td class="num">36</td><td class="num">24</td><td class="num">36</td></tr>
     </table>
     <p style="color:var(--muted);font-size:0.88rem;margin:10px 0 0">Studies of 2026-12-02, orders 0–45 (errors identical to the
-      2026-12-01 studies): the buck and bidirectional V<sub>LV</sub> reach their floor at 15, so I<sub>L</sub> decides; the boost
-      V<sub>HV</sub> keeps gaining to 36. With the earlier time-based criterion (2026-12-01) the suggestions were boost 33, buck 15, bidirectional 15. The gains are per Gflop of the study's run
+      2026-12-01 studies): the buck and Bidirectional (source on HV) V<sub>LV</sub> reach their floor at 15, so I<sub>L</sub> decides; the boost
+      V<sub>HV</sub> keeps gaining to 36. With the earlier time-based criterion (2026-12-01) the suggestions were boost 33, buck 15, Bidirectional (source on HV) 15. The gains are per Gflop of the study's run
       (0.1 s, one duty step): a longer run, or more duty updates, costs more per order, so the same threshold means less. Compile: ≈ 100–130 s
       at the first run of a session, then 2–36 s; Fast Restart does not shorten it further and accelerator mode gains less than the noise.</p>
   </div>
@@ -689,18 +611,18 @@ run_gssam_study</code></pre>
     <figure><img src="img/order_cost.png" alt="Cost of one run per order"><figcaption>Cost of one run per order (the same for the four cases: 6000 steps and 6 matrix updates in the 0.1 s study): total, steps (x = Φx + G<sub>0</sub>u + G<sub>1</sub>Δu, 2n² + 12n each) and matrix updates (one <code>expm</code> of n + 6 each time a phase takes a new duty), which dominate from order 12.</figcaption></figure>
     <figure><img src="img/boost_order_choice.png" alt="Boost: choice of the order"><figcaption>Boost: error against operations (log–log: diminishing returns; V<sub>HV</sub> flat from 15 to 21, then falling again to 36), and the gain of each step.</figcaption></figure>
     <figure><img src="img/buck_order_choice.png" alt="Buck: choice of the order"><figcaption>Buck: V<sub>LV</sub> at its floor (1.04 %) from 12, last gain above the threshold at 15; I<sub>L</sub> keeps gaining to 24.</figcaption></figure>
-    <figure><img src="img/bidir_order_choice.png" alt="Bidirectional: choice of the order"><figcaption>Bidirectional buck: V<sub>LV</sub> stops gaining after 15 (floor 0.46 %); I<sub>L</sub> keeps gaining to 24.</figcaption></figure>
-    <figure><img src="img/boost_bidir_order_choice.png" alt="Bidirectional boost: choice of the order"><figcaption>Bidirectional boost: the boost's curves (suggested 36; I<sub>L</sub> 24).</figcaption></figure>
+    <figure><img src="img/bidirectional_hv_order_choice.png" alt="Bidirectional: choice of the order"><figcaption>Bidirectional with the source on HV: V<sub>LV</sub> stops gaining after 15 (floor 0.46 %); I<sub>L</sub> keeps gaining to 24.</figcaption></figure>
+    <figure><img src="img/bidirectional_lv_order_choice.png" alt="Bidirectional with the source on LV: choice of the order"><figcaption>Bidirectional with the source on LV: the boost's curves (suggested 36; I<sub>L</sub> 24).</figcaption></figure>
   </div>
 
   <div class="callout ok"><b>Takeaways</b>
     Order 12 is the working choice until the threshold of the order criterion is agreed (at the default 0.05 %-point per Gflop it
-    suggests 24 for buck / bidirectional, 36 for the boost). The averaged (DC) values are the same at every order, and with
+    suggests 24 for buck / Bidirectional (source on HV), 36 for the boost). The averaged (DC) values are the same at every order, and with
     the device on-resistance in the GSSAM the steady-state DC error is below 1 µV.</div>
   <div class="callout warn"><b>Open points</b>
-    The GSSAM does not model zero current: DCM in the buck, the dead time in the bidirectional mode (the cause of its averaged
+    The GSSAM does not model zero current: DCM in the buck, the dead time in the Bidirectional (source on HV) (the cause of its averaged
     error after the step; with the step 0.383 → 0.617 the GSSAM current swings to −1.2 A and the whole-run I<sub>L</sub> DC error is 0.26 A)
-    · <code>gate_driver.t_delay</code> = 50 ns is the Simscape block default, not the real driver's · the buck / bidirectional
+    · <code>gate_driver.t_delay</code> = 50 ns is the Simscape block default, not the real driver's · the buck / Bidirectional (source on HV)
     V<sub>LV</sub> ripple floor (not truncation) is unexplained · the order-choice threshold (0.05 %-point per Gflop) is a default, to
     be agreed.</div>
 </section>
@@ -769,28 +691,9 @@ run_gssam_study</code></pre>
 
 </main>
 
-<footer>GSSAM · interleaved converter study · figures copied to <code>docs/img/</code> from <code>results/studies/*/20261202_19{4415,4507,4816}</code> (the run-time figure from the bidirectional one) and the benchmark from <code>results/benchmarks/20261202_174126</code></footer>
+<footer>GSSAM · interleaved converter study · figures copied to <code>docs/img/</code> from <code>results/studies/*/20261202_19{4415,4507,4816}</code> (the run-time figure from the Bidirectional (source on HV) one) and the benchmark from <code>results/benchmarks/20261202_174126</code></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
-<script>
-  const lb = document.getElementById('lb'), lbImg = lb.querySelector('img');
-  document.querySelectorAll('figure img').forEach(img => img.addEventListener('click', () => {
-    lbImg.src = img.src; lbImg.alt = img.alt; lb.classList.add('on');
-  }));
-  lb.addEventListener('click', () => lb.classList.remove('on'));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
-
-  // Tabs: each .tabs group switches the .pane elements named by its buttons
-  document.querySelectorAll('.tabs').forEach(group => {
-    const buttons = group.querySelectorAll('button');
-    buttons.forEach(b => b.addEventListener('click', () => {
-      buttons.forEach(o => { o.classList.remove('on'); document.getElementById(o.dataset.pane).classList.remove('on'); });
-      b.classList.add('on');
-      const pane = document.getElementById(b.dataset.pane);
-      pane.classList.add('on');
-      if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([pane]);
-    }));
-  });
-</script>
+<script src="../../../docs/site.js"></script>
 </body>
 </html>

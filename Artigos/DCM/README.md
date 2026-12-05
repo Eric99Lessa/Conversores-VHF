@@ -1,6 +1,6 @@
 # DCM modelling articles
 
-Reading list for the DCM modelling study (`TODO.md`, item 2): making the GSSAM follow the switching
+Reading list for the DCM modelling study (`task_plan.md`, #2): making the GSSAM follow the switching
 model when a phase current reaches zero (buck: true DCM with the diode legs; bidirectional: dead-time
 intervals carried by the diode of the current's sign). As in `../README.md`, the PDFs stay local
 (`*.pdf` is ignored by git); get them from the DOI or link.

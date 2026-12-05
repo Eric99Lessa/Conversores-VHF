@@ -7,7 +7,7 @@ function replot_gssam_study(study_dir, data)
 %   REPLOT_GSSAM_STUDY(stamp, data) uses data (fields gssam, sw, p, metrics)
 %   already in memory instead of loading the file (avoids a second copy).
 %   Each figure is closed right after it is saved, to limit memory use.
-%   Example: replot_gssam_study("buck_bidir_iload_80uH/20261125_060322")
+%   Example: replot_gssam_study("bidirectional_LV-resistor_HV-dc_iload_80uH_R1/20261202_194816")
 
     arguments
         study_dir (1,1) string

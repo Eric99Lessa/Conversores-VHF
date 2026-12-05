@@ -13,7 +13,7 @@ function [A, B] = gssam_matrices(d, order, p)
 %   p may also be the gssam_p of simulate_converter (numeric fields only, as the Simulink blocks
 %   that call this need): the fields of gssam_leg (src_lv, i_dir, u_low) and p.C.
 %   p.t_delay (optional, default 0) [s]: pulse delay (gate driver, plus the dead-time shift of the
-%   bidirectional boost, see simulate_converter); every switching
+%   Bidirectional with the source on LV, see simulate_converter); every switching
 %   edge comes t_delay after the PWM edge, so each pulse starts at t_i + t_delay
 %   (duty unchanged: the waveforms are shifted by t_delay).
 %   p.R_L is the inductor resistance, or [R_L, R_closed, R_open]:

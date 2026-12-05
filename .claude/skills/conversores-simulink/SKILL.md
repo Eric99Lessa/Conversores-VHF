@@ -31,14 +31,14 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 4. Audit:
    ```matlab
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
-   p = converter_params("Boost");                                    % "Buck"; Bidirectional=true (either)
+   p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
    % other plants: Plant="SPS" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default)
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
    Run the loop check in each configuration touched: plants Simscape, SPS, GSSAM, GSSAM_expint; Boost,
-   Buck, BoostBidirectional, BuckBidirectional; open loop and closed loop (PI, feedback
+   Buck, Bidirectional with the source on LV and on HV; open loop and closed loop (PI, feedback
    linearization, observer on).
 5. Project-wide: `run_model_audit` (`Matlab/simulink_audit/`, see its README) regenerates
    `report.md` / `findings.csv` for every model; `open` findings are problems. Exceptions go in
@@ -79,8 +79,8 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 ## Names
 
 - **Bus quantities by side, never in/out**: `V_LV`, `V_HV`, `C_LV`, `C_HV`, `I_LV`, `I_HV`
-  (`common/bus_sides.m`). Boost orientation: source on LV, load on HV; Buck orientation: source on
-  HV, load on LV (single switch or bidirectional alike).
+  (`common/bus_sides.m`). The source side comes from the side circuits of `p` (`p.lv_circuit`,
+  `p.hv_circuit`); converters "Boost" (source on LV), "Buck" (on HV), "Bidirectional" (either).
 - Phase currents `IL` (vector) and `IL_U`, `IL_V`, `IL_W`; phases **U, V, W** in that order
   (U at 0, V at T/3, W at 2T/3, as the firmware). Leg blocks `High U`, `Low U`, `L_U`,
   `Enable U`, `Gate driver high U`; gate tags `D_Utop`, `D_Ubot`.
@@ -88,22 +88,22 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   `sensor_noise` + ZOH), `duty` (`D_bot`, `D_top`), `inputs` (GSSAM: `d`, `u`). The `meas`
   element names are the result fields of `simulate_converter` (`res.V_HV`, ...); every plant
   produces the same `meas` (conventions of `half_bridge_3ph`).
-- Duty: `d` is the main switch's duty (low IGBT in boost, high IGBT in buck); bidirectional (either
-  orientation) d = d_top, d_bot = 1 − d; MCPWM output A drives the LOW IGBT.
+- Duty: `d` is the switched IGBT's duty (low IGBT in the Boost and the Bidirectional, d_top = 1 − d
+  in the Bidirectional; high IGBT in the Buck); MCPWM output A drives the LOW IGBT.
 
 ## Parameters and data
 
 - Component values: data dictionaries `Matlab/components/*.sldd`, linked through
   `components.sldd` (`use_components(p)`, per-phase `deviation` from `component_deviation`).
 - Run values: `p` (`converter_params`), plus the variables `simulate_converter` sets
-  (`plant`, `lv_side`, `hv_side`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL0`, `V_LV0`, `V_HV0`, `ac_source`, `zip_load`; for the GSSAM
+  (`plant`, `lv_side`, `hv_side`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL_ref_profile`, `IL0`, `V_LV0`, `V_HV0`, `ac_source`, `zip_load`; for the GSSAM
   also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
 - Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
   update variants), `lv_side`, `hv_side` = "Source" | "Load" (resistor), plus "Generator"
-  (3-phase generator + diode rectifier, LV only), "Variac" (the same blocks fed by the 220 V / 60 Hz
+  (3-phase generator + diode rectifier), "Variac" (the same blocks fed by the 220 V / 60 Hz
   grid through a variac, `variac.sldd`; source values in the workspace struct `ac_source`) and "ZIP" (ZIP load, `+side_circuits/zip_load.ssc`),
-  from `p.source_circuit` / `p.load_circuit`. Every circuit is in one shared file,
+  from `p.lv_circuit` / `p.hv_circuit` ("DC" -> "Source", "Resistor" -> "Load"). Every circuit is in one shared file,
   `simulink/side_circuit.slx` (mask parameters `circuit`, `V_dc`), instanced as the Simscape plant's
   LV side / HV side (`lv_side`, `hv_side`) and, in the GSSAM plant, as Inputs u / Circuits / Source
   side and Load side (`source_circuit`, `load_circuit`; `gssam_inputs` = "Constant" | "Circuits":

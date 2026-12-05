@@ -194,23 +194,3 @@ function [c_val, c_der] = savgol_coeffs(m, d, x_eval, dx)
     c_val = v_val.' * B;
     c_der = v_der.' * B;
 end
-
-function [c_val, c_der] = alg_est_coeffs(m, x_eval, dx)
-    if nargin < 3
-        dx = 1;
-    end
-
-    t_int = 2*m*dx;
-    taus_int = 0:dx:t_int;
-    w_int = [1 2*ones(1, 2*m - 1) 1];
-    
-    f_int = (2*t_int- 3.*taus_int);
-    aux_int = w_int.*f_int;
-    c_val = (2/(t_int^2))*(dx/2)*aux_int;
-    
-    f_int = (t_int - 2.*taus_int);
-    aux_int = w_int.*f_int;
-    c_der = (-6/(t_int^3))*(dx/2)*aux_int;
-    
-    c_val = c_val + c_der*x_eval;
-end

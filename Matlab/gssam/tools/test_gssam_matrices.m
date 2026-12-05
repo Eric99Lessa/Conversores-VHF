@@ -50,7 +50,9 @@ res2.err_A = nan(height(cases), 1); res2.err_B = res2.err_A; res2.ok = false(hei
 syms VD I_load L R_L R_load T real
 for c = 1:height(cases)
     q = p;
-    q.converter = cases.converter(c); q.switch_mode = cases.switch_mode(c);
+    q.converter = cases.converter(c); q.switch_mode = cases.switch_mode(c);   % the model's flow
+    sides = ["DC", "Resistor"];                       % source on LV (Boost flow) or on HV
+    [q.lv_circuit, q.hv_circuit] = deal(sides(1 + (q.converter == "Buck")), sides(2 - (q.converter == "Buck")));
     [source_side, load_side] = bus_sides(q);          % symbols of interleavedConverterModel
     q.("V_" + source_side) = 12;
     V_src = sym("V_" + source_side, 'real');  C = sym("C_" + load_side, 'real');

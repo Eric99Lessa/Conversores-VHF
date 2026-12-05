@@ -1,17 +1,19 @@
 function p = converter_params(converter, options)
 %CONVERTER_PARAMS Converter and test parameters of every simulation (all plants of simulate_converter,
 %   control design, component dictionaries).
-%   p = CONVERTER_PARAMS() for the boost, CONVERTER_PARAMS("Buck") for the buck.
-%   CONVERTER_PARAMS(..., Bidirectional=true): complementary gate signals (both
-%   switches of each leg driven), so the phase current can reverse and the
-%   converter never enters DCM; p.bidirectional = true. Either orientation:
-%   CONVERTER_PARAMS("Boost", Bidirectional=true) has the source on LV (the firmware's
-%   PWM_MODE_COMPLEMENTARY), CONVERTER_PARAMS("Buck", Bidirectional=true) on HV
-%   (simulation only). See converter_mode. The legs are IGBTs with
-%   antiparallel diodes (as the hardware): an IGBT conducts only collector ->
-%   emitter, so while the current keeps its sign the circuit is the same as with
-%   one switch driven (same VD, R_closed, R_open). The GSSAM does not model the
-%   sign change of the drop when a phase current crosses zero (light load).
+%   p = CONVERTER_PARAMS(converter, LV=, HV=): converter "Boost" | "Buck" | "Bidirectional"
+%   (p.converter: the gating, the firmware's three PWM modes: only the low IGBTs, only the high
+%   IGBTs, or both IGBTs of each leg, complementary) and the circuit connected to each side
+%   (p.lv_circuit, p.hv_circuit): one source, "DC" (ideal DC source), "Generator" or "Variac"
+%   (source_circuits), and one load, "Resistor" (p.R_load) or "ZIP". Where the source is sets the power
+%   flow (converter_mode(p).flow, bus_sides(p)): Boost needs the source on LV and Buck on HV
+%   (as the firmware); Bidirectional takes either (source on HV: simulation only). Defaults:
+%   Boost and Bidirectional LV="DC", HV="Resistor"; Buck LV="Resistor", HV="DC".
+%   Bidirectional: complementary gate signals, so the phase current can reverse and the
+%   converter never enters DCM. The legs are IGBTs with antiparallel diodes (as the hardware):
+%   an IGBT conducts only collector -> emitter, so while the current keeps its sign the circuit
+%   is the same as with one switch driven (same VD, R_closed, R_open). The GSSAM does not model
+%   the sign change of the drop when a phase current crosses zero (light load).
 %   Every value used by the GSSAM models and by the switching model
 %   (simulink/interleaved_3ph_converter.slx, Simscape plant built on half_bridge_3ph.slx)
 %   comes from this struct, so both always describe the same circuit.
@@ -27,45 +29,67 @@ function p = converter_params(converter, options)
 %   used by the GSSAM.
 %
 %   Side circuits (every plant: Simscape, SPS, GSSAM, CasADi averaged; see simulate_converter):
-%     CONVERTER_PARAMS(..., SourceCircuit="Generator"): the source is the 3-phase generator +
-%       diode rectifier (generator.sldd, rectifier.sldd; boost orientation only: the generator is
-%       on LV) instead of the ideal DC source. p.rpm (generator speed) is set so that the
-%       no-load rectified voltage is the source voltage p.V_LV: sqrt(2)*K_e*rpm - 2*Vf = V_LV
+%     CONVERTER_PARAMS(..., LV="Generator"): the source is the 3-phase generator +
+%       diode rectifier (generator.sldd, rectifier.sldd; either side, as HV=) instead of the ideal DC source.
+%       p.rpm (generator speed) is set so that the no-load rectified voltage is the source voltage
+%       V_src (p.V_LV or p.V_HV): sqrt(2)*K_e*rpm - 2*Vf = V_src
 %       (K_e: line-line RMS EMF per rpm). Under load the bus sags (generator R, L, diodes).
-%     CONVERTER_PARAMS(..., SourceCircuit="Variac"): the source is the 3-phase grid through a
+%     CONVERTER_PARAMS(..., LV="Variac"): the source is the 3-phase grid through a
 %       3-phase variac + the same diode rectifier (the generator's circuit with the variac's
-%       values, variac.sldd: 220 V line-line, 60 Hz, ideal; boost orientation only). Fixed
+%       values, variac.sldd: 220 V line-line, 60 Hz, ideal; either side). Fixed
 %       position p.variac_ratio (output / input voltage), by default the one whose no-load
-%       rectified voltage is p.V_LV: sqrt(2)*ratio*V_ll_rms - 2*Vf = V_LV (12 V: ratio ~0.046).
-%     CONVERTER_PARAMS(..., LoadCircuit="ZIP"): ZIP load instead of the resistor
+%       rectified voltage is V_src: sqrt(2)*ratio*V_ll_rms - 2*Vf = V_src (12 V: ratio ~0.046).
+%     CONVERTER_PARAMS(..., HV="ZIP") (or LV="ZIP"): ZIP load instead of the resistor
 %       (simulink/+side_circuits/zip_load.ssc), p.zip = fractions [z i p] (sum 1) of the
 %       nominal power taken as constant conductance, constant current and constant power,
 %       V0 / P0 (NaN: the initial load-side voltage and the power the resistor p.R_load takes
 %       there, so the run starts in the same steady state as with the resistor) and V_min_frac
 %       (below V_min_frac*V0 the I and P parts are conductances: finite current down to 0 V).
-%     The fields p.source_circuit / p.load_circuit exist only when not the default ("DC",
-%     "Resistor"), so runs saved before still match.
 %
-%   Bus voltages and capacitances are named by side (bus_sides): the source
-%   voltage is p.V_LV in the boost and p.V_HV in the buck (bidirectional: by orientation);
-%   the GSSAM uses the capacitance of the load side (p.C_HV in the boost, p.C_LV
-%   in the buck).
+%   Bus voltages and capacitances are named by side (bus_sides): the source voltage is p.V_LV
+%   or p.V_HV (the source side); the GSSAM uses the capacitance of the load side.
 
     arguments
-        converter (1,1) string {mustBeMember(converter, ["Boost", "Buck"])} = "Boost"
-        options.Bidirectional (1,1) logical = false
+        converter (1,1) string {mustBeMember(converter, ["Boost", "Buck", "Bidirectional"])} = "Boost"
+        options.LV (1,1) string {mustBeMember(options.LV, ["", "DC", "Generator", "Variac", "Resistor", "ZIP"])} = ""
+        options.HV (1,1) string {mustBeMember(options.HV, ["", "DC", "Generator", "Variac", "Resistor", "ZIP"])} = ""
         options.Inductor (1,1) string = "inductor_80uH"
         options.Capacitor (1,1) string = "capacitor"
         options.Diode (1,1) string = "diode"
         options.IGBT (1,1) string = "igbt"
         options.GateDriver (1,1) string = "gate_driver"
-        options.SourceCircuit (1,1) string {mustBeMember(options.SourceCircuit, ["DC", "Generator", "Variac"])} = "DC"
-        options.LoadCircuit (1,1) string {mustBeMember(options.LoadCircuit, ["Resistor", "ZIP"])} = "Resistor"
     end
 
-    %% Converter
-    p.converter = converter;    % "Boost" or "Buck"
-    p.switch_mode = 0;          % 0 = NO, 1 = NC (see common/enums.m)
+    %% Converter and side circuits
+    p.converter = converter;    % "Boost" | "Buck" | "Bidirectional" (gating)
+    p.lv_circuit = options.LV;  % circuit on each side (bus_sides)
+    p.hv_circuit = options.HV;
+    if p.lv_circuit == ""
+        p.lv_circuit = "DC";
+        if converter == "Buck" || ismember(p.hv_circuit, source_circuits())
+            p.lv_circuit = "Resistor";
+        end
+    end
+    if p.hv_circuit == ""
+        p.hv_circuit = "Resistor";
+        if ~ismember(p.lv_circuit, source_circuits())
+            p.hv_circuit = "DC";
+        end
+    end
+    if ismember(p.lv_circuit, source_circuits()) == ismember(p.hv_circuit, source_circuits())
+        error("converter_params:sides", "One side needs a source and the other a load (LV %s, HV %s).", ...
+              p.lv_circuit, p.hv_circuit);
+    end
+    [source_side, ~, source_circuit, load_circuit] = bus_sides(p);
+    if converter == "Boost" && source_side ~= "LV"
+        error("converter_params:flow", "The Boost needs its source on LV (firmware).");
+    elseif converter == "Buck" && source_side ~= "HV"
+        error("converter_params:flow", "The Buck needs its source on HV (firmware).");
+    end
+    % GSSAM switching function u = the switched IGBT. NO (0): u = 1 closes the main switch of the
+    % flow (low IGBT LV -> HV, high HV -> LV); NC (1): u = 1 opens it, the complementary mode with
+    % the source on HV, where u is the low IGBT (see common/enums.m, gssam_leg)
+    p.switch_mode = double(converter == "Bidirectional" && source_side == "HV");
     p.n_phases = 3;
 
     % Components (Simulink data dictionaries): IGBT + antiparallel diode per switch
@@ -96,33 +120,30 @@ function p = converter_params(converter, options)
     p.T_ctrl = 1/p.f_ctrl;      % [s]   duty is held (zero-order hold) between updates
 
     %% Operating point and test
-    source_side = bus_sides(converter);
-    p.("V_" + source_side) = 12;% [V]   source voltage: p.V_LV (boost) or p.V_HV (buck)
+    p.("V_" + source_side) = 12;% [V]   source voltage: p.V_LV or p.V_HV (the source side)
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
-    p.d0     = 0.383;           % duty before the step (all phases), of the main switch (low IGBT
-    p.d1     = 0.617;           %   in the boost, high IGBT in the buck; d_top in both bidirectional
-                                %   orientations); duty after the step.
-                                %   The GSSAM switching function u has duty d, or 1 - d in the
-                                %   bidirectional mode (u = low IGBT, d = d_top; converter_mode).
-                                %   ~1 - 1/phi and 1/phi (golden ratio), not 0.4 / 0.6: the
-                                %   amplitude of harmonic n goes with sin(n*pi*d), which is 0 at
+    p.d0     = 0.383;           % duty of the switched IGBT (all phases): low IGBT in the Boost and the
+                                %   Bidirectional (d_top = 1 - d), high IGBT in the Buck; the GSSAM
+                                %   switching function u has this duty (converter_mode). Held for the
+                                %   whole run unless p.duty_profile is set (duty_profiles; the GSSAM
+                                %   study's step: 0.383 -> 0.617 at 20 ms). Bidirectional with the
+                                %   source on HV: 1 - 0.383 (the buck's operating point, d_top 0.383)
+                                %   0.383 / 0.617 ~1 - 1/phi and 1/phi (golden ratio), not 0.4 / 0.6:
+                                %   the amplitude of harmonic n goes with sin(n*pi*d), which is 0 at
                                 %   every multiple of 5 for d = 0.4 / 0.6 (harmonics 15, 30, 45
                                 %   of the load voltage missing). Here |sin(n*pi*d)| >= 0.066 up
                                 %   to n = 45 (since 2026-12-01)
     % Test length follows the plant speed: with the 80 uH / 0.1 Ohm inductor the LC resonance
-    % is ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step.
-    t_before = 0.02;            % [s] steady state before the step
+    % is ~280 Hz, damping ~0.35, L/R_L = 0.8 ms -> settled ~10 ms after the step. The steps
+    % (duty_profiles, controller_settings) are at 20 ms: 20 ms of steady state first.
     p.t_end  = 0.1;             % [s]
-    p.t_step = t_before + p.T/2;% [s] not on a sample instant on purpose: every model applies
-                                %     the new duty at the next duty update (k*T_ctrl). A step
-                                %     exactly on a sample instant is ambiguous in floating point.
 
     %% Switching model initial state (simulate_converter, switching plants)
     p.ic_order = 12;            % GSSAM order whose periodic steady state at t = 0 sets the initial
                                 %   inductor currents and load-side voltage of the switching runs.
                                 %   3 until 2026-11-30: it rounded off the triangle's corner at t = 0
-                                %   (bidirectional: IL 0.09 A low, a start-up bump of ~5 ms)
+                                %   (Bidirectional: IL 0.09 A low, a start-up bump of ~5 ms)
 
     %% Simulation limits and logging (GSSAM plants)
     p.max_run_time = [120 1500];% [s] wall-time limit of one GSSAM run at order 1 and at order 10
@@ -154,7 +175,7 @@ function p = converter_params(converter, options)
     % n independent readings is var/n (std/sqrt(n)); the ripple is not reduced by it (the
     % readings span much less than a PWM period).
     p.adc_samples = 4;          % ADC_SAMPLES_PER_CH (config.h)
-    p.adc_noise_counts = 3;     % [counts] std of one reading. PLACEHOLDER, not measured
+    p.adc_noise_counts = 12;    % [counts] std of one reading (averaged: IL 0.1 A, V_LV 0.19 V, V_HV 0.28 V). PLACEHOLDER, not measured
     adc_lsb.LV = 0.031158767346203;   % [V/count] calibration.h ADC_LIN_COEFF1 (below ADC_THR)
     adc_lsb.HV = 0.046537663880674;   % [V/count]
     adc_lsb.IL = 0.016355301309278;   % [A/count]
@@ -187,27 +208,19 @@ function p = converter_params(converter, options)
     p.expint_dense_pts = 400;   % points per period when rebuilding the waveforms between
                                 %   steps inside the comparison windows (expint_dense_output)
 
-    %% Side circuits (only when not the default: runs saved before still match)
-    if options.SourceCircuit == "Generator"
-        if source_side ~= "LV"
-            error("converter_params:generatorSide", "The generator is on LV: boost orientation only.");
-        end
-        p.source_circuit = "Generator";
+    %% Side circuits
+    V_src = p.("V_" + source_side);
+    if source_circuit == "Generator"
         p.components.generator = read_component("generator", "generator");
         p.components.rectifier = read_component("rectifier", "rectifier");
-        p.rpm = (p.V_LV + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.generator.K_e);  % [rpm]
+        p.rpm = (V_src + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.generator.K_e);  % [rpm]
     end
-    if options.SourceCircuit == "Variac"
-        if source_side ~= "LV"
-            error("converter_params:variacSide", "The variac + rectifier is on LV: boost orientation only.");
-        end
-        p.source_circuit = "Variac";
+    if source_circuit == "Variac"
         p.components.variac = read_component("variac", "variac");
         p.components.rectifier = read_component("rectifier", "rectifier");
-        p.variac_ratio = (p.V_LV + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.variac.V_ll_rms);
+        p.variac_ratio = (V_src + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.variac.V_ll_rms);
     end
-    if options.LoadCircuit == "ZIP"
-        p.load_circuit = "ZIP";
+    if load_circuit == "ZIP"
         p.zip = struct('fractions', [1 1 1]/3, ... % [z i p] of the nominal power, sum 1
                        'V0', NaN, ...             % [V] nominal voltage (NaN: initial load voltage)
                        'P0', NaN, ...             % [W] nominal power (NaN: V0^2/R_load)
@@ -215,32 +228,28 @@ function p = converter_params(converter, options)
     end
 
     %% Bidirectional: complementary gate signals
-    if options.Bidirectional
-        p.bidirectional = true;     % only then, so runs saved before still match
+    if converter == "Bidirectional"
         % The GSSAM switching function u is the low IGBT, whose pulse starts the period as
-        % the MCPWM output A; u has duty 1 - d (p.d0/p.d1 stay d_top). Boost: u = 1 closes
-        % the main switch (NO, switch_mode 0, as the single-switch boost). Buck: u = 1 opens
-        % the main (high) switch: NC
-        p.switch_mode = double(converter == "Buck");
-        if converter == "Boost"
-            % same low-IGBT duties as the single-switch boost (the same operating points):
-            % d_top = 1 - 0.383 -> 1 - 0.617
-            [p.d0, p.d1] = deal(1 - p.d0, 1 - p.d1);
+        % the MCPWM output A; p.d0 is its duty (d_top = 1 - d). Source on LV: the
+        % single-switch boost's duty (the same operating point); source on HV: the buck's,
+        % d_top 0.383
+        if source_side == "HV"
+            p.d0 = 1 - p.d0;
         end
         p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (switching model
                                     %   only; firmware PWM_DEADTIME_RED/FED = 20). The GSSAM has none
-        if converter == "Boost"
-            % [s] delay of the GSSAM pulses (on top of t_gate_delay), bidirectional boost only.
-            % Each turn-on comes t_dead after its PWM edge; in the boost orientation the phase
+        if source_side == "LV"
+            % [s] delay of the GSSAM pulses (on top of t_gate_delay), source on LV only.
+            % Each turn-on comes t_dead after its PWM edge; with the source on LV the phase
             % current is positive (LV -> switch node) at both dead intervals, so the high diode
             % conducts in both: the low state starts t_dead late and ends on time. The
             % controller's compensation (d_top - sign(IL)*t_dead/T, switching plants) restores the
             % width by moving the falling edge, so the switching model's low pulse is the
-            % commanded one t_dead later. In the buck orientation the current is negative at both
+            % commanded one t_dead later. With the source on HV the current is negative at both
             % dead intervals (low diode): the low state ends t_dead late and the compensation
             % removes exactly that, no shift. Valid in CCM only (the current keeps its sign at
             % both edges); at light load the edges differ and the sign compensation is wrong
-            % (TODO.md items 18, 19)
+            % (task_plan.md #18, #19)
             p.t_dead_shift = p.t_dead;
         end
     end

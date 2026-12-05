@@ -14,18 +14,17 @@ function res = simulate_converter(p, options)
 %                     averaged model (order 0 of interleavedConverterModel) + the sensor RC filters,
 %                     integrated by CasADi (CVODES) with the duty held (see casadi_run below)
 %   The first four are the Plant variants of simulink/interleaved_3ph_converter.slx.
-%   The converter mode comes from p (converter_mode): the orientation p.converter "Boost" (source
-%   on LV, load on HV) or "Buck" (source on HV, load on LV; workspace strings lv_side, hv_side),
-%   and the gating "Single" (only the main switch: low IGBTs in the
-%   boost, high IGBTs in the buck) or "Complementary" (converter_params(..., Bidirectional=true):
-%   both IGBTs of each leg, d_top = d, dead time p.t_dead; workspace string gating "Low" | "High" |
-%   "Complementary", the firmware's PWM modes). Four cases: Boost, Buck,
-%   BoostBidirectional (the firmware's PWM_MODE_COMPLEMENTARY) and BuckBidirectional
-%   (simulation only).
+%   The converter comes from p (converter_params, converter_mode): p.converter "Boost" (only the
+%   low IGBTs), "Buck" (only the high IGBTs) or "Bidirectional" (both IGBTs of each leg, d_top =
+%   1 - d, dead time p.t_dead): workspace strings gating "Low" | "High" | "Complementary", the
+%   firmware's PWM modes; and the circuit on each side, p.lv_circuit / p.hv_circuit (workspace
+%   strings lv_side, hv_side), whose source side sets the power flow (Boost: source on LV, Buck:
+%   on HV, Bidirectional: either; on HV simulation only).
 %
 %   Every run starts in the periodic steady state of duty p.d0 (from the GSSAM: of order
 %   p.ic_order for a switching plant, evaluated at t = 0, see below; of order Order for a GSSAM
-%   plant) and applies the duty command (p.duty_profile, or the step p.d0 -> p.d1 at p.t_step).
+%   plant) and applies the duty command: p.duty_profile (duty_profiles, e.g. the step of the
+%   GSSAM study), or p.d0 held for the whole run.
 %   Common results: res.plant, res.ctrl (Controller settings used), res.sim_time (wall time of
 %   sim() [s] = init_time + exec_time + overhead), res.init_time (compile), res.exec_time (solver).
 %
@@ -37,7 +36,7 @@ function res = simulate_converter(p, options)
 %     load-side bus voltage, from the GSSAM of order p.ic_order (12). Starting every phase at the
 %     average current instead leaves a per-phase DC offset that decays only with L/R_L; a low
 %     order rounds off the corner of the current triangle at t = 0 (order 3: IL 0.09 A low in
-%     bidirectional mode, whose period starts at the peak), which also leaves an offset of the
+%     Bidirectional, whose period starts at the peak), which also leaves an offset of the
 %     average. SPS starts at t = p.T_ctrl (see below); res.t starts there.
 %
 %   CasADi plant: res.t (every p.T_ctrl), res.IL, res.V_LV, res.V_HV, res.adc as the switching
@@ -74,18 +73,18 @@ function res = simulate_converter(p, options)
 %
 %   Options:
 %   Controller=ctrl: the model's Controller settings (controller_settings; default open loop,
-%     duty step p.d0 -> p.d1). With a closed-loop ctrl the current reference steps at p.t_step
-%     from ctrl.IL_ref0, the average phase current of the initial steady state (set here), to
-%     ctrl.IL_ref1.
+%     the duty command above). With a closed-loop ctrl the current reference follows
+%     ctrl.IL_ref_profile, whose first value ctrl.IL_ref0 is set here to the average phase
+%     current of the initial steady state (bumpless start).
 %   SimulationInputOnly=true: return the Simulink.SimulationInput, with every variable set,
 %     without simulating (e.g. for audit_simulink_model's algebraic-loop check).
 %   LoadCurrent=struct('t', t, 'I', I_load) (GSSAM plants): the load is the current I_load(t)
 %     (an input of the GSSAM, e.g. measured in the switching model) instead of the resistor
 %     p.R_load, which is removed from A(d) (R_load = Inf). The initial state is the steady state
 %     at duty p.d0 with the current I_load(0). Default (empty struct): resistor p.R_load.
-%   Side circuits (p.source_circuit: "Generator" | "Variac", p.load_circuit: "ZIP", from
-%     converter_params(..., SourceCircuit=,
-%     LoadCircuit=); SideCircuits=true forces them with the default DC source and resistor): the
+%   Side circuits (p.lv_circuit / p.hv_circuit other than the DC source and the resistor:
+%     "Generator" | "Variac", "ZIP", from converter_params(..., LV=, HV=); SideCircuits=true
+%     forces them with the DC source and the resistor too): the
 %     Simscape and SPS plants connect them to their buses (LV side / HV side, the shared
 %     simulink/side_circuit.slx, domain "Simscape" / "SPS"; the SPS ZIP load sees the bus voltage
 %     through the lag p.sps_zip_tau, which breaks the algebraic loop of the SPS network).
@@ -132,7 +131,8 @@ function res = simulate_converter(p, options)
     end
 
     plant = options.Plant;
-    circuits = options.SideCircuits || isfield(p, 'source_circuit') || isfield(p, 'load_circuit');
+    [~, ~, src_circuit, load_circuit] = bus_sides(p);
+    circuits = options.SideCircuits || src_circuit ~= "DC" || load_circuit ~= "Resistor";
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
         error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
     end
@@ -162,7 +162,8 @@ function res = simulate_converter(p, options)
 
     % gssam_matrices arguments, numeric only (a Simulink parameter): the leg (gssam_leg: source
     % side, current direction, which IGBT u drives) and C, the load-side bus capacitance
-    % Pulse delay: gate driver, plus the dead time's shift of the bidirectional boost (p.t_dead_shift,
+    % Pulse delay: gate driver, plus the dead time's shift of the Bidirectional with the source on
+    % LV (p.t_dead_shift,
     % converter_params: the compensated switching plant's low pulse starts t_dead late in CCM)
     t_delay = p.t_gate_delay;
     if isfield(p, 't_dead_shift')
@@ -173,7 +174,6 @@ function res = simulate_converter(p, options)
                      'n', n_states, 'n_basis', n_basis, 'n_phases', p.n_phases);
     gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
     gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
-    mode = converter_mode(p);
     leg = gssam_leg(p);
     gssam_p.src_lv = leg.src_lv;                    % source on LV (state V_HV) or on HV (state V_LV)
     gssam_p.i_dir = leg.i_dir;                      % current states i_dir*IL
@@ -195,8 +195,7 @@ function res = simulate_converter(p, options)
     end
 
     % Start in the periodic steady state of the initial duty
-    d_u = mode.u_duty(p.d0);                        % duty of u (complementary: 1 - d_top)
-    [A, B] = gssam_matrices(d_u*ones(p.n_phases, 1), order, gssam_p);
+    [A, B] = gssam_matrices(p.d0*ones(p.n_phases, 1), order, gssam_p);   % u has duty d
     x0 = -A\(B*[source_voltage(p); p.VD; I0]);
 
     ctrl = options.Controller;
@@ -233,7 +232,13 @@ function res = simulate_converter(p, options)
         simIn = simIn.setVariable("gssam_p", gssam_p);
         simIn = simIn.setVariable("x0", x0);
         simIn = simIn.setVariable("I_load_ts", I_load_ts);
-        windows = gssam_windows(p);
+        t_change = [];                            % ripple logged around the first change
+        if ctrl.mode ~= 0
+            t_change = ctrl.IL_ref_profile.t(2);  %   closed loop: of the reference
+        elseif isfield(p, 'duty_profile') && numel(p.duty_profile.t) > 1
+            t_change = p.duty_profile.t(2);       %   open loop: of the duty
+        end
+        windows = gssam_windows(p, t_change);
         if ~isempty(options.LogWindows)
             windows.log = options.LogWindows;     % e.g. [0 p.t_end]: the ripple over the whole run
         end
@@ -305,7 +310,7 @@ function res = simulate_converter(p, options)
                 order, n_states, solver_str, p.t_end, max_run_time);
     else
         fprintf("  Switching model (%s, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
-                plant, converter_mode(p).name, p.t_end, p.f_sw/1e3);
+                plant, run_name(p), p.t_end, p.f_sw/1e3);
     end
     t_sim = tic;
     out = sim(simIn);
@@ -392,29 +397,28 @@ function res = controller_results(res, out, p, ctrl)
 %                  times the control direction)
 %     V_LV, V_HV   bus voltages the laws used
 %     D_bot, D_top the duties written (after the limits and the dead-time compensation)
-%     duty         the main switch's duty: D_bot in the boost mode (pwm_mode 0), D_top otherwise
-%     IL_ref       the reference per phase (results' direction): ctrl.IL_ref0, then ctrl.IL_ref1
-%                  from p.t_step
+%     duty         the switched IGBT's duty: D_top in the buck mode (pwm_mode 1), D_bot otherwise
+%     IL_ref       the reference per phase (results' direction): ctrl.IL_ref_profile at est.t
     n = p.n_phases;
     est.t = out.x_est.Time(:);
     X = as_rows(out.x_est.Data, numel(est.t));
-    est = controller_estimate(est, X, n, ctrl, p);
+    est = controller_estimate(est, X, n, ctrl);
     est.D_bot = as_rows(out.duty.D_bot.Data, numel(est.t));
     est.D_top = as_rows(out.duty.D_top.Data, numel(est.t));
-    est.duty = est.D_top;
-    if converter_mode(p).pwm_mode == 0
-        est.duty = est.D_bot;
+    est.duty = est.D_bot;
+    if converter_mode(p).pwm_mode == 1
+        est.duty = est.D_top;
     end
     res.est = est;
 end
 
-function est = controller_estimate(est, X, n, ctrl, p)
+function est = controller_estimate(est, X, n, ctrl)
 %CONTROLLER_ESTIMATE Currents, voltages and reference of res.est from the controller's x_est
 %   (rows: [IL (control direction); V_LV; V_HV; ...]) at the instants est.t.
     est.IL = ctrl.ref_sign*X(:, 1:n);
     est.V_LV = X(:, n + 1);
     est.V_HV = X(:, n + 2);
-    est.IL_ref = ctrl.IL_ref0 + (est.t >= p.t_step - 1e-12)*(ctrl.IL_ref1 - ctrl.IL_ref0);
+    est.IL_ref = reference_at(ctrl, est.t);
 end
 
 function res = gssam_results(res, out, p, gssam_p, windows, expint)
@@ -461,11 +465,10 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
 %     lv_side, hv_side
 %                what each bus is connected to (the LV side / HV side variants of the
-%                switching plants), from the source side of p (bus_sides) and its side
-%                circuits: "Source" (ideal DC source), "Generator" (3-phase generator +
-%                diode rectifier, LV only; p.source_circuit), "Variac" (the same circuit fed by
-%                the grid through a variac, LV only), "Load" (resistor p.R_load) or "ZIP" (ZIP
-%                load, p.load_circuit)
+%                switching plants), from p.lv_circuit / p.hv_circuit: "Source" (ideal DC
+%                source, "DC"), "Generator" (3-phase generator + diode rectifier),
+%                "Variac" (the same circuit fed by the grid through a variac), "Load"
+%                (resistor p.R_load, "Resistor") or "ZIP" (ZIP load)
 %     ac_source, zip_load
 %                block values of those circuits (always set): ac_source.V_ll_rms (line-line RMS
 %                voltage), .f [Hz], .R, .L (per phase) of the 3-phase source behind the
@@ -475,9 +478,13 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %                modes (PWM_MODE_BOOST drives the low IGBTs, PWM_MODE_BUCK the high ones,
 %                PWM_MODE_COMPLEMENTARY both), from p (gssam_leg: which IGBT u drives)
 %     pwm_mode   the Controller's mode (converter_mode), the firmware's PWM mode: 0 boost, 1 buck,
-%                2 complementary (either orientation; the load side is ctrl.load_hv)
-%     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 is set here to the
-%                average phase current of the initial state (bumpless closed-loop start)
+%                2 complementary (either flow; the load side is ctrl.load_hv)
+%     ctrl       Controller settings (controller_settings); ctrl.IL_ref0 (the first value of
+%                ctrl.IL_ref_profile) is set here to the average phase current of the initial
+%                state (bumpless closed-loop start)
+%     IL_ref_profile
+%                current reference per phase (block IL_ref, From Workspace, held between
+%                points): ctrl.IL_ref_profile
 %     t_dead     dead time of the complementary gates (p.t_dead) for a switching plant
 %                (Simscape or SPS) with complementary gating; 0 for a GSSAM plant (no dead time in the model, so the
 %                Controller's dead-time compensation is off)
@@ -485,8 +492,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %     duty_profile
 %                duty command of the main switch (block Duty, From Workspace, held between
 %                points): p.duty_profile = struct('t', t, 'd', d) (t column [s], d one row per
-%                time, 1 or n_phases columns) if p has it, else the duty step p.d0 -> p.d1 at
-%                p.t_step
+%                time, 1 or n_phases columns; duty_profiles) if p has it, else p.d0
 %     IL0, V_LV0, V_HV0
 %                initial values (inductor currents as measured, LV -> switch node; bus voltages;
 %                sensor filters) from the GSSAM state x0 (current states i_dir*IL) (n_basis = 2*order + 1): its waveforms at t = 0 for a
@@ -504,10 +510,10 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     end
 
     mode = converter_mode(p);
-    if p.n_phases ~= 3 || p.switch_mode ~= double(mode.name == "BuckBidirectional")
+    if p.n_phases ~= 3 || p.switch_mode ~= double(mode.gating == "Complementary" && mode.flow == "Buck")
         error("simulate_converter:unsupported", ...
               "interleaved_3ph_converter is 3-phase, with switch_mode 0 (NO), or 1 (NC) in the " + ...
-              "bidirectional buck (GSSAM described by the low IGBT).");
+              "Bidirectional with the source on HV (GSSAM described by the low IGBT).");
     end
     t_dead = 0;
     if mode.gating == "Complementary" && ismember(plant, ["Simscape", "SPS"])
@@ -523,7 +529,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
         IL0 = X0(1, 1:p.n_phases);
         V_load0 = X0(1, end);
     end
-    ctrl.IL_ref0 = mean(X0(1, 1:p.n_phases));         % average phase current (GSSAM sign)
+    ctrl = with_initial_reference(ctrl, mean(X0(1, 1:p.n_phases)));   % average phase current (GSSAM sign)
     leg = gssam_leg(p);
     IL0 = leg.i_dir*IL0;                              % as measured: LV -> switch node
     [source_side, load_side] = bus_sides(p);
@@ -535,13 +541,12 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = Simulink.SimulationInput("interleaved_3ph_converter");
     simIn = simIn.setVariable("p", p);
     simIn = simIn.setVariable("plant", plant);
-    side.(source_side) = "Source";
-    side.(load_side) = "Load";
-    if isfield(p, 'source_circuit')
-        side.(source_side) = p.source_circuit;      % "Generator" | "Variac"
-    end
-    if isfield(p, 'load_circuit')
-        side.(load_side) = p.load_circuit;          % "ZIP"
+    variant = dictionary(["DC", "Resistor"], ["Source", "Load"]);   % the model's variant names
+    for s = ["LV", "HV"]
+        side.(s) = p.(lower(s) + "_circuit");
+        if isKey(variant, side.(s))
+            side.(s) = variant(side.(s));
+        end
     end
     simIn = simIn.setVariable("lv_side", side.LV);
     simIn = simIn.setVariable("hv_side", side.HV);
@@ -563,6 +568,8 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("t_dead", t_dead);
     simIn = simIn.setVariable("T_pwm", p.T);
     simIn = simIn.setVariable("duty_profile", duty_profile_of(p));
+    simIn = simIn.setVariable("IL_ref_profile", from_workspace(ctrl.IL_ref_profile.t, ...
+                                                               ctrl.IL_ref_profile.v, p.n_phases));
     simIn = simIn.setVariable("IL0", IL0);
     simIn = simIn.setVariable("V_LV0", V0.LV);
     simIn = simIn.setVariable("V_HV0", V0.HV);
@@ -577,13 +584,11 @@ function a = ac_source_values(p)
 %   impedance_option: the Simscape block's source impedance option, 0 (none, ideal source) when R
 %   and L are 0, else 4 (series R and L). Placeholder values without either (block inactive).
     a = struct('V_ll_rms', 0, 'f', 60, 'R', 0, 'L', 0, 'impedance_option', 0);
-    if ~isfield(p, 'source_circuit')
-        return
-    end
-    if p.source_circuit == "Generator"
+    [~, ~, src_circuit] = bus_sides(p);
+    if src_circuit == "Generator"
         g = p.components.generator;
         a = struct('V_ll_rms', g.K_e*p.rpm, 'f', g.pole_pairs*p.rpm/60, 'R', g.R, 'L', g.L, 'impedance_option', 4);
-    elseif p.source_circuit == "Variac"
+    elseif src_circuit == "Variac"
         v = p.components.variac;
         a = struct('V_ll_rms', p.variac_ratio*v.V_ll_rms, 'f', v.f, 'R', v.R, 'L', v.L, 'impedance_option', 4);
     end
@@ -598,7 +603,8 @@ function z = zip_load_values(p, V_load0)
 %   load-side voltage (DC) and the power of the resistor p.R_load there. Without a ZIP load:
 %   placeholder values (the block is then inactive).
     z = struct('V0', 1, 'P0', 0, 'z', 1, 'i', 0, 'p', 0, 'V_min', 0.5, 'w_sps', 1);
-    if ~isfield(p, 'load_circuit') || p.load_circuit ~= "ZIP"
+    [~, ~, ~, load_circuit] = bus_sides(p);
+    if load_circuit ~= "ZIP"
         return
     end
     V0 = p.zip.V0;
@@ -615,19 +621,29 @@ end
 
 function prof = duty_profile_of(p)
 %DUTY_PROFILE_OF From Workspace structure of the duty command (held between the points).
+    prof = from_workspace(0, p.d0, p.n_phases);       % no profile: p.d0 for the whole run
     if isfield(p, 'duty_profile')
-        t = p.duty_profile.t(:);
-        d = p.duty_profile.d;
-        if size(d, 2) == 1
-            d = repmat(d, 1, p.n_phases);
-        end
-    else
-        t = [0; p.t_step];
-        d = [p.d0; p.d1]*ones(1, p.n_phases);
+        prof = from_workspace(p.duty_profile.t, p.duty_profile.d, p.n_phases);
     end
-    prof.time = t;
-    prof.signals.values = d;
-    prof.signals.dimensions = p.n_phases;
+end
+
+function prof = from_workspace(t, v, n)
+%FROM_WORKSPACE From Workspace structure of a profile: t points, v one row per point (1 or n columns).
+    prof.time = t(:);
+    prof.signals.values = v.*ones(1, n);
+    prof.signals.dimensions = n;
+end
+
+function ctrl = with_initial_reference(ctrl, IL_ref0)
+%WITH_INITIAL_REFERENCE The reference starts at the initial state's current (bumpless start).
+    ctrl.IL_ref0 = IL_ref0;
+    ctrl.IL_ref_profile.v(1, :) = IL_ref0;
+end
+
+function ref = reference_at(ctrl, t)
+%REFERENCE_AT Current reference per phase at the instants t (rows), held between the profile's points.
+    i = discretize(t(:), [ctrl.IL_ref_profile.t; Inf]);   % last point at or before t
+    ref = ctrl.IL_ref_profile.v(i, :);
 end
 
 function [IL, V_load] = waveforms_at_t0(x, n_basis, n_phases)
@@ -748,25 +764,25 @@ function res = casadi_run(p, ctrl, circuits)
 %CASADI_RUN The firmware controller on the CasADi averaged plant, one control period per step.
 %   Each period k: ADC = sensor filter outputs + noise; control_task(d_cmd, IL_ref, ADC) ->
 %   D_bot, D_top; one CVODES step of p.T_ctrl with the model input u held. The duty command
-%   d_cmd follows p.duty_profile or the step p.d0 -> p.d1 (duty_profile_of, as the model's
-%   block Duty); the reference steps from ctrl.IL_ref0 (the initial state's mean current) to
-%   ctrl.IL_ref1 at p.t_step. The run starts in the averaged steady state of the duty command
+%   d_cmd follows p.duty_profile or p.d0 (duty_profile_of, as the model's block Duty); the
+%   reference follows ctrl.IL_ref_profile from ctrl.IL_ref0 (the initial state's mean current),
+%   as the model's block IL_ref. The run starts in the averaged steady state of the duty command
 %   at t = 0.
     setup_casadi();
     mode = converter_mode(p);
-    converter = mode.name;
+    converter = run_name(p);
     fprintf("  CasADi plant (%s): building the averaged model...\n", converter);
     t_run = tic;
     prof = duty_profile_of(p);
     d_cmd_at = @(t) prof.signals.values(find(prof.time <= t, 1, 'last'), :).';   % held between points
-    cp = casadi_plant(mode, p, circuits, mode.u_duty(d_cmd_at(0)));
+    cp = casadi_plant(mode, p, circuits, d_cmd_at(0));
     res.init_time = toc(t_run);
     n = cp.n;  Ts = p.T_ctrl;
     pwm_mode = mode.pwm_mode;
 
-    % Initial state: steady state of the duty command at t = 0 (model input u: complementary 1 - d_top)
-    x = cp.x0(mode.u_duty(d_cmd_at(0)));
-    ctrl.IL_ref0 = mean(x(1:n));          % control direction = GSSAM sign
+    % Initial state: steady state of the duty command at t = 0 (the duty of the model input u)
+    x = cp.x0(d_cmd_at(0));
+    ctrl = with_initial_reference(ctrl, mean(x(1:n)));   % control direction = GSSAM sign
     sd = struct('IL', sqrt(p.var_IL/p.adc_samples), 'LV', sqrt(p.var_LV/p.adc_samples), ...
                 'HV', sqrt(p.var_HV/p.adc_samples));   % std of the averaged ADC reading
     rng(1);                               % fixed seed, as the model's noise blocks
@@ -776,7 +792,7 @@ function res = casadi_run(p, ctrl, circuits)
     X = zeros(N + 1, numel(x));  X(1, :) = x.';
     Z = zeros(N, n + 2);                  % ADC samples [IL (measured direction), V_LV, V_HV]
     D = zeros(N, n);                      % duty of the main switch
-    REF = zeros(N, 1);
+    REF = zeros(N, size(ctrl.IL_ref_profile.v, 2));
     XE = [];  TL = zeros(N, 2);  TS = zeros(N, 2*n);
     clear control_task                    % reset the controller state (persistent variables)
     fprintf("  CasADi plant (%s): simulating %.3f s (%d control periods)...\n", converter, p.t_end, N);
@@ -789,8 +805,8 @@ function res = casadi_run(p, ctrl, circuits)
         if cp.src_state
             V.(cp.source_side) = x(cp.i_sens(n + 2)) + sd.(cp.source_side)*randn;
         end
-        ref = ctrl.IL_ref0 + (tk >= p.t_step)*(ctrl.IL_ref1 - ctrl.IL_ref0);
-        [D_bot, D_top, xe, ~, tl, ts] = control_task(d_cmd_at(tk), ref*ones(n, 1), V.LV, V.HV, IL_adc, ...
+        ref = reference_at(ctrl, tk);
+        [D_bot, D_top, xe, ~, tl, ts] = control_task(d_cmd_at(tk), (ref.*ones(1, n)).', V.LV, V.HV, IL_adc, ...
                                                      pwm_mode, 0, p.T, ctrl);
         if k == 1
             XE = zeros(N, numel(xe));
@@ -800,8 +816,8 @@ function res = casadi_run(p, ctrl, circuits)
         x = full(r.xf);
         X(k + 1, :) = x.';
         Z(k, :) = [IL_adc.', V.LV, V.HV];
-        D(k, :) = (pwm_mode == 0)*D_bot.' + (pwm_mode ~= 0)*D_top.';   % main switch: d_top unless boost
-        REF(k) = ref;
+        D(k, :) = (pwm_mode ~= 1)*D_bot.' + (pwm_mode == 1)*D_top.';   % switched IGBT: d_top in the buck
+        REF(k, :) = ref;
     end
     res.exec_time = toc(t_exec);
     res.sim_time = toc(t_run);
@@ -823,7 +839,7 @@ function res = casadi_run(p, ctrl, circuits)
     res.IL_ref = REF;
     res.x_est = XE;
     est.t = t(1:N);                           % what the controller used (as controller_results)
-    est = controller_estimate(est, XE, n, ctrl, p);
+    est = controller_estimate(est, XE, n, ctrl);
     est.IL_ref = REF;
     est.duty = D;
     res.est = est;
@@ -836,15 +852,15 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %   as CasADi functions, for casadi_run.
 %   plant = CASADI_PLANT(mode, p, circuits, u0), mode = converter_mode(p), p from converter_params /
 %   current_test_point (component values from the data dictionaries), circuits: the side circuits
-%   of p (p.source_circuit / p.load_circuit) are modelled, u0: the initial duty of u (sizes the
+%   of p (p.lv_circuit / p.hv_circuit) are modelled, u0: the initial duty of u (sizes the
 %   ZIP load when p.zip.V0 / P0 are NaN, as simulate_converter does for the other plants).
 %
 %   Model: interleavedConverterModel(n, 0, ...) (order 0 = the averaged model, the same
 %   symbolic model as the GSSAM), with the inductor resistance R_L and the diode drop VD, not the
 %   switch resistances of the GSSAM (R_closed, R_open), and no dead time (as the GSSAM plants of
 %   interleaved_3ph_converter: the controller runs with t_dead = 0).
-%   Bidirectional: the model of the orientation with u = low IGBT = 1 - d_top (buck:
-%   switch_mode = 1, NC; boost: switch_mode = 0, as the single-switch boost).
+%   The model of the power flow mode.flow (source on LV: "Boost", on HV: "Buck"); Bidirectional:
+%   u = low IGBT (source on HV: switch_mode = 1, NC; on LV: 0, as the single-switch boost).
 %   Side circuits, averaged:
 %     load    resistor p.R_load, or ZIP (zip_current of the load voltage; the resistor removed)
 %     source  constant voltage, or a 3-phase source + diode rectifier (LV; generator or variac,
@@ -860,10 +876,10 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %             line-line voltage A*cos(th) (A = sqrt(2)*V_LL,rms, |th| <= pi/6) exceeds B = V_src +
 %             2*Vf, I_g = 3/(pi*R_eq)*(2*A*sin(a) - 2*B*a), a = min(acos(B/A), pi/6), R_eq =
 %             2*R + 2*R_on; no-load voltage the peak A - 2*Vf
-%   States x = [xp; xs], xp = [IL (n, GSSAM sign: boost LV -> switch node, buck toward the load);
+%   States x = [xp; xs], xp = [IL (n, GSSAM sign: flow LV -> HV: LV -> switch node, HV -> LV: toward the load);
 %   V_load; (generator: V_src; I_g)], xs = the sensor RC filters of every xp (cutoff p.f_sensor,
-%   as sensor_noise). The input u (n) is the duty of the model's switching function: boost and
-%   bidirectional D_bot, buck D_top.
+%   as sensor_noise). The input u (n) is the duty of the model's switching function: Boost and
+%   Bidirectional D_bot, Buck D_top.
 %
 %   plant.F      CasADi integrator over one control period p.T_ctrl (CVODES), input u held
 %                (ZOH): r = plant.F('x0', x, 'p', u); x_next = full(r.xf) (two statements:
@@ -873,13 +889,13 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %   plant.n, plant.source_side, plant.load_side, plant.V_src (constant source voltage, the initial
 %   one with a generator), plant.src_state (the source voltage is a state, xp(n + 2)),
 %   plant.i_sens (indices of the sensor outputs of xp in x), plant.sign_meas (measured current =
-%   sign_meas*state: +1 boost orientation, -1 buck orientation, as sensor_noise's IL0),
+%   sign_meas*state: +1 source on LV, -1 source on HV, as sensor_noise's IL0),
 %   plant.u_of(D_bot, D_top) (the model input from the controller's duties).
 
     import casadi.*
     n = p.n_phases;
-    model_conv = mode.converter;
-    [src, ld] = bus_sides(model_conv);
+    model_conv = mode.flow;
+    [src, ld, src_circuit, load_circuit] = bus_sides(p);
     X_dot = interleavedConverterModel(n, 0, model_conv, p.switch_mode, true);
     X = sym('X', [n + 1, 1]);  d = sym('d', [n, 1]);
     pars = [sym('L'), sym('R_L'), sym('VD'), sym("C_" + ld), sym("V_" + src), sym('R_load'), sym('I_load')];
@@ -887,9 +903,9 @@ function plant = casadi_plant(mode, p, circuits, u0)
     V_src = source_voltage(p);
 
     ac = ac_source_values(p);
-    gen = circuits && isfield(p, 'source_circuit') && ismember(p.source_circuit, ["Generator", "Variac"]);
+    gen = circuits && ismember(src_circuit, ["Generator", "Variac"]);
     ind = gen && ac.L > 0;                       % bridge current I_g a state (source inductance)
-    zip_on = circuits && isfield(p, 'load_circuit') && p.load_circuit == "ZIP";
+    zip_on = circuits && load_circuit == "ZIP";
     m = n + 1 + gen + ind;                       % plant states
     xp = SX.sym('xp', m);
     u = SX.sym('u', n);
@@ -967,7 +983,7 @@ function plant = casadi_plant(mode, p, circuits, u0)
     plant.i_sens = m + (1:m).';
     plant.sign_meas = 1 - 2*(model_conv == "Buck");
     if mode.u_low
-        plant.u_of = @(D_bot, D_top) D_bot;     % u = low IGBT (boost, bidirectional)
+        plant.u_of = @(D_bot, D_top) D_bot;     % u = low IGBT (Boost, Bidirectional)
     else
         plant.u_of = @(D_bot, D_top) D_top;     % buck: high IGBT
     end
@@ -977,10 +993,10 @@ function x = steady_state(rf, u0, n, V_src, mode, extra)
     % initial guess: ideal conversion ratio, current 1 A per phase (u0: duty of u); extra: the
     % guess of the source states (generator), empty without. Returns [xp; xp] (sensor filters at
     % the same values) when extra is given or the model has no source states, xp alone for rf0
-    if mode.converter == "Boost"
+    if mode.flow == "Boost"
         V0 = V_src/(1 - mean(u0));               % u = low IGBT
     elseif mode.u_low
-        V0 = V_src*(1 - mean(u0));               % bidirectional buck: u = low IGBT
+        V0 = V_src*(1 - mean(u0));               % Bidirectional, source on HV: u = low IGBT
     else
         V0 = V_src*mean(u0);
     end

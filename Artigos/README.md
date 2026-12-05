@@ -14,4 +14,4 @@ by git, because this repo is public and most are publisher copies); get them fro
 | `smallSignalBoostConverterModel.pdf` | M. Sai Krishna Reddy, Ch. Kalyani, M. Uthra, D. Elangovan, *A Small Signal Analysis of DC-DC Boost Converter*, Indian J. Sci. Technol. 8(S2), 2015 | [10.17485/ijst/2015/v8iS2/57787](https://doi.org/10.17485/ijst/2015/v8iS2/57787) |
 | `port_Hamiltonian.pdf` | A. van der Schaft, *Port-Hamiltonian systems: an introductory survey*, Proc. International Congress of Mathematicians, 2006 | – |
 
-DCM modelling (for the GSSAM DCM study, `TODO.md` item 2): see [`DCM/README.md`](DCM/README.md).
+DCM modelling (for the GSSAM DCM study, `task_plan.md` #2): see [`DCM/README.md`](DCM/README.md).

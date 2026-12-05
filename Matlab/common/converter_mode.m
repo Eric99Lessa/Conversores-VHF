@@ -1,49 +1,35 @@
 function m = converter_mode(p)
-%CONVERTER_MODE Orientation and gating of the converter, and what follows from them.
-%   m = CONVERTER_MODE(p) (p from converter_params, or a name below) returns
-%     m.converter  "Boost" | "Buck": the orientation, p.converter. Source and load sides
-%                  (bus_sides: boost source on LV, load on HV; buck the reverse), the averaged /
-%                  GSSAM model, the control direction of the currents (boost LV -> switch node,
-%                  buck switch node -> LV)
-%     m.gating     "Single" (only the main switch of each leg driven: low IGBT in the boost,
-%                  high IGBT in the buck) or "Complementary" (p.bidirectional: both IGBTs,
-%                  d = d_top, d_bot = 1 - d, dead time p.t_dead)
-%     m.name       "Boost" | "Buck" | "BoostBidirectional" | "BuckBidirectional": the case
-%                  name of the control design and of the result folders
-%     m.pwm_mode   controller mode (control_task), the firmware's PWM mode (config.h): 0 boost
-%                  (low IGBTs), 1 buck (high IGBTs), 2 complementary, either orientation (the
-%                  load side goes to the controller as ctrl.load_hv, controller_settings)
-%     m.u_low      true when the GSSAM switching function u is the low IGBT (boost, and every
-%                  complementary case: the MCPWM output A), false for the buck (high IGBT)
-%     m.u_duty     @(d) duty of u from the main-switch duty d: d, or 1 - d when complementary
-%   Bidirectional (complementary) cases exist in the simulation for both orientations; the
-%   firmware has only the boost one (PWM_MODE_COMPLEMENTARY), by application choice.
+%CONVERTER_MODE Gating of the converter, the power flow, and what follows from them.
+%   m = CONVERTER_MODE(p) (p from converter_params) returns
+%     m.converter  "Boost" | "Buck" | "Bidirectional": p.converter, the gating, the firmware's
+%                  three PWM modes (config.h): only the low IGBTs, only the high IGBTs, or both
+%                  IGBTs of each leg (complementary, dead time p.t_dead)
+%     m.flow       "Boost" | "Buck": the power flow, from the circuits on each side (bus_sides:
+%                  source on LV: LV -> HV, "Boost"; source on HV: "Buck"). Boost has the source on
+%                  LV and Buck on HV (converter_params); Bidirectional either. It is the
+%                  orientation of the averaged / GSSAM models (interleavedConverterModel)
+%     m.gating     "Single" (Boost, Buck) or "Complementary" (Bidirectional)
+%     m.pwm_mode   the controller's mode (control_task), the firmware's PWM mode: 0 boost (low
+%                  IGBTs), 1 buck (high IGBTs), 2 complementary, either flow (the load side goes
+%                  to the controller as ctrl.load_hv, controller_settings)
+%     m.u_low      true when the switched IGBT, whose duty is p.d0 / p.duty_profile, is the low one (the
+%                  GSSAM switching function u, the MCPWM output A): Boost and Bidirectional
+%                  (d_top = 1 - d); false for the Buck (high IGBT)
+%   The complementary mode with the source on HV is simulation only (the firmware has the
+%   bidirectional mode with the source on LV), by application choice.
 
-    if isstring(p) || ischar(p)
-        names = ["Boost", "Buck", "BoostBidirectional", "BuckBidirectional"];
-        if ~ismember(p, names)
-            error("converter_mode:name", "Unknown converter case %s.", p);
-        end
-        q.converter = erase(string(p), "Bidirectional");
-        q.bidirectional = endsWith(p, "Bidirectional");
-        p = q;
-    end
-    complementary = isfield(p, 'bidirectional') && p.bidirectional;
     m.converter = string(p.converter);
-    if ~ismember(m.converter, ["Boost", "Buck"])
+    if ~ismember(m.converter, ["Boost", "Buck", "Bidirectional"])
         error("converter_mode:converter", "Converter not defined: %s", m.converter);
     end
-    boost = m.converter == "Boost";
-    if complementary
-        m.gating = "Complementary";
-        m.name = m.converter + "Bidirectional";
-        m.pwm_mode = 2;
-        m.u_duty = @(d) 1 - d;
-    else
-        m.gating = "Single";
-        m.name = m.converter;
-        m.pwm_mode = double(~boost);
-        m.u_duty = @(d) d;
+    m.flow = "Boost";
+    if bus_sides(p) == "HV"
+        m.flow = "Buck";
     end
-    m.u_low = boost || complementary;
+    m.gating = "Single";
+    if m.converter == "Bidirectional"
+        m.gating = "Complementary";
+    end
+    m.pwm_mode = find(m.converter == ["Boost", "Buck", "Bidirectional"]) - 1;
+    m.u_low = m.converter ~= "Buck";
 end

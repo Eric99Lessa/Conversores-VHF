@@ -8,7 +8,7 @@ function [X_dot] = interleavedConverterModel(n_phases, order_approx, converter_s
 %
 %   Bus voltages are named by side (see bus_sides): V_LV and V_HV. The
 %   source side is a constant input symbol (V_LV in the boost, V_HV in the
-%   buck / bidirectional), the load side is the capacitor voltage, i.e. the
+%   buck), the load side is the capacitor voltage, i.e. the
 %   last state (V_HV in the boost, V_LV in the buck), with capacitance C_HV
 %   (boost) or C_LV (buck). The source side is an ideal source, so its own
 %   capacitor does not enter the model. The inductors are on the LV side.

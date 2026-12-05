@@ -1,27 +1,29 @@
 # Converter control – closed-loop simulation
 
 Equations of the control laws (PI, feedback linearization), their gains and the closed-loop tests:
-[`docs/index.html`](docs/index.html). Its test figures: `variac_control_test.m` (both laws, variac + rectifier
-source, 2.5 ohm) with `plot_control_results.m`: per law, the true plant signal (ripple included), what the
+[`docs/index.html`](docs/index.html). Its test figures: `current_control_test.m` with `docs = true` (both laws, 12 V DC
+or variac + rectifier source, setting `sides.LV`, 2.5 ohm; `test = "ModelFree"`: the FL and the four model-free variants, `<src>_modelfree_compare_*.png`, alpha measured vs fixed `<src>_modelfree_alpha_compare_*.png` and `metrics.csv` (rise, overshoot, 2 % settling on a 5 ms moving mean; variances of the raw phase-U current and duty); `test = "ModelFreeWindow"`: window sweep 2-50 periods of both estimators, `<src>_modelfree_window_*.png`) with `tools/plot_control_results.m`: per law, the true plant signal (ripple included), what the
 controller used (`res.est` of `simulate_converter`) and the reference over the duty; comparing laws, only what
 each controller used and its duty.
 
 ## Current-control comparison on the switching model
 
-`compare_current_control.m` runs `../simulink/interleaved_3ph_converter.slx` (Simscape plant, through
-`../simulink/simulate_converter.m`) for each converter case in `convs` (Boost, Buck by default;
-BoostBidirectional, BuckBidirectional too, see `../common/converter_mode.m`) with each
+`current_control_test.m` (settings `plant = "Simscape"`, `convs = ["Boost", "Buck"]`, V_LV 24 V, V_HV 48 V, IL_ref 5 A,
+`d0 = NaN`, `observers`; the study below) runs `../simulink/interleaved_3ph_converter.slx` (through
+`../simulink/simulate_converter.m`) for each converter case in `convs` (Boost, Buck;
+Bidirectional too, with the source on either side, see `../common/converter_mode.m`) with each
 current-control law derived in `../control_design`:
 
 | Law | Derivation | Generated (control_design/generated) |
 |---|---|---|
 | PI | `controlLawPICurrentExpr` | `PICurrent_duty`, `PICurrent_gains_*` |
 | FeedbackLinearization | `controlLawFeedbackLinearizationExpr` | `FeedbackLinearization_duty_*`, `FeedbackLinearization_gains` |
+| ModelFree (simulation only) | `controlLawModelFreeExpr`, `modelFreeEstimatorCoeffs` | `ModelFree_duty`, `ModelFree_alpha_*` (the FL's gains) |
 
 Test: start in the open-loop steady state of `p.d0`, the controller holds that current
 (bumpless start: the integrator is preloaded), then the reference steps to `IL_ref` per
-phase at `p.t_step`. Operating point: LV 24 V, HV 48 V (boost orientation: source on LV, load
-on HV; buck orientation: source on HV, load on LV), load resistor sized for these voltages at
+phase at 20 ms (`ctrl.IL_ref_profile`, `controller_settings(..., IL_ref=, t_ref=)`). Operating point: LV 24 V, HV 48 V (Boost and Bidirectional by default: source on
+LV, load on HV; Buck: source on HV, load on LV), load resistor sized for these voltages at
 `IL_ref`; `t_end` = 0.3 s.
 
 Gains (`design.method` in the script):
@@ -46,14 +48,14 @@ Gains (`design.method` in the script):
     stable up to fc ≈ 5 Hz. In both, the current settling is set by the plant's own load
     pole (boost R_load·C ≈ 77 ms): ~120 ms (buck) to ~220 ms (boost).
     Study 2026-11-29 (`results/20261129_185852`): boost clean (no overshoot, settles in
-    238 ms); buck / bidirectional buck reach 5 A on average but with a sustained irregular
+    238 ms); buck / Bidirectional with the source on HV reach 5 A on average but with a sustained irregular
     ±0.4 A oscillation that the averaged model with the same gains does not show (smooth,
     5.00 A): the phase-current ripple (~7.5 A p-p) passes the 1 kHz sensor filter
     (~1/20) and is sampled at 1 kHz, and the strong PI integral reacts to it.
     Study 2026-11-29 at 2 kHz (`f_ctrl = 2e3`, `observers = ["None", "Kalman"]`,
     `results/20261129_220457`): with the ADC samples every case settles without
     oscillation (PI 130–250 ms, feedback linearization 7–15 % overshoot, 73–93 ms); the
-    firmware Kalman filter (calibration.h covariances) makes buck / bidirectional buck unusable
+    firmware Kalman filter (calibration.h covariances) makes buck / Bidirectional with the source on HV unusable
     (PI: sustained ±0.7 A oscillation; feedback linearization: slow ~6 Hz oscillation,
     not settled) and the boost feedback linearization overshoot 46 %.
     Same study with the ADC noise on (placeholder 3 counts, mean of 4; 2026-12-01,
@@ -61,7 +63,7 @@ Gains (`design.method` in the script):
     with the ADC samples is unaffected (no visible noise; settles 205–260 ms); feedback
     linearization with the ADC samples carries a ±0.5–1 A noise on the current (the measured
     voltages enter the duty directly) and never stays within ±2 %; with the Kalman filter the
-    results are as without noise (unusable in buck / bidirectional buck).
+    results are as without noise (unusable in buck / Bidirectional with the source on HV).
     With a digital low-pass on every signal (`observers = ["None", "Kalman", "LowPass"]`,
     boost and buck, 2026-12-01, `results/20261201_140807`): feedback linearization keeps
     about two thirds of the noise of the ADC case (overshoot 35 % / 49 % instead of 54 % /
@@ -90,34 +92,36 @@ from `converter_mode`), the firmware's three: 0 boost, 1 buck, 2 complementary
 (`PWM_MODE_COMPLEMENTARY`, synchronous-bridge law as `model.c`, valid for either power direction).
 Where the load is, `ctrl.load_hv` (`controller_settings`, from `p`), drives the observer models,
 the HV-current estimate and the load identification; the firmware fixes it per mode (LV only in
-buck). The complementary mode with the load on LV (the bidirectional buck, source on HV) is
+buck). The complementary mode with the load on LV (the Bidirectional with the source on HV) is
 simulation only. Currents: the controller uses them as measured (LV -> switch node), flipped only
 in the buck mode, as the firmware; references and results are in the source -> load direction, and
-`ctrl.ref_sign` (-1 only for the bidirectional buck) converts the reference. Until 2026-12-03 the
-bidirectional buck was a mode 3 with its own (buck, non-synchronous) law and the current toward
+`ctrl.ref_sign` (-1 only for the Bidirectional with the source on HV) converts the reference. The Bidirectional's duty command (`p.d0`, `p.duty_profile`) is the low IGBT's;
+`control_task` turns it into the firmware's complementary duty (d_top = 1 - d). Until 2026-12-03 the
+Bidirectional with the source on HV was a mode 3 with its own (buck, non-synchronous) law and the current toward
 the load.
 
 | File | What it does |
 |---|---|
-| `compare_current_control.m` | The comparison (settings at the top). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its name in `laws` and its gains in `current_control_gains` |
-| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only), `"LowPass"` (first-order digital low-pass on every signal, `LowPassCutoff` for the currents (default 200 Hz) and `LowPassCutoffV` for the voltages (default the same); simulation only), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the firmware's Adam load identification, exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
+| `current_control_test.m` | Every closed-loop test (settings at the top: `test` "Laws" / "ModelFree" / "ModelFreeWindow", `plant` (any of `simulate_converter`, CasADi included), converters, side circuits, operating point, observers, identification, ADC noise, gains); metrics of both the plant and the controller (`tools/step_metrics`), `metrics.csv`, `runs.mat`, figures (`docs = true`: the control page's). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its gains in `current_control_gains` and its runs in the script |
+| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `Mode="ModelFree"` (control mode 3, simulation only): F of IL_dot = F + alpha*u estimated on the last `2*ModelFreeWindow` periods (default 25), `ModelFreeEstimator` `"Algebraic"` | `"SavitzkyGolay"`, `ModelFreeAlpha` `"Measured"` | `"Fixed"` (at `ModelFreeVHV`). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only), `"LowPass"` (first-order digital low-pass on every signal, `LowPassCutoff` for the currents (default 200 Hz) and `LowPassCutoffV` for the voltages (default the same); simulation only), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the firmware's Adam load identification, exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
 | `controller/current_control_duty.m` | The laws, written as in `control.c` (main-switch duty, affine in the error integral). Checked against the generated functions |
 | `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables). The *Control logic* block only calls it, and `simulate_converter(p, Plant="CasADi")` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
 | `compare_filters.m` | The observers' filtering only, without the loop: one open-loop switching run per converter (`simulate_converter`, its `res.adc`) (duty step, ADC noise on) saves the ADC samples and the true PWM-period averages (`data.mat`); every filter then runs offline on them through `control_task` (noise left in steady state, error and lag after the step) |
-| `current_control_gains.m` | Gains of a law (frequency response or pole placement), shared by the comparison and the CasADi script |
-| `current_test_point.m` | `p` at the test operating point (24 / 48 V, load resistor for `IL_ref`, `f_ctrl`) |
-| `simulate_controller_casadi.m` | The controller (`control_task`) on a CasADi averaged plant, in the style of `../external/cascaded_PI_Bacon/T3_PI_SC.m`: settings at the top (converter, law, observer, identification, ADC noise), gains, plots; the run itself is `../simulink/simulate_converter.m` with `Plant="CasADi"` (one control period per iteration, ~1 s per run) |
+| `tools/current_control_gains.m` | Gains of a law (frequency response or pole placement) |
+| `tools/current_test_point.m` | `p` at a test operating point (source voltage, load resistor for `IL_ref`, `f_ctrl`) |
+| `tools/step_metrics.m` | Step response of a run: the plant's true phase-mean current (PWM-period averages) and what the controller used (`res.est`, 5 ms moving mean, noise variances) |
+| `tools/plot_control_results.m` | Figures of closed-loop runs (plant vs controller, or several controllers) |
 
 ## Controller on a CasADi plant
 
-`simulate_controller_casadi.m` runs the firmware controller (`control_task`, the code of the
+`current_control_test.m` with `plant = "CasADi"` runs the firmware controller (`control_task`, the code of the
 Simulink block) on an averaged plant integrated with CasADi (`simulate_converter(p,
 Plant="CasADi")`: averaged model, order 0 of `interleavedConverterModel`, component values from
 the data dictionaries, load resistor, sensor RC filters; CVODES over one control period with the
 duty held; it also returns the controller's estimates per period, `res.x_est`, `res.theta_load`,
 `res.theta_sys`): no ripple and no dead time (the
 controller gets `t_dead = 0`, as with the GSSAM plants), ADC noise as `sensor_noise`
-(`p.var_*/p.adc_samples`, `noise = false` to switch it off). Without noise it reproduces the
+(`p.var_*/p.adc_samples`, `adc_noise = false` to switch it off). Without noise it reproduces the
 switching study at 2 kHz (`results/20261129_220457`): overshoot / settling, e.g. boost
 feedback linearization 6.2 % / 66 ms (switching 7.3 % / 73 ms), buck PI 0 % / 130 ms (0 % /
 130 ms). With the ADC noise placeholder (3 counts) the feedback linearization moves the boost
@@ -129,19 +133,12 @@ machine (`getpref("Conversores", "casadi_path")`), in `CASADI_PATH`, or in
 `~/Documents/casadi-*`, and saves what it found. On a new machine: download the MATLAB build
 from https://web.casadi.org/get/ and run `setup_casadi("<folder>")` once.
 
-Currents in the controller are in the control direction: boost orientation as measured (LV →
-switch node), buck orientation toward the load (the sign of the GSSAM buck states).
+Currents in the controller are in the control direction: as measured (LV → switch node) in the
+Boost and the Bidirectional, toward the load in the Buck (the sign of the GSSAM buck states).
 
-## One run and the observers' dataset
+## The observers' dataset
 
-`script_converter_control.m` runs `../simulink/interleaved_3ph_converter.slx` once (Simscape
-plant, `simulate_converter`) with a Controller from `controller_settings` (default open loop),
-plots the ideal signals and the ADC samples, and (`save_data = true`) overwrites
-`data/boost_data.mat`, used by `../observers/`: `IL_m`, `LV_m`, `HV_m` (ADC samples every
-`Ts = p.T_ctrl`, times `td`), `IL`, `LV`, `HV`, `I_load` (ideal, times `tc`). The committed
-`boost_data.mat` is still the dataset of the former `boost_control` model (3 s, load steps); the
-older controller code it used (`controller/controller_0107.m`, `matlabfunction_0207_ukf.m`) is
-kept but no longer called; `controller_mtlbfun.m` is used by `../observers/test_observer.m`.
+`../observers/make_observer_dataset.m` (moved there on 2026-12-05) writes `../observers/data/boost_data.mat`, the dataset of the observer tests; see `../observers/README.md`.
 
 ## Measurement filters (compare_filters)
 

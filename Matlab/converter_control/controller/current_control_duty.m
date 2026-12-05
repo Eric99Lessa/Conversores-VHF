@@ -1,6 +1,6 @@
-function [d, f0, g] = current_control_duty(ctrl_mode, pwm_mode, IL, IL_ref, int_err_I, V_LV, V_HV, theta_sys, ctrl)
+function [d, f0, g] = current_control_duty(ctrl_mode, pwm_mode, IL, IL_ref, int_err_I, V_LV, V_HV, theta_sys, ctrl, F_hat, alpha_IL)
 %CURRENT_CONTROL_DUTY Current-control laws of the switching model's controller (firmware style).
-%   [d, f0, g] = CURRENT_CONTROL_DUTY(ctrl_mode, pwm_mode, IL, IL_ref, int_err_I, V_LV, V_HV, theta_sys, ctrl)
+%   [d, f0, g] = CURRENT_CONTROL_DUTY(ctrl_mode, pwm_mode, IL, IL_ref, int_err_I, V_LV, V_HV, theta_sys, ctrl, F_hat, alpha_IL)
 %   returns, per phase, the duty of the main switch as the firmware writes it
 %   (boost: duty_bot; buck and complementary: duty_top), before clamping:
 %       d = f0 + g.*int_err_I        (affine in the integral of the error)
@@ -8,7 +8,8 @@ function [d, f0, g] = current_control_duty(ctrl_mode, pwm_mode, IL, IL_ref, int_
 %   (bumpless start: int_err_I = (d0 - f0)./g).
 %
 %   ctrl_mode  1 = PI (controlLawPICurrentExpr), 2 = feedback linearization
-%              (controlLawFeedbackLinearizationExpr)
+%              (controlLawFeedbackLinearizationExpr), 3 = model-free feedback linearization
+%              (controlLawModelFreeExpr, simulation only: F_hat, alpha_IL per phase from control_task)
 %   pwm_mode   0 boost, 1 buck, 2 complementary (firmware PWM_MODE_*)
 %   IL         phase currents (column) in the control direction: as measured (LV -> switch
 %              node), in the buck mode switch node -> LV (toward the load). The complementary
@@ -19,10 +20,11 @@ function [d, f0, g] = current_control_duty(ctrl_mode, pwm_mode, IL, IL_ref, int_
 %              for the low IGBT u = 1 - duty_top, positive gains), ctrl.L
 %
 %   The laws are the generated ones (control_design/generated), written by hand as in
-%   control.c; compare_current_control checks that both give the same duty.
+%   control.c; current_control_test checks that both give the same duty.
 %#codegen
     CTRL_PI = 1;
     CTRL_FBLIN = 2;
+    CTRL_MODELFREE = 3;
     PWM_MODE_BOOST = 0;
     PWM_MODE_COMPLEMENTARY = 2;
 
@@ -40,6 +42,15 @@ function [d, f0, g] = current_control_duty(ctrl_mode, pwm_mode, IL, IL_ref, int_
         else
             f0 = Kp_I*err_I;
             g = Ki_I*ones(size(IL));
+        end
+    elseif ctrl_mode == CTRL_MODELFREE
+        % u = (-F_hat + Kp_I*err_I + Ki_I*int_err_I)/alpha_IL: the model's duty (ModelFree_duty),
+        % the switched IGBT; complementary: the low IGBT, duty_top = 1 - u
+        f0 = (-F_hat + Kp_I*err_I)./alpha_IL;
+        g = Ki_I./alpha_IL.*ones(size(IL));
+        if pwm_mode == PWM_MODE_COMPLEMENTARY
+            f0 = 1 - f0;
+            g = -g;
         end
     elseif ctrl_mode == CTRL_FBLIN
         R_L = theta_sys(:, 1);

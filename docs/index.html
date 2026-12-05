@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversores – interleaved 3-phase DC-DC converter</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sitebar"><div class="wrap"><a href="index.html" class="home on">Conversores</a><a href="../Matlab/gssam/docs/index.html">GSSAM</a><a href="../Matlab/converter_control/docs/index.html">Current control</a><a href="../Matlab/observers/docs/index.html">Estimation in the controller</a><a href="../Matlab/observers/docs/experiments.html">Observer experiments</a></div></div>
+
+<header>
+  <div class="wrap">
+    <h1>Interleaved 3-phase DC-DC converter</h1>
+    <p>Three interleaved half-bridge legs (IGBT + antiparallel diode) between an LV and an HV bus, controlled by an ESP32.
+       This page maps the project; the studies have their own pages.</p>
+    <div class="pills">
+      <span class="pill">Boost · Buck · Bidirectional</span><span class="pill">ESP32 firmware</span>
+      <span class="pill">MATLAB / Simulink / Simscape</span><span class="pill">GSSAM</span><span class="pill">Current control</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#converter">Converter</a><a href="#simulation">Simulation</a><a href="#studies">Studies</a>
+  <a href="#status">Status</a><a href="#folders">Folders</a>
+</div></nav>
+
+<main>
+
+<section id="converter">
+  <h2>The converter</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">Hardware</h3>
+      <p>Three legs, each an IGBT half bridge with antiparallel diodes and an inductor (80 µH) to the LV bus; bus
+        capacitors on both sides. The ESP32 MCPWM drives the legs 120° apart (phase U at 0, V at T/3, W at 2T/3); output A
+        drives the low IGBT, the high gate is its complement with 2 µs dead time. The control task samples the phase
+        currents and both bus voltages (ADC, averaged readings) and writes the duties (<code>Firmware/main</code>:
+        <code>control.c</code>, <code>pwm.c</code>, <code>observer.c</code>, <code>config.h</code>).</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Three converters</h3>
+      <table>
+        <tr><th>Converter</th><th>Gating (firmware PWM mode)</th><th>Source</th></tr>
+        <tr><td>Boost</td><td>low IGBTs (0)</td><td>LV</td></tr>
+        <tr><td>Buck</td><td>high IGBTs (1)</td><td>HV</td></tr>
+        <tr><td>Bidirectional</td><td>both, complementary (2)</td><td>LV, or HV (simulation only)</td></tr>
+      </table>
+      <p style="margin:10px 0 0">Each side has one circuit: a source (ideal DC, 3-phase generator + rectifier, or the grid through a
+        variac + rectifier) or a load (resistor, ZIP). The duty \(d\) is the switched IGBT's (low IGBT in the Boost and the
+        Bidirectional). Bus quantities are named by side: <code>V_LV</code>, <code>V_HV</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section id="simulation">
+  <h2>Simulation map</h2>
+  <div class="card">
+    <p>One test model, <code>Matlab/simulink/interleaved_3ph_converter.slx</code>: Controller → Plant → <code>meas</code> →
+      Logging, with the Sensors (RC filter, ADC noise, hold) feeding <code>adc</code> back to the Controller, which runs the
+      firmware's control task (<code>control_task.m</code>). Every simulation goes through one function,
+      <code>Matlab/simulink/simulate_converter.m</code>, with <code>p = converter_params(converter, LV=, HV=)</code>:</p>
+    <table>
+      <tr><th>Plant=</th><th>What it is</th></tr>
+      <tr><td><code>"Simscape"</code></td><td>switching model: IGBT / diode legs, gate drivers, bus capacitors (<code>half_bridge_3ph.slx</code>)</td></tr>
+      <tr><td><code>"SPS"</code></td><td>the same switching model with Specialized Power Systems blocks</td></tr>
+      <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td>generalized state-space averaged model (harmonics up to an order, ode45 or exact step T/3; default, order 12)</td></tr>
+      <tr><td><code>"CasADi"</code></td><td>the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink</td></tr>
+    </table>
+    <p style="margin:12px 0 0">Open loop: the duty command <code>p.duty_profile</code>; closed loop: <code>controller_settings</code> and the
+      current reference <code>ctrl.IL_ref_profile</code>. Component values come from the data dictionaries
+      (<code>Matlab/components/*.sldd</code>).</p>
+  </div>
+  <figure style="margin-top:14px"><img src="../Matlab/simulink/prints/interleaved_3ph_converter.png" alt="interleaved_3ph_converter top level">
+    <figcaption>Top level of <code>interleaved_3ph_converter</code> (prints of every subsystem: <code>Matlab/simulink/prints/</code>).</figcaption></figure>
+</section>
+
+<section id="studies">
+  <h2>Studies</h2>
+  <div class="grid g2">
+    <a class="cardlink" href="../Matlab/gssam/docs/index.html"><div class="card">
+      <h3 style="margin-top:0">GSSAM <span class="tag">Matlab/gssam</span></h3>
+      <p style="margin:0">Harmonic averaged model of the converter, derived per converter and checked against the switching model:
+        order 12 gives 0.26 % inductor-current ripple error and runs ≈ 210× faster than Simscape (exact step).</p>
+    </div></a>
+    <a class="cardlink" href="../Matlab/converter_control/docs/index.html"><div class="card">
+      <h3 style="margin-top:0">Current control <span class="tag">Matlab/converter_control</span></h3>
+      <p style="margin:0">The firmware's PI and feedback linearization, the simulation-only model-free law, their gains and the
+        closed-loop tests (DC and variac sources).</p>
+    </div></a>
+    <a class="cardlink" href="../Matlab/observers/docs/index.html"><div class="card">
+      <h3 style="margin-top:0">Estimation in the controller <span class="tag">Matlab/observers</span></h3>
+      <p style="margin:0">Filters and observers the controller runs on the ADC samples, and the plant / load identification: only the
+        model-based Kalman filter removes noise without lag.</p>
+    </div></a>
+    <a class="cardlink" href="../Matlab/observers/docs/experiments.html"><div class="card">
+      <h3 style="margin-top:0">Observer experiments <span class="tag">Matlab/observers</span></h3>
+      <p style="margin:0">Estimators tried offline and not used by the controller: KF / EKF / UKF, WyNDA, MRAC, RLS.</p>
+    </div></a>
+  </div>
+</section>
+
+<section id="status">
+  <h2>Status <span class="tag amber">snapshot 2026-12-05</span></h2>
+  <div class="card">
+    <p>The backlog is <code>task_plan.md</code> (open items #N), with details in <code>findings.md</code> and the done log in
+      <code>progress.md</code> (repository root); this list is a copy of its phases on the date above.</p>
+    <table>
+      <tr><th>Area</th><th>Open</th></tr>
+      <tr><td>GSSAM at zero current</td><td>zero current / DCM not modelled (main averaged error after the step); DCM study; dead-time edges with zero crossings</td></tr>
+      <tr><td>GSSAM order and residuals</td><td>agree the order-choice threshold (order 12 meanwhile); V<sub>LV</sub> ripple floor; ode45 at low order</td></tr>
+      <tr><td>Parameters from the bench</td><td>gate-driver delay, ADC noise (12 counts, placeholder), diode V<sub>f</sub>, IGBT R<sub>on</sub>, generator and variac data</td></tr>
+      <tr><td>Simulation and controller</td><td>start-up bump; dead-time compensation at light load (firmware after bench tests); reruns of set-aside GSSAM runs</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="folders">
+  <h2>Folders</h2>
+  <div class="card">
+    <table>
+      <tr><th>Folder</th><th>Content</th></tr>
+      <tr><td><code>Matlab/</code></td><td>MATLAB project (<code>Conversores.prj</code>): models, studies, control design; map in <code>Matlab/README.md</code></td></tr>
+      <tr><td><code>Firmware/</code></td><td>ESP32 firmware (ESP-IDF 4.4): PWM, ADC, control task, observer</td></tr>
+      <tr><td><code>Placas/</code></td><td>circuit boards (power, control) and their BOMs</td></tr>
+      <tr><td><code>Ensaios/</code></td><td>bench test logs</td></tr>
+      <tr><td><code>Documentação/</code></td><td>datasheets and drawings (inductor, rectifier, sensors, driver board)</td></tr>
+      <tr><td><code>Artigos/</code></td><td>reading list and papers (e.g. DCM modelling)</td></tr>
+      <tr><td><code>docs/</code></td><td>this page and the style shared by every page</td></tr>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<footer>Conversores · project page</footer>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

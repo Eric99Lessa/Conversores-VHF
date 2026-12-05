@@ -13,18 +13,22 @@
 %
 % Edit converter_params.m to change the converter or the test.
 % Results (data and figures) are saved to gssam/results/studies/<config>/<date_time>/
-% (config = converter, _bidir, _iload, inductor, _R<R_load>, method if not expint).
+% (config = run_name(p): converter and side circuits, then _iload, inductor, _R<R_load>, method
+% if not expint).
 
 clear; clc; close all;
 
-converter = "Buck";     % "Boost" or "Buck"
+converter = "Bidirectional";   % "Boost" | "Buck" | "Bidirectional" (complementary gates: current
+                        % in both directions, IGBT + diode legs)
+lv_circuit = "Resistor"; % circuit on each side: one source ("DC"), one load ("Resistor");
+hv_circuit = "DC";      % the source side sets the power flow (here HV -> LV)
 load_model = "current"; % GSSAM load: "resistor" (p.R_load inside A(d)) or "current" (R_load
                         % removed; the load current measured in the switching model is an
                         % input of the GSSAM). The switching model always has the resistor.
-bidirectional = true;   % complementary gates (current in both directions, IGBT + diode legs)
 inductor_dict = "inductor_80uH"; % component data dictionary (components/): "inductor_80uH"
                         % (80 uH, 0.1 Ohm: the test inductor)
-p = converter_params(converter, Bidirectional=bidirectional, Inductor=inductor_dict);
+p = converter_params(converter, LV=lv_circuit, HV=hv_circuit, Inductor=inductor_dict);
+p.duty_profile = duty_profiles(p, "step");   % the test: duty step at 20 ms
 if load_model == "current"
     p.gssam_load = "current";   % only then, so saved resistor runs still match
 end
@@ -71,8 +75,9 @@ end
 % run in progress, and a new study reuses the saved ones (reuse_runs).
 % A run longer than p.max_run_time is stopped and left out of the comparison.
 runs_dir = fullfile(results_dir, "runs");
-not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "t_dead"];  % parameters that don't change a finished GSSAM run
-                                    % (sw_*: switching-model solver only)
+not_in_result = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "t_dead", ...  % parameters that don't change a finished GSSAM run
+                 "adc_noise_counts", "var_IL", "var_LV", "var_HV"];         % (sw_*: switching-model solver only; ADC noise:
+                                                                            % the controller's view only, open loop)
 if method == "ode45"
     not_in_result = [not_in_result, "expint_spp", "expint_dense_pts"];
 end
@@ -91,9 +96,9 @@ end
 gssam = cell(numel(orders), 1);
 for k = 1:numel(orders)
     fprintf(" run %d/%d:", k + 1, n_runs);
-    prefix = "gssam_order" + orders(k);
+    prefix = run_name(p) + "_gssam_order" + orders(k);
     if method ~= "ode45"
-        prefix = "gssam_" + method + "_order" + orders(k);
+        prefix = run_name(p) + "_gssam_" + method + "_order" + orders(k);
     end
     if reuse_runs
         [gssam{k}, file] = saved_runs("load", runs_dir, prefix, p_runs, Ignore=not_in_result);
@@ -137,8 +142,7 @@ fprintf("Suggested order (gain >= %g %%-points/Gflop): %d (V: %d, IL: %d)%s\n", 
 
 %% 3. Save, then plot
 fprintf("[3/%d] Saving data and plotting\n", n_steps);
-config = lower(p.converter);    % study folder: results/studies/<config>/<date_time>/
-if bidirectional, config = config + "_bidir"; end
+config = run_name(p);           % study folder: results/studies/<config>/<date_time>/
 if load_model == "current", config = config + "_iload"; end
 config = config + "_" + extractAfter(inductor_dict, "inductor_") + "_R" + string(sprintf("%g", p.R_load));
 if method ~= "expint", config = config + "_" + method; end

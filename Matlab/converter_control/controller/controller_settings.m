@@ -4,9 +4,17 @@ function ctrl = controller_settings(p, options)
 %   default of simulate_converter. CONTROLLER_SETTINGS(p, Mode="PI", Kp_i=.., Ki_i=..,
 %   IL_ref=5) is a closed-loop current controller (Mode "PI" or "FeedbackLinearization",
 %   firmware CTRL_CASCADE / CTRL_FBLIN); the gains come from the generated gain functions
-%   of control_design (see compare_current_control). IL_ref is the current per phase
-%   after p.t_step; before it the reference is the current of the initial steady state
-%   (simulate_converter sets ctrl.IL_ref0), so the start is bumpless.
+%   of control_design (see current_control_test). Mode="ModelFree" (simulation only):
+%   model-free feedback linearization (control_design/script_modelFree), the FL's gains;
+%   F of IL_dot = F + alpha*d estimated on the last 2*ModelFreeWindow control periods
+%   (default 25: 50 periods, 51 IL samples) with ModelFreeEstimator "Algebraic" or
+%   "SavitzkyGolay" (modelFreeEstimatorCoeffs); alpha from the measured voltages
+%   (ModelFreeAlpha="Measured") or fixed at the nominal V_HV (ModelFreeAlpha="Fixed",
+%   ModelFreeVHV=V_HV). The reference is a profile,
+%   ctrl.IL_ref_profile (profile_steps): the current of the initial steady state until the
+%   first of t_ref (simulate_converter sets it, ctrl.IL_ref0, so the start is bumpless),
+%   then IL_ref(k) per phase from t_ref(k) (+ T/2). Default one step at 20 ms; a staircase:
+%   IL_ref=[10 14 16], t_ref=[0.02 0.04 0.06].
 %
 %   Model parameters of the laws and of the estimators: nominal values of p (p.L,
 %   p.R_L, p.VD; C: the load-side capacitance). Observer and identification settings:
@@ -31,10 +39,15 @@ function ctrl = controller_settings(p, options)
 
     arguments
         p (1,1) struct
-        options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization"])} = "Open"
+        options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "ModelFree"])} = "Open"
+        options.ModelFreeEstimator (1,1) string {mustBeMember(options.ModelFreeEstimator, ["Algebraic", "SavitzkyGolay"])} = "Algebraic"
+        options.ModelFreeWindow (1,1) double {mustBeInteger, mustBePositive} = 25
+        options.ModelFreeAlpha (1,1) string {mustBeMember(options.ModelFreeAlpha, ["Measured", "Fixed"])} = "Measured"
+        options.ModelFreeVHV (1,1) double = NaN
         options.Kp_i (1,1) double = 0
         options.Ki_i (1,1) double = 0
-        options.IL_ref (1,1) double = 0
+        options.IL_ref (1,:) double = 0
+        options.t_ref (1,:) double = 0.02
         options.Observer (1,1) logical = false
         options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator", "LowPass", "ModelKalman"])} = "Kalman"
         options.ObserverWindow (1,1) double {mustBeInteger, mustBePositive} = 12
@@ -46,13 +59,14 @@ function ctrl = controller_settings(p, options)
         options.LoadID (1,1) logical = false
     end
 
-    modes = dictionary("Open", 0, "PI", 1, "FeedbackLinearization", 2);   % firmware control_mode_t
+    modes = dictionary("Open", 0, "PI", 1, "FeedbackLinearization", 2, "ModelFree", 3);   % firmware control_mode_t (3: simulation only)
     ctrl.name = char(options.Mode);   % char: the struct is a parameter of a MATLAB Function block
     ctrl.mode = modes(options.Mode);
     ctrl.Kp_i = options.Kp_i;
     ctrl.Ki_i = options.Ki_i;
+    assert(numel(options.IL_ref) == numel(options.t_ref), "controller_settings: one t_ref per IL_ref.");
     ctrl.IL_ref0 = NaN;            % set by simulate_converter (current of the initial state)
-    ctrl.IL_ref1 = options.IL_ref; % after p.t_step
+    ctrl.IL_ref_profile = profile_steps(p, NaN, options.t_ref, options.IL_ref(:));   % v(1) = IL_ref0
 
     % Model (nominal) and control period
     ctrl.L = p.L;
@@ -88,6 +102,17 @@ function ctrl = controller_settings(p, options)
             c_val = zeros(1, 2*m + 1);  c_der = c_val;      % not used
     end
     ctrl.fir_coeffs = [c_val; c_der];
+    % Model-free law: F_hat = mf_c_y*IL_window - alpha*(mf_c_d*duty_window); alpha NaN: measured
+    [ctrl.mf_c_y, ctrl.mf_c_d] = modelFreeEstimatorCoeffs(options.ModelFreeEstimator, options.ModelFreeWindow, p.T_ctrl);
+    ctrl.mf_alpha = NaN;
+    if options.ModelFreeAlpha == "Fixed"
+        assert(~isnan(options.ModelFreeVHV), "controller_settings: ModelFreeAlpha=""Fixed"" needs ModelFreeVHV.");
+        if p.converter == "Bidirectional"
+            ctrl.mf_alpha = ModelFree_alpha_Bidirectional(p.L, p.VD, options.ModelFreeVHV);
+        else
+            ctrl.mf_alpha = ModelFree_alpha_Boost_Buck(p.L, p.VD, options.ModelFreeVHV);
+        end
+    end
     % Low-pass per signal [IL1..ILn, V_LOW, V_HIGH, I_HIGH]: y[k] = y[k-1] + lpf_alpha.*(z[k] - y[k-1])
     fc_V = options.LowPassCutoffV;
     if isnan(fc_V)

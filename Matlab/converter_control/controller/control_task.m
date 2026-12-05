@@ -8,15 +8,20 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   x_est, x_dot_est: the observer's estimates (value, derivative) of [IL (control
 %   direction); V_LOW; V_HIGH; I_HIGH] (optional outputs, for tests); theta_load_est: the
 %   identified load [G; IDC]; theta_sys_est: the identified plant [R_L, VD] per phase.
-%   d_cmd       duty per phase of the main switch (open loop; also the initial duty of the
-%               closed-loop modes: bumpless start)
+%   d_cmd       duty per phase of the switched IGBT, as p.d0 / p.duty_profile (open loop; also the initial
+%               duty of the closed-loop modes: bumpless start): the low IGBT in the boost and the
+%               complementary modes, the high one in the buck. The firmware's complementary duty
+%               is the high IGBT's: converted below (d = 1 - d_cmd)
 %   IL_ref      current reference per phase, in the control direction (see below)
 %   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node
 %   pwm_mode    the firmware's PWM mode (config.h PWM_MODE_*): 0 boost (low IGBTs), 1 buck
 %               (high IGBTs), 2 complementary (both); workspace variable pwm_mode (converter_mode)
 %   ctrl        controller settings (simulate_converter, default: open loop):
 %               .mode 0 open (duty_open), 1 PI, 2 feedback linearization (firmware
-%               CTRL_OPEN / CTRL_CASCADE (a PI of the currents) / CTRL_FBLIN);
+%               CTRL_OPEN / CTRL_CASCADE (a PI of the currents) / CTRL_FBLIN), 3 model-free
+%               feedback linearization (simulation only: F of IL_dot = F + alpha*u estimated on
+%               sliding windows of IL and of the model's duty u, .mf_c_y / .mf_c_d of
+%               modelFreeEstimatorCoeffs; alpha .mf_alpha, or measured when NaN);
 %               .Kp_i, .Ki_i, .L, .R_L, .VD, .C, .Ts, .int_method; the flags .observer
 %               (.observer_method: 0 Kalman filter (firmware), 1 Savitzky-Golay, 2 algebraic
 %               estimator: sliding windows, 3 first-order low-pass (.lpf_alpha, per signal),
@@ -76,13 +81,16 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     Ts = ctrl.Ts;
     load_hv = ctrl.load_hv == 1;   % load (capacitor) on HV; power from the source to the load
     a_boost = double(pwm_mode == PWM_MODE_BOOST);
+    if pwm_mode == PWM_MODE_COMPLEMENTARY
+        d_cmd = 1 - d_cmd;          % low IGBT (p) -> d_top (firmware duty_cmd)
+    end
     IL_ref = ctrl.ref_sign*IL_ref(:);   % source -> load direction -> control direction
     hv_frac = @(d) a_boost + (1 - 2*a_boost)*d;   % a: fraction of the period on HV (boost 1 - d, else d)
 
     % ===== state kept between updates (static in the firmware) =====
     persistent started duty_ant int_err_I err_I_ant x_hat x_dot_hat x_pred x_dot_pred p11 p12 p22
     persistent theta_sys plant_m plant_v plant_step theta_load load_m load_v load_step y_win
-    persistent xm Pm
+    persistent xm Pm il_win u_win
     if isempty(started)
         started = false;
         duty_ant = d_cmd(:);
@@ -96,6 +104,10 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         y_win = zeros(size(ctrl.fir_coeffs, 2), SIG_COUNT);   % window of the samples, oldest first
         nx = n + 2 + (n + 2)*ctrl.mkf_sensor;                  % model-based Kalman filter
         xm = zeros(nx, 1);  Pm = eye(nx);
+        % model-free windows, oldest first (steady state at the start): IL in the control
+        % direction, and the model's duty u applied between the samples
+        il_win = zeros(numel(ctrl.mf_c_y), n);
+        u_win = repmat(model_duty(d_cmd(:), pwm_mode).', numel(ctrl.mf_c_d), 1);
     end
 
     % ===== measurements (control direction) =====
@@ -285,12 +297,28 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
     err_I_ant = err_I;
 
+    % ===== model-free: F of IL_dot = F + alpha*u on the windows =====
+    if ~started
+        il_win = repmat(IL_hat.', size(il_win, 1), 1);
+    else
+        il_win = [il_win(2:end, :); IL_hat.'];
+    end
+    alpha_IL = ctrl.mf_alpha*ones(n, 1);
+    if isnan(ctrl.mf_alpha)                  % measured: dIL_dot/du of the model (ModelFree_alpha_*)
+        if pwm_mode == PWM_MODE_COMPLEMENTARY
+            alpha_IL = V_HV/ctrl.L*ones(n, 1);
+        else
+            alpha_IL = (V_HV + theta_sys(:, 2))/ctrl.L;
+        end
+    end
+    F_hat = (ctrl.mf_c_y*il_win).' - alpha_IL.*(ctrl.mf_c_d*u_win).';
+
     % ===== duty of the main switch for the selected mode =====
     if ctrl.mode == CTRL_OPEN
         d = d_cmd(:);
     else
         [d, f0, g] = current_control_duty(ctrl.mode, pwm_mode, IL_hat, IL_ref, int_err_I, ...
-                                          V_LV, V_HV, theta_sys, ctrl);
+                                          V_LV, V_HV, theta_sys, ctrl, F_hat, alpha_IL);
         if ~started
             % bumpless start: preload the integrator so that the first duty is d_cmd
             int_err_I = (d_cmd(:) - f0)./g;
@@ -314,6 +342,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             % unknown mode: both switches off (as the firmware default)
     end
     duty_ant = d;
+    u_win = [u_win(2:end, :); model_duty(d, pwm_mode).'];   % applied until the next update
 
     % ===== observer prediction (Kalman) =====
     if ctrl.observer && ctrl.observer_method == OBS_KALMAN
@@ -379,4 +408,13 @@ function [theta, m, v] = adam_update(theta, m, v, grad, alpha, beta1, beta2, bc1
     m = beta1*m + (1 - beta1)*grad;
     v = beta2*v + (1 - beta2)*(grad - m).^2;
     theta = theta + alpha.*(m/bc1)./(sqrt(v/bc2) + eps);
+end
+
+function u = model_duty(d, pwm_mode)
+%MODEL_DUTY The model's duty u (the switched IGBT, as p.d0) of the firmware duty d: the low
+%   IGBT in the complementary mode (d = duty_top, u = 1 - d), d otherwise.
+    u = d;
+    if pwm_mode == 2
+        u = 1 - d;
+    end
 end

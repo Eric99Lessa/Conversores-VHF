@@ -1,0 +1,211 @@
+# Progress Log
+
+Finished work. Earlier work (from `TODO.md` *Done*, newest first) first; sessions since 2026-12-05
+appended at the end, oldest first.
+
+## Earlier work (from TODO.md)
+
+- 2026-12-03: model-free feedback linearization in the simulated controller (control mode 3,
+  `controller_settings(..., Mode="ModelFree")`, windows of IL and of the model's duty in `control_task`,
+  law in `current_control_duty`, the FL's gains). `alg_est_coeffs` fixed: exact on ramps (its
+  derivative had a slope gain 1 + 1/(2m^2), its value a ramp bias); the stale local copies in the
+  `observers/derivative_filters` test scripts removed, so the observer's "AlgebraicEstimator" changes
+  too (`compare_filters` figures not rerun). ADC noise placeholder raised 3 -> 12 counts (averaged IL
+  std 0.1 A). Tests (`control_test.m`, `test = "ModelFree"` / `"ModelFreeWindow"`, boost DC,
+  8.2 -> 16 A, raw ADC samples, 12 counts): FL rise 2 ms, 45 % overshoot, current std 1.4 A;
+  model-free window 50: rise 33.5 ms, 40 %, std 0.06 A (the ADC floor); alpha measured better than
+  fixed; algebraic = Savitzky-Golay. Window sweep 2-50: shorter is faster (2: rise 5.5 ms, 16 %), but
+  2 periods passes more noise to the duty (2.6x that of 10); 4-10 periods is the compromise.
+  Variac source (same tests): alpha measured again faster with less overshoot (47 against 58 %);
+  short windows amplify the rectifier's 360 Hz oscillation (current variance 9.5-11 A2 at 2-4 periods
+  against 6.7 A2 from 24), so 6-10 periods suits both sources. Control page: tests in tabs per
+  source (DC | variac) and per controller (PI | FL | comparison | model-free).
+- 2026-12-03: model-free feedback linearization, design step (`control_design/scripts/script_modelFree.m`,
+  `lib/controlLawModelFreeExpr.m`, `lib/modelFreeEstimatorCoeffs.m`, `generated/ModelFree/`). Per phase
+  IL_dot = F + alpha*d; d = (-F_hat + Kp_i*e + Ki_i*int_e)/alpha, the FL's gains (checked: with
+  F_hat = F the closed loop is the FL's). alpha = dIL/dd per converter ((V_HV + VD)/L Boost / Buck,
+  V_HV/L Bidirectional), measured or nominal voltages (controller setting, next step). F_hat =
+  c_y*IL_window - alpha*c_d*d_window, c_y algebraic or Savitzky-Golay, c_d derived so the estimate is
+  exact for a constant F and held duties (self-check in the script). Found: `alg_est_coeffs`'s
+  derivative has a slope gain 1 + 1/(2m^2) (trapezoidal rule on a quadratic weight; +5.6 % at m = 3),
+  corrected only inside `modelFreeEstimatorCoeffs`; the observer's "AlgebraicEstimator" still has it.
+- 2026-12-03: test commands as profiles. No `p.d1` / `p.t_step`: without `p.duty_profile` the duty
+  stays at `p.d0`; the GSSAM study's step is `duty_profiles(p, "step")` (`common/duty_profiles.m`,
+  "steps" for any staircase). Closed loop: the reference is `ctrl.IL_ref_profile`
+  (`controller_settings(..., IL_ref=[..], t_ref=[..])`), block `IL_ref` of the model a From Workspace
+  (was a Step). Shared builder `common/profile_steps.m` (changes T/2 off the update grid, as
+  `p.t_step` was). Saved runs migrated (the profile equals the old d0 -> d1 at t_step bit for bit);
+  open-loop order-3 GSSAM reruns identical; a reference staircase reaches the controller at the
+  expected updates in the GSSAM and CasADi plants.
+- 2026-12-03: three converters instead of four cases: `p.converter` = "Boost" | "Buck" | "Bidirectional"
+  (the gating, the firmware's PWM modes) and the circuit on each side, `converter_params(conv, LV=, HV=)`
+  -> `p.lv_circuit`, `p.hv_circuit` (replaces `Bidirectional=true`, `SourceCircuit=`, `LoadCircuit=`,
+  `p.bidirectional`, `p.source_circuit`, `p.load_circuit`); the source side sets the power flow
+  (`converter_mode(p).flow`, `bus_sides(p)`). Bidirectional duty = the low IGBT's (d_top = 1 - d;
+  `control_task` converts to the firmware's d_top). Control design: one law per converter on
+  `controlDesignModel` (Bidirectional: synchronous leg, VD = 0, either flow); `current_control_gains(law,
+  p, ...)`, `currentPlantSmallSignal(p, ...)`. Result files and folders named by `run_name(p)`; the saved
+  runs of `gssam/reference`, `gssam/results/runs` and the study folders migrated to the new `p` and names.
+  Checks: every case and plant sets the same variants as before; open-loop GSSAM: Bidirectional = Boost
+  / Buck currents with the source on LV / HV; CasADi closed loop (PI, feedback linearization) reaches the
+  reference in all four configurations.
+  Fixed with it: the GSSAM's per-phase PWM latch started phases V and W at `p.d0` instead of u's duty
+  in the Bidirectional with the source on LV (initial condition of `Phase 2/3 delay`, now `p.d0`):
+  a start-up transient of up to 2.6 A, gone by ~15 ms (before the duty step, so the study's ripple
+  errors after the step are unchanged to 4e-6 A); its 17 saved GSSAM runs were set aside to be rerun.
+  The other three configurations rerun bit-identical to their saved runs.
+- 2026-12-02: four converter cases in the simulation (`common/converter_mode.m`): orientation Boost / Buck
+  times gating single / complementary. New: Bidirectional (source on LV) (the firmware's
+  `PWM_MODE_COMPLEMENTARY`); Bidirectional (source on HV) is the former Bidirectional (simulation only). The model's
+  `converter` now selects only the sides, `gating` the MCPWM, `pwm_mode` (computed in
+  `simulate_converter`) the Controller; `control_task` gets mode 3 (complementary buck) and follows
+  `control.c` in mode 2 (boost orientation, synchronous-bridge feedback linearization, VD neglected).
+  Control design: cases Bidirectional (source on LV) / Bidirectional (source on HV) (generated laws regenerated); the
+  frequency-response PI is designed on each orientation's main switch (the boost's d_top gain is
+  negative); fixed the pole-placement PI of the Bidirectional with the source on HV (its gains were negated twice).
+  Checks: the three existing cases bit-identical to the saved order-12 runs; CasADi closed loop tracks
+  in all four cases; audit 0 open findings, no algebraic loop in 13 configurations.
+- 2026-12-03: source circuit "Variac": the generator + rectifier circuit (same blocks) fed by the
+  grid through a 3-phase variac, `components/variac.sldd` (220 V line-line, 60 Hz, R = L = 0:
+  ideal, as decided), fixed position `p.variac_ratio` (default 0.0448: 12 V no-load rectified).
+  The blocks read `ac_source` (V_ll_rms, f, R, L, impedance_option: 0 = ideal in Simscape) from
+  `simulate_converter` (`ac_source_values`, replaces `generator_emf`; generator runs identical).
+  Boost, 30 ms, time-averaged over 15-20 / 25-30 ms: Simscape V_LV 11.206 / 10.876, V_HV
+  15.937 / 22.209; SPS the same; GSSAM 11.203 / 10.877, 15.937 / 22.211 (both side solvers);
+  CasADi 11.491 / 11.069 (exact six-pulse average for a constant bus voltage, no inductance: the
+  360 Hz bus ripple makes it ~0.3 V high). Open: variac / grid impedance from the bench.
+- 2026-12-03: side circuits in the SPS and CasADi plants. SPS: `side_circuit.slx` mask `domain`
+  ("Simscape" | "SPS") with SPS versions of the four circuits; the SPS power stage is one stage
+  with LV side / HV side (its two source-side variants removed); SPS runs of the four cases
+  identical; the SPS ZIP reads the bus voltage through the lag `p.sps_zip_tau` = T/30 (the SPS
+  network declares direct feedthrough: algebraic loop otherwise; T/120 gives the same within
+  1 mV). Generator + ZIP SPS vs Simscape: IL 17.584 / 17.59, V_LV 7.637 / 7.64, V_HV 14.672 /
+  14.67; Boost ZIP 26.286 in Simscape, SPS and GSSAM (the 26.383 quoted before was a stale
+  reference). CasADi: averaged ZIP (`common/zip_current.m`, the .ssc law) and generator + averaged
+  diode bridge (E = 3*sqrt(2)/pi*V_LL - 2*Vf, R_eq = 3/pi*w*L + 2R + 2R_on, I_g >= 0): Boost ZIP
+  26.339, Buck ZIP 6.944 / 6.951; generator + ZIP V_LV 7.24 / 7.64 (the averaged bridge's no-load
+  voltage is ~0.95 of the peak the switching models reach at light load); runs without circuits
+  identical. Open: a better averaged rectifier (light-load peak charging) if the CasADi plant is
+  used with the generator.
+- 2026-12-03: side circuits coupled to the GSSAM: one shared file `simulink/side_circuit.slx`
+  (all circuits, mask `circuit` / `V_dc`) used by the Simscape plant (LV / HV side) and by the GSSAM
+  plant's new Inputs u variant "Circuits" (`gssam_inputs`): source side current-driven (converter
+  current from the GSSAM state, pulsed on HV), load side voltage-driven (V_load(t) with ripple),
+  step averages back to u. `SideSolver` "Variable" (ode23t) or "Fixed" (local solver T/30). Checks:
+  DC source + resistor through the circuits = constant path (2 mV in transients, step-average lag);
+  generator + ZIP vs Simscape: V_LV 7.633 / 7.64, V_HV 14.676 / 14.67, IL 17.587 / 17.59; buck ZIP
+  6.937 / 6.951 (GSSAM buck error); saved order-12 studies and Simscape / SPS runs identical; audit
+  0 open. Speed: 30 ms in 2.2 s (Variable) / 11.7 s (Fixed) execution. Open: SPS versions of the
+  circuits.
+- 2026-12-03: side circuits in the Simscape plant: `lv_side` "Generator" (3-phase generator + diode
+  rectifier VUO110-12NO7 on LV; `generator.sldd`, `rectifier.sldd`; p.rpm such that the no-load
+  rectified voltage is p.V_LV, ~1824 rpm) and "ZIP" (ZIP load on either side,
+  `simulink/+side_circuits/zip_load.ssc`; by default sized to start in the resistor's steady state),
+  via `converter_params(..., LV=, HV=)`. Existing runs (Simscape, SPS, four
+  cases) identical; the ZIP current matches its formula; audit 0 open. Fixed G_off unit in
+  `generation_system/scripts` (uS value passed as S: 0.083 S leakage per diode). Open: generator
+  K_e / R / L to be revised (bench: ~72 V rectified, not at top speed); GSSAM / SPS / CasADi with these
+  circuits (GSSAM: the measured source voltage and load current as inputs).
+- 2026-12-03: controller with the firmware's three modes only (`pwm_mode` 3 removed): the load side is
+  `ctrl.load_hv` (observer models, HV-current estimate, load identification), the complementary mode
+  uses the measured current and the firmware's synchronous law in either direction, and
+  `ctrl.ref_sign` converts the reference (source -> load direction). Boost, Buck and Bidirectional (source on LV)
+  bit-identical (18 closed-loop runs, CasADi and GSSAM); Bidirectional (source on HV) PI identical, its feedback
+  linearization now the synchronous law (5.05 A for 5 A without observer, as the other cases).
+  Also registered in the project the prints and figures of the two previous commits.
+- 2026-12-02: the model's selectors without the four cases: `lv_side`, `hv_side` = "Source" | "Load"
+  (side variants, SPS power stage per source side, capacitor deviation, logging) and `gating` =
+  "Low" | "High" | "Complementary" (MCPWM variants = the firmware's PWM modes); `IL0` set as measured
+  (no sign expressions in the dialogs). `p` and the controller unchanged. Checks: Simscape and SPS
+  (5 ms, four cases) and the four saved GSSAM order-12 runs identical; audit 0 open findings.
+- 2026-12-02: one GSSAM leg model (`gssam/gssam_leg.m`): `gssam_matrices` and the GSSAM blocks describe
+  the leg by `src_lv` (source side; the source is a measured input), `i_dir` (current direction, which
+  diode conducts in CCM) and `u_low` (which IGBT u drives) instead of Boost/Buck x switch_mode. Matrices
+  bit-identical in every case; the order-12 runs of the four saved studies rerun identical. Next stages
+  (agreed): gating modes as in the firmware with LV / HV side selectors, then more side circuits.
+- 2026-12-02: Bidirectional with the source on LV, dead-time edge shift in the GSSAM (CCM only). In CCM its current is
+  positive at both dead intervals: the low IGBT turns on `t_dead` late, and the Controller's compensation
+  restores the width by moving the falling edge, so the switching model's low pulse is `t_dead` late (the
+  the error of the Bidirectional with the source on HV is at the falling edge: compensated exactly, no shift). The GSSAM pulses now
+  start `p.t_dead_shift` (= `t_dead`, set by `converter_params` for this case only) later, added to the
+  gate-driver delay in `simulate_converter`; ignored when matching the switching reference. Study
+  `bidirectional_LV-dc_HV-resistor_iload_80uH_R1/20261202_221939`: the boost's ripple errors at every order (order 12:
+  2.09 % / 0.26 %; before: ≈ 28 % / 8 % from order 3), suggested order 36. DC error 0.051 A / 10 mV,
+  5.5× / 6.8× the boost's, not investigated.
+
+- 2026-12-02: truncated Taylor series for the exact step's `expm` tested and dropped (unstable at h = T/3:
+  ρ(A)·h ≈ 2πN/3). Cleanup: the generated `gssam_ss` files, `build_gssam` and `use_gssam_order` removed
+  (the blocks call `gssam_matrices` directly); the symbolic model is written by
+  `gssam/symbolic/build_symbolic_gssam.m` (reference of `tools/test_gssam_matrices`). One simulation
+  function, `Matlab/simulink/simulate_converter.m`, for every converter simulation: plants Simscape, SPS,
+  GSSAM, GSSAM_expint (default, order 12) and CasADi (the firmware controller on the averaged model);
+  `simulate_switching`, `simulate_gssam`, `converter_simulation_input` and `casadi_converter_plant` merged
+  into it (results identical). `gssam_params` renamed `converter_params` (`Matlab/common/`); study helpers
+  moved to `gssam/tools/`, `source_voltage` / `load_capacitance` to `common/`.
+  Results deleted: all of `gssam/results/` (studies, runs, benchmark; the 0.383 / 0.617 studies whose
+  numbers and figures the docs show included) and the 0.4 / 0.6 switching references. Rerun the same
+  day: the three studies at orders 1–12 (ripple errors identical to the published ones) and the plant
+  benchmark (exact step order 12 ≈ 210× faster execution than Simscape; SPS ripple now within 0.04 %
+  of Simscape), on battery at full CPU speed; docs updated.
+  Order choice by operation count instead of execution time (`gssam/tools/gssam_ops.m`: steps 2n² + 12n,
+  matrix updates one `expm` of n + 6, counted as MATLAB's), portable between machines; the measured time
+  follows it (R² 0.99). New `order_choice` figure: operations per order (steps, matrix updates), error vs
+  operations (log–log), gain per Gflop; each order runs once (`timing_runs = 0`). The three studies rerun up to order 45 (errors
+  identical to the published ones): suggested boost 36, buck 24, Bidirectional (source on HV) 24.
+  Order 0 (averaged model) added to the studies (`run_gssam_study` default orders start at 0); the cost
+  of one run is its own figure, `order_cost.png`, and `order_choice.png` keeps the error vs cost and the
+  gain per step.
+- 2026-12-01: order choice criterion (`gssam_order_gain`: −Δerror/Δexecution time, quadratic
+  non-negative fit, figure `order_choice`), 10 timing runs per order (`simulate_gssam` `TimingRuns`),
+  duties 0.383 / 0.617 (0.4 / 0.6 zeroed every 5th harmonic), studies of orders 1–45 for the three
+  converters; no machine-precision limit up to 45.
+- 2026-12-01: gate-driver delay in every plant (Simscape, SPS, GSSAM); step-window ripple metric fixed
+  (≈ 195 % was a metric artefact).
+- 2026-12-01: diagrams of the accepted changes tidied (`PWM_Shifter` mask icon and description, the
+  `gssam_ss` calls documented in the MATLAB Function blocks); the 20 open audit findings (all in
+  `generation_system/models/simulacao_gerador.slx`: block names, a line crossing, the description) fixed;
+  obsolete Simscape runs deleted from `Matlab/gssam/reference/`.
+
+## Session: 2026-12-05
+
+### Phase 1: Review fixes
+- **Status:** complete
+- Actions taken:
+  - TODO.md replaced by task_plan.md / findings.md / progress.md (references updated)
+  - AC sources (Generator, Variac) allowed on either side: `converter_params` (HV= takes them; p.rpm /
+    p.variac_ratio from the source side's voltage), docs; model `Logging/Load on HV?` = `ctrl.load_hv`
+    (was `hv_side ~= "Source"`: wrong with a source circuit on HV)
+  - one list of source circuits, `common/source_circuits.m` (bus_sides, converter_params)
+  - CLAUDE.md trimmed (150 -> 63 lines; details are in the READMEs / skill; old text in git history);
+    points to the ponytail plugin (AGENTS.md was deleted) and frontend-slides
+- Checks: 12 configurations (4 circuits x Simscape / SPS / GSSAM_expint) set the expected side variants
+  and load_hv; audit + loop check of the Bidirectional with the generator on HV: 0 new findings;
+  model_check healthy; 5 ms GSSAM run with the generator on HV: V_LV 3.8 V, IL 1.2 A per phase
+- Files: common/{converter_params,bus_sides,source_circuits}.m, simulink/simulate_converter.m (docs),
+  simulink/interleaved_3ph_converter.slx, Matlab/README.md, .claude/skills/conversores-simulink/SKILL.md,
+  CLAUDE.md, task_plan.md, findings.md, progress.md; TODO.md removed
+
+### Phase 6: converter_control folder cleanup
+- **Status:** complete
+- Actions taken:
+  - merged `control_test.m`, `compare_current_control.m`, `simulate_controller_casadi.m` into
+    `converter_control/current_control_test.m` (settings: test, plant, converters, side circuits,
+    operating point, observers, identification, ADC noise, gains; `docs = true` writes the control page
+    figures); helpers to `converter_control/tools/` (`current_control_gains`, `current_test_point`,
+    `plot_control_results`, new `step_metrics`: plant + controller metrics)
+  - `script_converter_control.m` -> `observers/make_observer_dataset.m`, `boost_data.mat` ->
+    `observers/data/`; its IL sign was wrong for the Bidirectional with the source on LV
+  - docs: READMEs (Matlab, converter_control, observers, gssam), control page
+- Checks: short copies (0.06 s, CasADi) of test "Laws" (Boost + Buck, ADC + Kalman) and
+  "ModelFreeWindow" (2 windows) run end to end, metrics and figures written; project checks pass
+- Error: the README rewrite cut `converter_control/README.md` after the dataset section; restored
+  from the staged (index) version (unstaged edits to that part, if any, are lost)
+
+### Phase 7: HTML pages
+- **Status:** complete
+- Actions taken: shared `docs/style.css` / `docs/site.js` (from the two pages' copies) and a site bar linking
+  every page; new project page `docs/index.html`; new `Matlab/observers/docs/index.html` (estimation in the
+  controller: methods, identification, the compare_filters study, identification runs; figures from
+  `converter_control/results/filters_20261201_162218`) and `experiments.html` (KF/EKF/UKF, WyNDA, MRAC/RLS,
+  window filter tests); pointers in CLAUDE.md and the READMEs
+- Checks: every local link and anchor of the five pages resolves; three pages rendered in headless Chromium

@@ -5,7 +5,7 @@ function file = build_symbolic_gssam(order, p, options)
 %
 %       [A, B] = gssam_ss(d, L, C, R_L, R_load, T, t_delay)   x_dot = A*x + B*[V_src; VD; I_load]
 %
-%   to gssam/symbolic/generated/<converter>_<n>ph_sw<mode>/order_<order>/gssam_ss.m (not
+%   to gssam/symbolic/generated/<flow>_<n>ph_sw<mode>/order_<order>/gssam_ss.m (not
 %   tracked by git). C is the load-side bus capacitance (load_capacitance(p)), V_src the
 %   source-side voltage (source_voltage(p)). t_delay is accepted and ignored, and R_L is the
 %   inductor resistance only: the symbolic model has no gate delay and no device resistances.
@@ -19,7 +19,8 @@ function file = build_symbolic_gssam(order, p, options)
         options.Force (1,1) logical = false
     end
 
-    tag = sprintf("%s_%dph_sw%d", p.converter, p.n_phases, p.switch_mode);
+    flow = converter_mode(p).flow;      % model orientation: "Boost" (source on LV) | "Buck"
+    tag = sprintf("%s_%dph_sw%d", flow, p.n_phases, p.switch_mode);
     out_dir = fullfile(fileparts(mfilename('fullpath')), "generated", tag, "order_" + order);
     file = fullfile(out_dir, "gssam_ss.m");
     if isfile(file) && ~options.Force
@@ -31,9 +32,9 @@ function file = build_symbolic_gssam(order, p, options)
 
     n_states = (1 + 2*order)*(p.n_phases + 1);
     fprintf("  GSSAM order %d (%d states): deriving symbolic model (%s, %d phases)...\n", ...
-            order, n_states, p.converter, p.n_phases);
+            order, n_states, flow, p.n_phases);
     t_build = tic;
-    X_dot = interleavedConverterModel(p.n_phases, order, p.converter, p.switch_mode, true);
+    X_dot = interleavedConverterModel(p.n_phases, order, flow, p.switch_mode, true);
 
     X = sym('X', [n_states 1]);
     d = sym('d', [p.n_phases 1]);

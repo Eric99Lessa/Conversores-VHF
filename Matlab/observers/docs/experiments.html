@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observer experiments</title>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<link rel="stylesheet" href="../../../docs/style.css">
+</head>
+<body>
+<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="../../converter_control/docs/index.html">Current control</a><a href="index.html">Estimation in the controller</a><a href="experiments.html" class="on">Observer experiments</a></div></div>
+
+<header>
+  <div class="wrap">
+    <h1>Observer experiments</h1>
+    <p>Estimators tried offline on a recorded dataset and not used by the controller: Kalman filters on the converter
+       model (KF, EKF, UKF), WyNDA, adaptive estimation (MRAC, RLS) and the first tests of the window filters. What the
+       controller runs is on <a href="index.html" style="color:#fff">Estimation in the controller</a>.</p>
+    <div class="pills">
+      <span class="pill">KF · EKF · UKF</span><span class="pill">WyNDA</span><span class="pill">MRAC · RLS</span>
+      <span class="pill">Savitzky-Golay · algebraic tests</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#dataset">Dataset</a><a href="#kalman">Kalman</a><a href="#wynda">WyNDA</a><a href="#adaptive">Adaptive</a>
+  <a href="#windows">Window filters</a><a href="#notes">Notes</a>
+</div></nav>
+
+<main>
+
+<section id="dataset">
+  <h2>Dataset</h2>
+  <div class="card">
+    <p style="margin:0">Every script loads <code>boost_data.mat</code> (<code>observers/data/</code>, on the project path): ADC samples
+      every \(T_s\) and the ideal continuous signals. <code>observers/make_observer_dataset.m</code> writes it from one Simscape run
+      of <code>interleaved_3ph_converter</code> (<code>IL_m</code>, <code>LV_m</code>, <code>HV_m</code>, <code>td</code>, <code>Ts</code>;
+      <code>IL</code>, <code>LV</code>, <code>HV</code>, <code>I_load</code>, <code>tc</code>). The committed file is still the dataset
+      of the former <code>boost_control</code> model (3 s, load steps).</p>
+  </div>
+</section>
+
+<section id="kalman">
+  <h2>Kalman filters on the converter model <span class="tag">observers/kalman/</span></h2>
+  <div class="card">
+    <table>
+      <tr><th>Script</th><th>Estimator</th><th>State</th></tr>
+      <tr><td><code>KF_obs_test.m</code></td><td>linear Kalman filter (boost model at the measured duty)</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\)</td></tr>
+      <tr><td><code>ekf_boost_test.m</code></td><td>extended Kalman filter</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
+      <tr><td><code>ekf_boost_test2.m</code></td><td>EKF with a kinematic prediction (no physical parameters)</td><td>currents, voltages and their derivatives</td></tr>
+      <tr><td><code>ukf_boost_teste.m</code></td><td>unscented Kalman filter (<code>generateSigmaPoints</code>, <code>predict_step</code>, <code>update_step</code>, <code>boostConverterModel</code>, <code>measurementModel</code>)</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
+      <tr><td><code>teste_ukf.m</code></td><td>UKF on a self-contained single-phase boost example</td><td>\(i_L\), \(v_C\)</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The controller instead runs the firmware's per-signal Kalman filter and, in simulation, the model-based
+      Kalman filter of <code>control_task</code> (<a href="index.html#methods">methods</a>).</p>
+  </div>
+</section>
+
+<section id="wynda">
+  <h2>WyNDA <span class="tag">observers/wynda/</span></h2>
+  <div class="card">
+    <table>
+      <tr><th>Script</th><th>What it does</th></tr>
+      <tr><td><code>wynda_test.m</code></td><td>joint state and parameter estimation on the dataset: \(x = [I_{L,1..n},\ V_{out}]\),
+        \(\theta\) = per-phase \(\alpha_i, \beta_i, \delta_i\) and \(\gamma_C\); \(I_{load}\) estimated separately from \(V_{out}\)</td></tr>
+      <tr><td><code>wynda_demo.m</code></td><td>the observer block (<code>wynda_observer_block</code>: <code>wynda_predict</code>,
+        <code>wynda_update</code>, <code>wynda_psi_msd_controlled</code>) on a simulated plant with noise</td></tr>
+      <tr><td><code>wynda_params_only_test.m</code></td><td>parameters only (<code>wynda_params_only</code>), on a mass-spring-damper
+        (\(\theta = [-k/m,\ -b/m]\))</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="adaptive">
+  <h2>Adaptive estimation <span class="tag">observers/adaptive/</span></h2>
+  <div class="card">
+    <table>
+      <tr><th>Script</th><th>What it does</th></tr>
+      <tr><td><code>MRAC_test.m</code></td><td>model-reference adaptive estimation of the plant and load parameters (Savitzky-Golay derivatives)</td></tr>
+      <tr><td><code>MRAC2_test.m</code></td><td>two stages: inductor and capacitor equation residuals drive \(L, R_L, V_D\) and \(C, I_{load}\); then the
+        load current is decomposed into a load model</td></tr>
+      <tr><td><code>RLSF_test.m</code></td><td>recursive least squares with forgetting: scalar (P-form, one factor) or vector (information form, one factor per parameter)</td></tr>
+    </table>
+    <p style="margin:12px 0 0">The controller's identification is the firmware's Adam regression of \(R_L, V_D\) and \(G, I_{DC}\)
+      (<a href="index.html#ident">identification</a>).</p>
+  </div>
+</section>
+
+<section id="windows">
+  <h2>Window filter tests <span class="tag">observers/derivative_filters/</span></h2>
+  <div class="card">
+    <p style="margin:0"><code>SG_filter_test.m</code>, <code>alg_est_filter_test.m</code> and <code>SG_alg_est_filter_test.m</code>
+      run the Savitzky-Golay and algebraic estimators on the dataset and compare them (window size, value and derivative). The
+      kernels themselves, <code>savgol_coeffs.m</code> and <code>alg_est_coeffs.m</code>, are used by the controller (observer methods
+      and the model-free law).</p>
+  </div>
+</section>
+
+<section id="notes">
+  <h2>Notes</h2>
+  <div class="callout warn"><b>Dataset names.</b> The scripts read <code>Vin_m</code> / <code>Vout_m</code> (the old dataset's
+    names); <code>make_observer_dataset.m</code> writes <code>LV_m</code> / <code>HV_m</code>, so they need updating before they can run
+    on a new dataset. <code>test_observer.m</code> (the old controller code <code>controller_mtlbfun.m</code> on the dataset) reads both.</div>
+  <div class="callout"><b>No results recorded.</b> These experiments have no saved results or figures in the repository yet.</div>
+</section>
+
+</main>
+
+<footer>Observer experiments · <code>Matlab/observers/</code></footer>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script src="../../../docs/site.js"></script>
+</body>
+</html>

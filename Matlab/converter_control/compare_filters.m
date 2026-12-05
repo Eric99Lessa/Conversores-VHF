@@ -1,18 +1,18 @@
 %% Compare the measurement filters (observers) of the controller, without closing the loop
 % One open-loop switching run per converter (simulink/interleaved_3ph_converter.slx, Simscape
-% plant, simulate_converter) with a duty step p.d0 -> p.d1 and the ADC noise on. The ADC
+% plant, simulate_converter) with a duty step (duty_profiles(p, "step")) and the ADC noise on. The ADC
 % samples the controller sees (sensor RC + noise, every p.T_ctrl) and the true PWM-period
 % averages are saved; then every filter runs offline on the same samples, through the
 % controller's own code (control_task, open loop: the filters do not change the duty).
 % So the comparison shows the filters' efficiency only (noise left, lag after the step), not
-% their effect on a control loop (that is compare_current_control).
+% their effect on a control loop (that is current_control_test).
 % Metrics per signal (IL1, V_LV, V_HV), error = estimate - true PWM-period average at the
 % sample instants:
 %   noise_std     std of the error in steady state (last 30 ms)
 %   step_rmse     RMS of the error in the 10 ms after the duty step (lag + noise)
 %   delay_ms      time for the estimate to cover 63 % of the step of the true average
 % Saves data.mat (samples and true averages, reusable with load_data = true), metrics.csv
-% and figures to converter_control/results/filters_<stamp>/.
+% and figures to converter_control/results/filters_<stamp>/ (filters_<run_name(p)>.png per converter).
 
 clear; clc; close all;
 
@@ -20,7 +20,7 @@ clear; clc; close all;
 convs = ["Boost", "Buck"];
 V_LV = 24;  V_HV = 48;  IL_ref = 5;   % operating point (current_test_point): load resistor
 f_ctrl = 2e3;                         % [Hz] control and ADC rate
-t_end = 0.1;                          % [s] duty step at p.t_step (20 ms)
+t_end = 0.1;                          % [s] duty step at 20 ms
 load_data = "";                       % "" simulates; or a data.mat of an earlier run
 % Filters: name, ObserverMethod ("None" = the ADC sample), cutoff of the currents and of
 % the voltages (LowPass)
@@ -48,6 +48,7 @@ if load_data == ""
     for c = convs
         p = current_test_point(c, V_LV, V_HV, IL_ref, f_ctrl);
         p.t_end = t_end;
+        p.duty_profile = duty_profiles(p, "step");
         data.(c) = adc_run(p);
     end
     save(fullfile(results_dir, "data.mat"), 'data', 'convs', 'V_LV', 'V_HV', 'IL_ref', 'f_ctrl', 't_end');
@@ -60,7 +61,7 @@ rows = table();
 est = struct();
 for c = convs
     d = data.(c);  p = d.p;  n = p.n_phases;
-    pwm_mode = double(c ~= "Boost");                % 0 boost, 1 buck (config.h)
+    pwm_mode = converter_mode(p).pwm_mode;          % 0 boost, 1 buck, 2 complementary (config.h)
     for f = 1:height(filters)
         if filters.method(f) == "None"
             ctrl = controller_settings(p);
@@ -101,8 +102,10 @@ for c = convs
     fig = figure('Name', "Filters - " + c, 'Position', [50 50 1400 900]);
     tl = tiledlayout(fig, 3, 2, 'TileSpacing', 'compact');
     title(tl, sprintf("%s, open loop, duty %.2f \\rightarrow %.2f at %.1f ms, f_{ctrl} = %g kHz, ADC noise %g counts (mean of %d)", ...
-          c, p.d0, p.d1, 1e3*p.t_step, p.f_ctrl/1e3, p.adc_noise_counts, p.adc_samples));
-    wins = {[p.t_step - 3e-3, p.t_step + 15e-3], [p.t_end - 15e-3, p.t_end]};
+          c, p.duty_profile.d(1), p.duty_profile.d(end), 1e3*p.duty_profile.t(2), p.f_ctrl/1e3, ...
+          p.adc_noise_counts, p.adc_samples));
+    t_s = p.duty_profile.t(2);                      % the duty step
+    wins = {[t_s - 3e-3, t_s + 15e-3], [p.t_end - 15e-3, p.t_end]};
     labels = ["IL1 [A]", "V_{LV} [V]", "V_{HV} [V]"];
     sigs = ["IL1", "V_LV", "V_HV"];
     for r = 1:3
@@ -119,7 +122,7 @@ for c = convs
         end
     end
     xlabel(tl, 't [ms]');
-    exportgraphics(fig, fullfile(results_dir, "filters_" + lower(c) + ".png"), 'Resolution', 110);
+    exportgraphics(fig, fullfile(results_dir, "filters_" + run_name(p) + ".png"), 'Resolution', 110);
 end
 fprintf("Results saved to %s\n", results_dir);
 
@@ -132,8 +135,8 @@ function d = adc_run(p)
     held = @(v) interp1(res.adc.t, v, tk + Ts/2, 'previous', 'extrap');   % value held over [tk, tk + Ts)
     d.p = p;  d.tk = tk;
     d.LV = held(res.adc.LV);  d.HV = held(res.adc.HV);  d.IL = held(res.adc.IL);
-    d.d_cmd = p.d0 + (tk > p.t_step)*(p.d1 - p.d0); % duty latched at the first update after t_step
-    d.t_step_k = tk(find(tk > p.t_step, 1));
+    d.d_cmd = p.duty_profile.d(discretize(tk, [p.duty_profile.t; Inf]), 1);   % duty latched at each update
+    d.t_step_k = tk(find(tk > p.duty_profile.t(2), 1));
     % true PWM-period averages (centred) at the sample instants
     tc = tk + p.T/2;                                % window [tk - T/2, tk + T/2]
     d.true.IL1 = period_average(res.t, res.IL(:, 1), p.T, tc);

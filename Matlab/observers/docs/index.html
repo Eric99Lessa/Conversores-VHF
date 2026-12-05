@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estimation in the controller</title>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<link rel="stylesheet" href="../../../docs/style.css">
+</head>
+<body>
+<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="../../converter_control/docs/index.html">Current control</a><a href="index.html" class="on">Estimation in the controller</a><a href="experiments.html">Observer experiments</a></div></div>
+
+<header>
+  <div class="wrap">
+    <h1>Estimation in the controller</h1>
+    <p>The filters and observers the controller can run on the ADC samples before the control laws: the firmware's
+       per-signal Kalman filter, the simulation-only alternatives (low-pass, Savitzky-Golay, algebraic estimator,
+       model-based Kalman filter), and the plant and load identification. All of them are in
+       <code>converter_control/controller/control_task.m</code>, the code the Simulink Controller and the CasADi plant run.</p>
+    <div class="pills">
+      <span class="pill">Kalman (firmware)</span><span class="pill">Model-based Kalman</span><span class="pill">Low-pass</span>
+      <span class="pill">Savitzky-Golay · algebraic</span><span class="pill">Plant / load identification</span>
+    </div>
+  </div>
+</header>
+
+<nav><div class="wrap">
+  <a href="#where">Where</a><a href="#methods">Methods</a><a href="#ident">Identification</a>
+  <a href="#study">Filter study</a><a href="#idresults">Identification runs</a><a href="#files">Files</a><a href="#notes">Notes</a>
+</div></nav>
+
+<main>
+
+<section id="where">
+  <h2>Where the estimate is made</h2>
+  <div class="card">
+    <p>Every control period \(T_s\) = <code>p.T_ctrl</code> the controller gets one ADC sample of each signal: the
+      sensor RC filter (<code>p.f_sensor</code>), the ADC noise (std of one reading / \(\sqrt{n}\),
+      <code>p.adc_samples</code> = 4 averaged readings) and the hold (<code>sensor_noise</code> + ZOH). The estimator
+      turns the samples \(z_k\) of \([I_{L,1..n},\ V_{LOW},\ V_{HIGH},\ I_{HIGH}]\) into a value and a derivative per
+      signal, which the laws, the plant identification and the load identification use. <code>controller_settings(p,
+      Observer=true, ObserverMethod=...)</code> chooses it; with <code>Observer=false</code> the laws use the ADC sample
+      itself (derivative: backward difference).</p>
+    <p style="margin:0">The model-free law estimates its own \(F\) from windows of the current and the duty with the
+      same Savitzky-Golay / algebraic kernels (see the <a href="../../converter_control/docs/index.html#modelfree">control page</a>).</p>
+  </div>
+</section>
+
+<section id="methods">
+  <h2>Methods</h2>
+  <div class="card">
+    <table>
+      <tr><th>ObserverMethod</th><th>What it does</th><th>Where</th></tr>
+      <tr><td>(off)</td><td>the ADC sample; derivative by backward difference</td><td><span class="tag green">firmware</span></td></tr>
+      <tr><td><code>"Kalman"</code></td><td>one constant-velocity Kalman filter per signal (state: value, derivative), covariances
+        <code>R_MEAS</code>, <code>Q_VAL</code>, <code>Q_DOT</code> of <code>calibration.h</code> (firmware <code>observer.c</code>)</td>
+        <td><span class="tag green">firmware</span></td></tr>
+      <tr><td><code>"LowPass"</code></td><td>first-order digital low-pass per signal, \(y_k = y_{k-1} + \alpha\,(z_k - y_{k-1})\),
+        \(\alpha = 1 - e^{-2\pi f_c T_s}\); cutoffs <code>LowPassCutoff</code> (currents, default 200 Hz) and
+        <code>LowPassCutoffV</code> (voltages); derivative by backward difference</td><td><span class="tag amber">simulation</span></td></tr>
+      <tr><td><code>"SavitzkyGolay"</code></td><td>least-squares line on a sliding window of \(2m + 1\) samples, value and slope at
+        the newest sample (<code>savgol_coeffs</code>, \(m\) = <code>ObserverWindow</code>, default 12)</td><td><span class="tag amber">simulation</span></td></tr>
+      <tr><td><code>"AlgebraicEstimator"</code></td><td>algebraic (integral) estimator on the same window (<code>alg_est_coeffs</code>,
+        exact on ramps)</td><td><span class="tag amber">simulation</span></td></tr>
+      <tr><td><code>"ModelKalman"</code></td><td>one Kalman filter on the averaged converter model, \(x = [I_L;\ V_{LV};\ V_{HV}]\),
+        predicted with the duty applied in the last period and discretized exactly (<code>expm</code>) every period; \(R_L\),
+        \(V_D\) from the plant identification (or nominal), the load \(I_{load} = G\,V_{load} + I_{DC}\) from the load
+        identification, the source voltage a random walk (<code>ModelKalmanQ</code>); with <code>ModelKalmanSensor</code>
+        (default) the sensor RC filters are states too, so the filter does not take the sensor lag for a change of the
+        signals. An observer of the converter, not a per-signal filter</td><td><span class="tag amber">simulation</span></td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="ident">
+  <h2>Identification</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-top:0">Plant: \(R_L\), \(V_D\) per phase</h3>
+      <p style="margin:0"><code>PlantID=true</code> (firmware <code>plant_id_update</code>): Adam on the residual of the inductor
+        equation, rates <code>plant_alpha</code> = [0.8, 1.0]·\(T_s\) (10× the first ones, from the runs below; firmware
+        <code>alpha_sys</code>), limits of <code>calibration.h</code>. With the model-based Kalman filter it regresses on
+        the <em>measured</em> voltages (on the filter's own estimates it drifted).</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">Load: \(G\), \(I_{DC}\)</h3>
+      <p style="margin:0"><code>LoadID=true</code> (firmware <code>load_id_update</code>): Adam on the capacitor equation,
+        \(I_{load} = G\,V_{load} + I_{DC}\), on the differences of the estimates; rates ÷10 of the first firmware ones
+        (now the default here and in <code>observer.c</code>). Always on with the model-based Kalman filter. \(G\) and
+        \(I_{DC}\) separate only when the load voltage changes.</p>
+    </div>
+  </div>
+</section>
+
+<section id="study">
+  <h2>Filter study <span class="tag">compare_filters.m · 2026-12-01</span></h2>
+  <div class="card">
+    <p>Open loop, so the filters only show their filtering (noise left, lag), not their effect on a loop: one Simscape run
+      per converter with the duty step 0.38 → 0.62 and the ADC noise on (3 counts then, mean of 4), 2 kHz; the ADC samples
+      and the true PWM-period averages are saved, then every filter runs offline on the same samples through
+      <code>control_task</code>. Noise = std of the error in steady state (last 30 ms); step = RMS error in the 10 ms after
+      the step. Boost / buck (<code>converter_control/results/filters_20261201_162218</code>):</p>
+    <table>
+      <tr><th>Filter</th><th class="num">I<sub>L1</sub> noise [A]</th><th class="num">I<sub>L1</sub> step [A]</th>
+          <th class="num">load V noise [V]</th><th class="num">load V step [V]</th></tr>
+      <tr><td>ADC sample</td><td class="num">0.026 / 0.026</td><td class="num">3.0 / 3.4</td><td class="num">0.068 / 0.045</td><td class="num">0.50 / 0.58</td></tr>
+      <tr><td>Kalman per signal (firmware)</td><td class="num">0.040 / 0.010</td><td class="num">24 / 14</td><td class="num">0.052 / 0.022</td><td class="num">6.5 / 4.8</td></tr>
+      <tr><td>Low-pass 200 Hz</td><td class="num">0.014</td><td class="num">11 / 9.5</td><td class="num">0.033 / 0.022</td><td class="num">2.1 / 2.0</td></tr>
+      <tr><td>Low-pass I 200 Hz, V 100 Hz</td><td class="num">0.014</td><td class="num">11 / 9.5</td><td class="num">0.021 / 0.015</td><td class="num">3.9 / 3.2</td></tr>
+      <tr><td>Low-pass 25 Hz</td><td class="num">0.009 / 0.004</td><td class="num">26 / 15</td><td class="num">0.006</td><td class="num">9.9 / 6.5</td></tr>
+      <tr class="best"><td>Model-based Kalman</td><td class="num">0.019 / 0.021</td><td class="num">0.14 / 0.55</td><td class="num">0.011 / 0.005</td><td class="num">0.06 / 0.94</td></tr>
+    </table>
+    <div class="callout ok"><b>Only the model-based filter removes noise without lag.</b> It predicts the step from the
+      duty, and with the sensor RC in its model it estimates the current ahead of the lagging ADC sample (without the RC
+      states its source-voltage estimate dipped 0.7 V at the step). Its buck voltage error comes from discontinuous
+      conduction after the current peak (the averaged model is CCM only).</div>
+    <p style="margin:0">At 10 kHz (<code>filters_10kHz_20261201_160718</code>) the low-pass filters remove about √5 more noise
+      for the same lag, and the per-signal Kalman (covariances per update) becomes about as good as the 200 Hz low-pass.
+      Model-based filter tuning (<code>filters_20261201_171636</code>): source-voltage random walk 0.0005 V per update
+      (was 0.002 V: a 0.10 V dip at a duty step, now 0.047 V); load rates ÷10 (boost load-voltage noise 0.048 → 0.014 V,
+      load current right at the end).</p>
+  </div>
+  <div class="grid figs" style="margin-top:14px">
+    <figure><img src="img/filters_boost.png" alt="Filters on the boost run"><figcaption>Boost: estimates of every filter against the true PWM-period average.</figcaption></figure>
+    <figure><img src="img/filters_buck.png" alt="Filters on the buck run"><figcaption>Buck: the same.</figcaption></figure>
+  </div>
+</section>
+
+<section id="idresults">
+  <h2>Identification runs <span class="tag">2026-12-01</span></h2>
+  <div class="card">
+    <p>Plant identification with the model-based filter, duty steps every 2 s (one operating point fixes only
+      \(R_L I_L + V_D(1-d)\), so \(R_L\) and \(V_D\) separate only at operating-point changes). Plant 0.13 Ω / 1.0 V (CasADi)
+      or the GSSAM's nominal 0.1 Ω / 0.8 V, filter started at the other pair; voltage biases of the filter:</p>
+    <table>
+      <tr><th>Run</th><th>Off</th><th>Firmware rates (×1)</th><th>×10 (now the default)</th></tr>
+      <tr><td>Boost, CasADi, 30 s</td><td>0.12–0.16 V</td><td>0.135 Ω / 0.937 V, 0.014–0.018 V</td><td>within 0.01 Ω / 0.05 V after 5 s, &lt; 0.001 V</td></tr>
+      <tr><td>Boost, GSSAM order 3, 30 s</td><td>0.12–0.16 V</td><td>V<sub>D</sub> 0.87 V, 0.012–0.019 V</td><td>0.094 Ω / 0.824 V, ≤ 0.002 V</td></tr>
+      <tr><td>Buck, CasADi, 30 s</td><td>0.15–0.17 V</td><td>0.143 Ω / 0.891 V, 0.016–0.017 V</td><td>0.123 Ω / 1.04 V, &lt; 0.001 V</td></tr>
+      <tr><td>Buck, GSSAM order 3, 30 s</td><td>0.15–0.17 V</td><td>0.086 Ω / 0.908 V, 0.012–0.014 V</td><td>0.083 Ω / 0.914 V, ≤ 0.003 V</td></tr>
+    </table>
+    <p style="margin:12px 0 0">In the buck GSSAM the identified pair switches with the duty (the averaged model's error near zero
+      current, taken up by the equivalent \(R_L\), \(V_D\)); the voltages stay unbiased. Results in
+      <code>converter_control/results/plant_id_*_20261201</code>; details in <code>converter_control/README.md</code>.</p>
+  </div>
+</section>
+
+<section id="files">
+  <h2>Files</h2>
+  <div class="card">
+    <table>
+      <tr><th>File</th><th>Content</th></tr>
+      <tr><td><code>converter_control/controller/control_task.m</code></td><td>every estimator and the identification (one control update)</td></tr>
+      <tr><td><code>converter_control/controller/controller_settings.m</code></td><td><code>Observer</code>, <code>ObserverMethod</code>, windows, cutoffs, <code>PlantID</code>, <code>LoadID</code>, model-based filter noise</td></tr>
+      <tr><td><code>converter_control/compare_filters.m</code></td><td>the filter study above</td></tr>
+      <tr><td><code>observers/derivative_filters/savgol_coeffs.m</code>, <code>alg_est_coeffs.m</code></td><td>window kernels (value and derivative)</td></tr>
+      <tr><td><code>Firmware/main/observer.c</code>, <code>calibration.h</code></td><td>the firmware's Kalman filter and identification</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="notes">
+  <h2>Notes</h2>
+  <div class="callout warn"><b>Snapshot of 2026-12-01.</b> The study ran with the ADC noise placeholder of 3 counts; it is 12
+    counts since 2026-12-03 (still a guess until bench data), and <code>alg_est_coeffs</code> was corrected on 2026-12-03
+    (exact on ramps). The table and figures were not rerun since.</div>
+</section>
+
+</main>
+
+<footer>Estimation in the controller · figures from <code>converter_control/results/filters_20261201_162218</code></footer>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script src="../../../docs/site.js"></script>
+</body>
+</html>

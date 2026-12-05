@@ -9,94 +9,10 @@
                      chtml: { scale: 0.98 } };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<style>
-  :root {
-    --bg: #f7f8fa; --card: #ffffff; --text: #1d2430; --muted: #5b6575; --line: #e2e6ec;
-    --accent: #2f6fdb; --accent-soft: #e8f0fd; --green: #1f8a5b; --green-soft: #e4f5ec;
-    --amber: #b26a00; --amber-soft: #fdf2e1; --red: #c0392b; --red-soft: #fbe9e7; --code: #f1f3f6;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #12161d; --card: #1a2029; --text: #e4e8ee; --muted: #9aa5b5; --line: #2b3340;
-      --accent: #6ea2ff; --accent-soft: #1d2b44; --green: #4cc38a; --green-soft: #17302a;
-      --amber: #f0a944; --amber-soft: #332714; --red: #ff7b6b; --red-soft: #3a1f1c; --code: #222a35;
-    }
-    figure img { background: #fff; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { background: linear-gradient(135deg, #1e3c72, #2f6fdb 60%, #3fa7d6); color: #fff; padding: 48px 24px 40px; }
-  header .wrap { max-width: 1100px; margin: 0 auto; }
-  header h1 { margin: 0 0 8px; font-size: 2.1rem; letter-spacing: -0.5px; }
-  header p { margin: 0; max-width: 780px; opacity: 0.92; font-size: 1.05rem; }
-  .pills { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .pill { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.3);
-          border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
-  nav { position: sticky; top: 0; z-index: 5; background: var(--card); border-bottom: 1px solid var(--line); }
-  nav .wrap { max-width: 1100px; margin: 0 auto; padding: 0 24px; display: flex; gap: 22px; overflow-x: auto; }
-  nav a { color: var(--muted); text-decoration: none; padding: 12px 0; white-space: nowrap; font-size: 0.93rem;
-          border-bottom: 2px solid transparent; }
-  nav a:hover { color: var(--accent); border-bottom-color: var(--accent); }
-  main { max-width: 1100px; margin: 0 auto; padding: 8px 24px 64px; }
-  section { margin-top: 44px; }
-  h2 { font-size: 1.5rem; margin: 0 0 14px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
-  h3 { font-size: 1.15rem; margin: 26px 0 8px; }
-  h4 { font-size: 1rem; margin: 16px 0 6px; color: var(--muted); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 22px; }
-  .card + .card { margin-top: 14px; }
-  .grid { display: grid; gap: 16px; }
-  .g2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-  .figs { grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); }
-  .g3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .stat .v { font-size: 1.7rem; font-weight: 700; color: var(--accent); }
-  .stat .l { color: var(--muted); font-size: 0.9rem; }
-  code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 0.88em;
-         font-family: ui-monospace, "SF Mono", Consolas, monospace; }
-  pre { background: var(--code); padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 0.88rem; }
-  pre code { background: none; padding: 0; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; text-transform: uppercase; letter-spacing: 0.4px; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  tr.best td { background: var(--green-soft); }
-  table.coef th { text-transform: none; font-size: 0.92rem; }
-  .callout { border-left: 4px solid var(--accent); background: var(--accent-soft); padding: 12px 16px;
-             border-radius: 0 10px 10px 0; margin: 14px 0; }
-  .callout.ok { border-color: var(--green); background: var(--green-soft); }
-  .callout.warn { border-color: var(--amber); background: var(--amber-soft); }
-  .callout.bad { border-color: var(--red); background: var(--red-soft); }
-  .callout b { display: block; margin-bottom: 2px; }
-  figure { margin: 0; }
-  figure img { width: 100%; border-radius: 10px; border: 1px solid var(--line); display: block; cursor: zoom-in; }
-  figcaption { color: var(--muted); font-size: 0.88rem; margin-top: 6px; }
-  .tag { display: inline-block; font-size: 0.75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px;
-         background: var(--accent-soft); color: var(--accent); margin-left: 6px; vertical-align: middle; }
-  .tag.green { background: var(--green-soft); color: var(--green); }
-  .tag.amber { background: var(--amber-soft); color: var(--amber); }
-  .tag.red { background: var(--red-soft); color: var(--red); }
-  .step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-          border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.85rem; font-weight: 700; margin-right: 8px; }
-  .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 14px; }
-  .tabs button { border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px;
-                 padding: 6px 14px; font: inherit; font-size: 0.9rem; cursor: pointer; }
-  .tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .pane { display: none; } .pane.on { display: block; }
-  .math { overflow-x: auto; }
-  svg text { font-family: system-ui, sans-serif; }
-  .diagram { width: 100%; height: auto; }
-  .lightbox { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: none; align-items: center;
-              justify-content: center; z-index: 20; cursor: zoom-out; padding: 20px; }
-  .lightbox img { max-width: 100%; max-height: 100%; background: #fff; border-radius: 8px; }
-  .lightbox.on { display: flex; }
-  footer { color: var(--muted); font-size: 0.85rem; text-align: center; padding: 24px; border-top: 1px solid var(--line); }
-  header code { background: rgba(255,255,255,0.18); color: #fff; }
-  .single { max-width: 780px; margin: 0 auto; }
-  .stack .card { margin-top: 14px; }
-  .stack-figs figure + figure { margin-top: 18px; }
-</style>
+<link rel="stylesheet" href="../../../docs/style.css">
 </head>
 <body>
+<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="index.html" class="on">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a></div></div>
 
 <header>
   <div class="wrap">
@@ -105,14 +21,14 @@
        (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>):
        the PI and the feedback linearization, their equations, how their gains are chosen, and the closed-loop tests.</p>
     <div class="pills">
-      <span class="pill">PI</span><span class="pill">Feedback linearization</span>
+      <span class="pill">PI</span><span class="pill">Feedback linearization</span><span class="pill">Model-free (simulation)</span>
       <span class="pill">Firmware control task</span><span class="pill">Simulink model</span><span class="pill">Variac + rectifier tests</span>
     </div>
   </div>
 </header>
 
 <nav><div class="wrap">
-  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a>
+  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a><a href="#modelfree">Model-free</a>
   <a href="#common">Integral, limits, start</a><a href="#gains">Gains</a><a href="#tests">Tests</a><a href="#files">Files</a>
 </div></nav>
 
@@ -172,10 +88,10 @@
   <div class="card">
     <p>Both laws come from the averaged model of one leg (<code>gssam/symbolic/interleavedConverterModel.m</code>, order 0), inductance
       \(L\), its resistance \(R_L\), diode drop \(V_D\). Phase \(k\), averaged over a PWM period:</p>
-    <h4>Boost orientation (source on LV, load on HV; d = low IGBT)</h4>
+    <h4>Boost (source on LV, load on HV; d = low IGBT)</h4>
     \[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D), \qquad
        C_{HV}\,\frac{dV_{HV}}{dt} = \sum_k (1 - d_k)\, i_k - I_{load} \]
-    <h4>Buck orientation (source on HV, load on LV; d = high IGBT)</h4>
+    <h4>Buck (source on HV, load on LV; d = high IGBT)</h4>
     \[ L\,\frac{di_k}{dt} = d_k\, V_{HV} - (1 - d_k)\, V_D - R_L\, i_k - V_{LV}, \qquad
        C_{LV}\,\frac{dV_{LV}}{dt} = \sum_k i_k - I_{load} \]
     <h4>Complementary (synchronous bridge, either power direction; d = high IGBT, V<sub>D</sub> neglected)</h4>
@@ -223,6 +139,28 @@
   </div>
 </section>
 
+<!-- ===================================================================== MODEL-FREE -->
+<section id="modelfree">
+  <h2>Model-free feedback linearization (simulation only, 2026-12-03)</h2>
+  <div class="card">
+    <p>The feedback linearization with the model's drift replaced by an online estimate. Each phase follows the ultra-local model
+      \(\dot i_k = F_k + \alpha\, u_k\), where \(u_k\) is the model's duty (the switched IGBT; the low one in the complementary mode,
+      \(D_{top} = 1 - u\)) and \(F_k\) lumps everything else (voltages, \(R_L\), \(V_D\), load, model errors):</p>
+    \[ u_k = \frac{-\hat F_k + K_p\, e_k + K_i \int e_k\, dt}{\alpha}, \qquad
+       \hat F_k = c_y \cdot i_{k,\text{window}} - \alpha\; c_d \cdot u_{k,\text{window}} \]
+    <p>With \(\hat F = F\) the closed loop is the feedback linearization's, so it uses its gains (checked symbolically in
+      <code>control_design/lib/controlLawModelFreeExpr.m</code>). \(\alpha = \partial \dot i_k/\partial u_k\) of the model:
+      \((V_{HV} + V_D)/L\) in the boost and the buck, \(V_{HV}/L\) in the complementary mode; either with the measured \(V_{HV}\)
+      every period, or fixed at a nominal \(V_{HV}\) (the classic model-free choice).</p>
+    <p style="margin:12px 0 0">\(\hat F\) comes from the last \(2m + 1\) current samples and the \(2m\) duties applied between them
+      (<code>control_design/lib/modelFreeEstimatorCoeffs.m</code>): \(c_y\) is a derivative kernel, the algebraic (integral) estimator or
+      a degree-1 Savitzky-Golay fit (<code>observers/derivative_filters</code>), and \(c_d(j) = T_s \sum_{i > j} c_y(i)\) the matching duty
+      kernel, which makes \(\hat F\) exact for any held duty while \(F\) is constant over the window. Settings:
+      <code>controller_settings(p, Mode="ModelFree", ModelFreeEstimator=, ModelFreeWindow=m, ModelFreeAlpha="Measured" | "Fixed",
+      ModelFreeVHV=)</code>; control mode 3 of <code>control_task</code>, not in the firmware.</p>
+  </div>
+</section>
+
 <!-- ===================================================================== COMMON -->
 <section id="common">
   <h2>Integral, limits and start</h2>
@@ -250,7 +188,7 @@
       <h3 style="margin-top:0">What the controller sees</h3>
       <p style="margin:0">Currents and voltages through the sensor RC filter (cutoff 1 kHz, no direct feedthrough) and the ADC (one sample per control
         period, mean of 4 readings, noise). The filter averages most of the 60 kHz switching ripple, but slower ripple (the
-        rectifier's 360 Hz in the tests) passes and the laws react to it.</p>
+        360 Hz of a rectifier source) passes and the laws react to it.</p>
     </div>
   </div>
 </section>
@@ -269,66 +207,223 @@
         (almost a pure integral: more proportional action destabilizes the LC resonance); the discrete closed-loop poles are checked</td></tr>
     </table>
     <p style="margin:12px 0 0">The PI's gains depend on the operating point (load, current); the feedback linearization's do not.
-      Gains of the 2.5 Ω test below (10 A per phase, 2 kHz):
-      PI \(K_p = 1.24\times10^{-4}\), \(K_i = 2.25\) (duty per A, per A·s);
+      Gains of the 2.5 Ω test below (16 A per phase, 2 kHz):
+      PI \(K_p = 1.01\times10^{-4}\), \(K_i = 1.83\) (duty per A, per A·s);
       feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).</p>
   </div>
 </section>
 
 <!-- ===================================================================== TESTS -->
 <section id="tests">
-  <h2>Tests: variac + rectifier source (2026-12-03)</h2>
+  <h2>Tests (2026-12-03)</h2>
   <div class="card">
-    <p>Boost, exact-step GSSAM plant (<code>simulate_converter(p, Plant="GSSAM_expint", Controller=ctrl)</code>); source: the 220 V / 60 Hz grid
-      through a 3-phase variac (ideal) and the diode rectifier, ratio for 12 V at no load (<code>converter_params(..., SourceCircuit="Variac")</code>);
-      load resistor; 2 kHz control; no observer, no identification. The run starts in the open-loop steady state of
-      <code>p.d0</code> (the controller holds that current), and the reference steps at 20 ms.
+    <p style="margin:0">Boost, 2.5 Ω, ≈ 8.2 → 16 A per phase at 20 ms, on the exact-step GSSAM plant (<code>current_control_test.m</code> with <code>docs = true</code>, settings
+      <code>sides.LV</code> and <code>test</code>). Choose the source, then the controller.</p>
+  </div>
+  <div class="tabs" style="margin-top:14px">
+    <button class="on" data-pane="src_dc">DC source</button><button data-pane="src_var">Variac + rectifier</button>
+  </div>
+  <div class="pane on" id="src_dc">
+  <div class="card">
+    <p>Boost, exact-step GSSAM plant (<code>simulate_converter(p, Plant="GSSAM_expint", Controller=ctrl)</code>); source: ideal 12 V DC on LV
+      (<code>converter_params("Boost")</code>); load resistor; 2 kHz control; no observer, no identification. The run starts in the open-loop
+      steady state of <code>p.d0</code> (the controller holds that current), and the reference steps at 20 ms.</p>
+  </div>
+
+  <h3>2.5 Ω, ≈ 8.2 → 16 A per phase</h3>
+  <div class="card">
+    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 100 ms (phase U).
+      Top: the <b>plant</b> current or voltages, ripple included (the GSSAM's waveform \(y = C(t)\,x\) rebuilt between its steps,
+      logged over the whole run), what the <b>controller</b> used (the ADC samples, held over each \(T_s\)) and the reference;
+      bottom: the duty written. The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
+  </div>
+  <div class="tabs" style="margin-top:14px">
+    <button class="on" data-pane="t_pi">PI</button><button data-pane="t_fb">Feedback linearization</button><button data-pane="t_cmp">Comparison</button><button data-pane="t_mf">Model-free</button>
+  </div>
+  <div class="pane on" id="t_pi"><div class="single stack-figs">
+    <figure><img src="img/dc_PI_current.png" alt="PI: current and duty"><figcaption>PI: phase current and duty.</figcaption></figure>
+    <figure><img src="img/dc_PI_voltage.png" alt="PI: voltages and duty"><figcaption>PI: bus voltages and duty.</figcaption></figure>
+  </div></div>
+  <div class="pane" id="t_fb"><div class="single stack-figs">
+    <figure><img src="img/dc_FeedbackLinearization_current.png" alt="Feedback linearization: current and duty"><figcaption>Feedback
+      linearization: phase current and duty.</figcaption></figure>
+    <figure><img src="img/dc_FeedbackLinearization_voltage.png" alt="Feedback linearization: voltages and duty"><figcaption>Feedback
+      linearization: bus voltages and duty.</figcaption></figure>
+  </div></div>
+  <div class="pane" id="t_cmp"><div class="single stack-figs">
+    <figure><img src="img/dc_compare_current.png" alt="Comparison: current used and duty"><figcaption>What each controller used
+      (current, reference) and its duty. The PI's current stalls near 13.5 A at about 27 ms (the LC resonance) and then creeps up;
+      the feedback linearization's duty carries the ADC noise of the currents and voltages it uses.</figcaption></figure>
+    <figure><img src="img/dc_compare_voltage.png" alt="Comparison: voltages used and duty"><figcaption>The bus voltages each
+      controller used, and the duties.</figcaption></figure>
+  </div>
+  <div class="card" style="margin-top:14px">
+      <table>
+        <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
+        <tr><td>I<sub>L</sub>, 10 – 20 ms → last 50 ms</td><td>8.21 → 16.00 A</td><td>8.33 → 15.94 A</td></tr>
+        <tr><td>Peak after the step (2.8 ms moving average)</td><td>16.01 A</td><td>17.14 A</td></tr>
+        <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>25.8 → 34.9 V; ≈ 54 ms</td><td>26.0 → 34.9 V; ≈ 33 ms</td></tr>
+        <tr><td>Remaining oscillation of I<sub>L</sub> (phase mean, last 50 ms)</td><td>0.02 A p-p</td><td>1.6 A p-p</td></tr>
+        <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>6.2 A</td><td>5.5 A</td></tr>
+      </table>
+      <p style="margin:12px 0 0">Both end on the reference (within 0.4 %). The PI does not overshoot and its duty is smooth, but it is slower
+        (settled at about 74 ms, 54 ms after the step). The feedback linearization is about 1.6 times as fast, overshoots (peak 1.2 A above the
+        final value, 16 % of the step) and its current wanders ±0.8 A: the law feeds the measured (noisy) currents and voltages straight to
+        the duty.</p>
+    </div>
+  </div>
+  <div class="pane" id="t_mf">
+    <div class="card">
+      <p style="margin:0">Model-free feedback linearization on the DC test. Controllers use the raw ADC samples (no observer), with the ADC noise raised to 12 counts per reading (after the firmware's mean of 4: std 0.098 A per phase current, 0.19 V on V<sub>LV</sub>, 0.28 V on V<sub>HV</sub>; the PI and feedback-linearization tabs were run with 3 counts). Model-free: the feedback linearization's gains, window of 50 control periods unless stated, \(\alpha\) measured \((V_{HV} + V_D)/L\) every period or fixed at the design \(V_{HV}\) (37.9 V). Rise, overshoot and 2 % settling of the phase-mean current the controller used, through a 5 ms moving mean (the raw noise alone crosses a 2 % band); variances over the last 50 ms of the raw phase-U current and duty (<code>current_control_test.m</code>, <code>test = "ModelFree"</code> / <code>"ModelFreeWindow"</code>).</p>
+    </div>
+    <h3>α measured vs fixed</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/dc_modelfree_alpha_compare_current.png" alt="Model-free: alpha measured vs fixed, current and duty"><figcaption>Current used and duty: α measured and α fixed (algebraic estimator, window of 50 periods).</figcaption></figure>
+    <figure><img src="img/dc_modelfree_alpha_compare_voltage.png" alt="Model-free: alpha measured vs fixed, voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th>Model-free, algebraic, window 50</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      <tr><td>α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.21·10<sup>-7</sup></td></tr>
+      <tr><td>α fixed</td><td>37 ms</td><td>47 %</td><td>274 ms</td><td>0.0102 A²</td><td>6.94·10<sup>-7</sup></td></tr>
+    </table>
+      <p style="margin:12px 0 0">α measured wins on every metric: faster (34 against 37 ms), less overshoot (39 against 47 %), settled 65 ms earlier, and a duty variance three times lower; its current variance (0.0087 A²) is the ADC noise floor (0.0096 A² per phase). With α fixed (9 % above the final V<sub>HV</sub> and 46 % above the starting one), the duty gain is wrong during the transient and \(\hat F\) has to absorb the voltage change.</p>
+    </div>
+    <h3>Algebraic estimator vs Savitzky-Golay</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/dc_modelfree_compare_current.png" alt="Model-free variants and feedback linearization: current and duty"><figcaption>Current used and duty: the feedback linearization and the four model-free variants (window of 50 periods).</figcaption></figure>
+    <figure><img src="img/dc_modelfree_compare_voltage.png" alt="Model-free variants: voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th>Phase mean the controller used</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      <tr><td>Feedback linearization</td><td>4.5 ms</td><td>27 %</td><td>not settled</td><td>2.07 A²</td><td>4.39·10<sup>-5</sup></td></tr>
+      <tr><td>Model-free, algebraic, α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.21·10<sup>-7</sup></td></tr>
+      <tr><td>Model-free, algebraic, α fixed</td><td>37 ms</td><td>47 %</td><td>274 ms</td><td>0.0102 A²</td><td>6.94·10<sup>-7</sup></td></tr>
+      <tr><td>Model-free, Savitzky-Golay, α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.23·10<sup>-7</sup></td></tr>
+      <tr><td>Model-free, Savitzky-Golay, α fixed</td><td>37 ms</td><td>47 %</td><td>273.5 ms</td><td>0.0102 A²</td><td>6.96·10<sup>-7</sup></td></tr>
+    </table>
+      <p style="margin:12px 0 0">The two estimators agree within 0.3 % on every metric: at degree 1 their derivative kernels differ only near the ends of the window and have the same noise gain (19.3 / 19.0 A/s per A). The feedback linearization is faster (rise 4.5 ms) but its current wanders with the noise of the measured voltages and currents it feeds to the duty: it never settles into the band, with a current variance 240 times and a duty variance 200 times the model-free's.</p>
+    </div>
+    <h3>Window sweep (α measured)</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/dc_modelfree_window_metrics.png" alt="Model-free: metrics against the window"><figcaption>Step metrics against the window length (2 to 50 control periods), both estimators.</figcaption></figure>
+    <figure><img src="img/dc_modelfree_window_compare_current.png" alt="Model-free: current for windows 4, 10, 24, 50"><figcaption>Current used and duty, Savitzky-Golay, windows of 4, 10, 24 and 50 periods.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th>Window (α measured)</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      
+    </table>
+      <p style="margin:12px 0 0">Shorter windows are faster with less overshoot (2 periods: rise 6.5 ms, 14 %, settled in 40 ms; 50 periods: 34 ms, 39 %, 209 ms), but pass more noise to the duty: at 2 periods (a central difference) its variance is 7 times that at 10 periods, and the current variance rises above the noise floor (0.011 against 0.0088 A²). 4 – 10 periods is the compromise. The estimators are identical at 2 periods and within 0.5 % elsewhere. The metrics figure is from before the metric change (standard deviations, settling of the raw current); the table is recomputed from the same runs.</p>
+    </div>
+  </div>
+  </div>
+  <div class="pane" id="src_var">
+  <div class="card">
+    <p>The same test (<code>current_control_test.m</code> with <code>sides.LV = "Variac"</code>); source: the 220 V / 60 Hz grid
+      through a 3-phase variac (ideal) and the diode rectifier, ratio for 12 V at no load (<code>converter_params(..., LV="Variac")</code>).
       The rectifier recharges the LV capacitor six times per grid cycle: a 360 Hz ripple of V<sub>LV</sub> (≈ 1.5 V p-p) that drives the
       inductor currents through the LV capacitor – inductor resonance. A 100 Hz current loop does not reject it.</p>
   </div>
 
-  <h3>2.5 Ω, ≈ 8.2 → 10 A per phase</h3>
+  <h3>2.5 Ω, ≈ 8.2 → 16 A per phase</h3>
   <div class="card">
-    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 60 ms (phase U).
-      Top: the <b>plant</b> current or voltages, ripple included (the GSSAM's waveform \(y = C(t)\,x\) rebuilt between its steps,
-      logged over the whole run), what the <b>controller</b> used (the ADC samples, held over each \(T_s\)) and the reference;
-      bottom: the duty written. The ADC samples follow the 360 Hz oscillation with the sensor filter's lag and alias it (2 kHz
-      sampling). The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
+    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 100 ms (phase U), as in the DC test.
+      The ADC samples follow the 360 Hz oscillation with the sensor filter's lag and alias it (2 kHz sampling).
+      The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
   </div>
   <div class="tabs" style="margin-top:14px">
-    <button class="on" data-pane="t_pi">PI</button><button data-pane="t_fb">Feedback linearization</button><button data-pane="t_cmp">Comparison</button>
+    <button class="on" data-pane="v_pi">PI</button><button data-pane="v_fb">Feedback linearization</button><button data-pane="v_cmp">Comparison</button><button data-pane="v_mf">Model-free</button>
   </div>
-  <div class="pane on" id="t_pi"><div class="single stack-figs">
+  <div class="pane on" id="v_pi"><div class="single stack-figs">
     <figure><img src="img/variac_PI_current.png" alt="PI: current and duty"><figcaption>PI: phase current and duty.</figcaption></figure>
     <figure><img src="img/variac_PI_voltage.png" alt="PI: voltages and duty"><figcaption>PI: bus voltages and duty.</figcaption></figure>
   </div></div>
-  <div class="pane" id="t_fb"><div class="single stack-figs">
+  <div class="pane" id="v_fb"><div class="single stack-figs">
     <figure><img src="img/variac_FeedbackLinearization_current.png" alt="Feedback linearization: current and duty"><figcaption>Feedback
       linearization: phase current and duty.</figcaption></figure>
     <figure><img src="img/variac_FeedbackLinearization_voltage.png" alt="Feedback linearization: voltages and duty"><figcaption>Feedback
       linearization: bus voltages and duty.</figcaption></figure>
   </div></div>
-  <div class="pane" id="t_cmp"><div class="single stack-figs">
+  <div class="pane" id="v_cmp"><div class="single stack-figs">
     <figure><img src="img/variac_compare_current.png" alt="Comparison: current used and duty"><figcaption>What each controller used
       (current, reference) and its duty. The PI's duty rises slowly with small 360 Hz steps; the feedback linearization's
-      follows the measured V<sub>LV</sub> and current, so it moves with the 360 Hz oscillation (±2 %).</figcaption></figure>
+      follows the measured V<sub>LV</sub> and current, so it moves with the 360 Hz oscillation (about ±0.02).</figcaption></figure>
     <figure><img src="img/variac_compare_voltage.png" alt="Comparison: voltages used and duty"><figcaption>The bus voltages each
       controller used, and the duties.</figcaption></figure>
-  </div></div>
+  </div>
   <div class="card" style="margin-top:14px">
+      <table>
+        <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
+        <tr><td>I<sub>L</sub> (360 Hz average), 10 – 20 ms → last 50 ms</td><td>8.13 → 15.95 A</td><td>8.75 → 15.94 A</td></tr>
+        <tr><td>Peak of that average after the step</td><td>16.11 A</td><td>17.50 A</td></tr>
+        <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>24.9 → 33.3 V; ≈ 53 ms</td><td>25.5 → 33.3 V; ≈ 32 ms</td></tr>
+        <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.26 → 11.04 V</td><td>11.29 → 11.05 V</td></tr>
+        <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub> (phase mean, last 50 ms)</td><td>8.3 A p-p</td><td>7.4 A p-p</td></tr>
+        <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>2.8 A</td><td>4.0 A</td></tr>
+      </table>
+      <p style="margin:12px 0 0">The step responses match the DC test (same settling times); on top comes the 360 Hz oscillation, which
+        neither law removes: the controller sees it late (sensor filter) and aliased (2 kHz sampling), and a 100 Hz loop has little gain there.
+        The feedback linearization overshoots more than with the DC source (peak 1.6 A above the final value, 22 % of the step).
+        The ideal variac makes the rectifier pulses sharp; a real variac and grid impedance would damp them.</p>
+    </div>
+  </div>
+  <div class="pane" id="v_mf">
+    <div class="card">
+      <p style="margin:0">Model-free feedback linearization on the variac test. The rectifier's 360 Hz oscillation dominates the current: no controller settles into a 2 % band (the 5 ms mean spans 1.8 of its periods), and the current variance is that oscillation, not the ADC noise. Controllers use the raw ADC samples (no observer), with the ADC noise raised to 12 counts per reading (after the firmware's mean of 4: std 0.098 A per phase current, 0.19 V on V<sub>LV</sub>, 0.28 V on V<sub>HV</sub>; the PI and feedback-linearization tabs were run with 3 counts). Model-free: the feedback linearization's gains, window of 50 control periods unless stated, \(\alpha\) measured \((V_{HV} + V_D)/L\) every period or fixed at the design \(V_{HV}\) (37.9 V). Rise, overshoot and 2 % settling of the phase-mean current the controller used, through a 5 ms moving mean (the raw noise alone crosses a 2 % band); variances over the last 50 ms of the raw phase-U current and duty (<code>current_control_test.m</code>, <code>test = "ModelFree"</code> / <code>"ModelFreeWindow"</code>).</p>
+    </div>
+    <h3>α measured vs fixed</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/variac_modelfree_alpha_compare_current.png" alt="Model-free: alpha measured vs fixed, current and duty"><figcaption>Current used and duty: α measured and α fixed (algebraic estimator, window of 50 periods).</figcaption></figure>
+    <figure><img src="img/variac_modelfree_alpha_compare_voltage.png" alt="Model-free: alpha measured vs fixed, voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
     <table>
-      <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
-      <tr><td>I<sub>L</sub> (360 Hz average), 10 – 20 ms → last 50 ms</td><td>8.25 → 9.95 A</td><td>8.61 → 10.11 A (+1.1 %)</td></tr>
-      <tr><td>Peak of that average after the step</td><td>10.27 A</td><td>10.67 A</td></tr>
-      <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>24.9 → 27.2 V; ≈ 35 ms</td><td>25.5 → 27.3 V; ≈ 17 ms</td></tr>
-      <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.22 → 11.17 V</td><td>11.25 → 11.21 V</td></tr>
-      <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub></td><td>8.4 A p-p</td><td>6.2 A p-p</td></tr>
-      <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>2.1 A</td><td>2.7 A</td></tr>
+      <tr><th>Model-free, algebraic, window 50</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      <tr><td>α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
+      <tr><td>α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
     </table>
-    <p style="margin:12px 0 0">The PI ends on the reference with a smooth duty but is slower and leaves the larger oscillation; the feedback
-      linearization is about twice as fast, overshoots more and ends 1.1 % high. Neither removes the 360 Hz oscillation: the controller sees it
-      late (sensor filter) and aliased (2 kHz sampling), and a 100 Hz loop has little gain there. The ideal variac makes the rectifier
-      pulses sharp; a real variac and grid impedance would damp them.</p>
+      <p style="margin:12px 0 0">α measured is again faster (rise 28.5 against 33.5 ms) and overshoots less (47 against 58 %). The current variances are the same (the 360 Hz oscillation); the duty variance is 24 % higher with α measured, which carries the V<sub>HV</sub> ripple into the duty gain.</p>
+    </div>
+    <h3>Algebraic estimator vs Savitzky-Golay</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/variac_modelfree_compare_current.png" alt="Model-free variants and feedback linearization: current and duty"><figcaption>Current used and duty: the feedback linearization and the four model-free variants (window of 50 periods).</figcaption></figure>
+    <figure><img src="img/variac_modelfree_compare_voltage.png" alt="Model-free variants: voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th>Phase mean the controller used</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      <tr><td>Feedback linearization</td><td>4 ms</td><td>27 %</td><td>not settled</td><td>5.57 A²</td><td>1.96·10<sup>-4</sup></td></tr>
+      <tr><td>Model-free, algebraic, α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
+      <tr><td>Model-free, algebraic, α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
+      <tr><td>Model-free, Savitzky-Golay, α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.76 A²</td><td>1.39·10<sup>-5</sup></td></tr>
+      <tr><td>Model-free, Savitzky-Golay, α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
+    </table>
+      <p style="margin:12px 0 0">The two estimators agree within 0.3 %. The feedback linearization is faster (rise 4 ms, 27 % overshoot) and its current variance is lower (5.6 against 6.8 A²: its faster loop takes out part of the 360 Hz oscillation), but its duty variance is 14 times the model-free's.</p>
+    </div>
+    <h3>Window sweep (α measured)</h3>
+    <div class="single stack-figs">
+    <figure><img src="img/variac_modelfree_window_metrics.png" alt="Model-free: metrics against the window"><figcaption>Step metrics against the window length (2 to 50 control periods), both estimators.</figcaption></figure>
+    <figure><img src="img/variac_modelfree_window_compare_current.png" alt="Model-free: current for windows 4, 10, 24, 50"><figcaption>Current used and duty, Savitzky-Golay, windows of 4, 10, 24 and 50 periods.</figcaption></figure>
+    </div>
+    <div class="card" style="margin-top:14px">
+    <table>
+      <tr><th>Window (α measured)</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
+      <tr><td>algebraic, 2 periods</td><td>6 ms</td><td>22 %</td><td>not settled</td><td>9.45 A²</td><td>1.50·10<sup>-4</sup></td></tr>
+      <tr><td>algebraic, 4 periods</td><td>8.5 ms</td><td>24 %</td><td>not settled</td><td>11 A²</td><td>7.28·10<sup>-5</sup></td></tr>
+      <tr><td>algebraic, 10 periods</td><td>12 ms</td><td>31 %</td><td>not settled</td><td>7.47 A²</td><td>1.90·10<sup>-5</sup></td></tr>
+      <tr><td>algebraic, 24 periods</td><td>20 ms</td><td>40 %</td><td>not settled</td><td>6.75 A²</td><td>1.34·10<sup>-5</sup></td></tr>
+      <tr><td>algebraic, 50 periods</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
+      <tr><td>Savitzky-Golay, 2 periods</td><td>6 ms</td><td>22 %</td><td>not settled</td><td>9.45 A²</td><td>1.50·10<sup>-4</sup></td></tr>
+      <tr><td>Savitzky-Golay, 4 periods</td><td>8.5 ms</td><td>24 %</td><td>not settled</td><td>10.5 A²</td><td>6.40·10<sup>-5</sup></td></tr>
+      <tr><td>Savitzky-Golay, 10 periods</td><td>12 ms</td><td>31 %</td><td>not settled</td><td>7.53 A²</td><td>1.95·10<sup>-5</sup></td></tr>
+      <tr><td>Savitzky-Golay, 24 periods</td><td>20 ms</td><td>40 %</td><td>not settled</td><td>6.73 A²</td><td>1.40·10<sup>-5</sup></td></tr>
+      <tr><td>Savitzky-Golay, 50 periods</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.76 A²</td><td>1.39·10<sup>-5</sup></td></tr>
+    </table>
+      <p style="margin:12px 0 0">Speed and overshoot follow the DC trend (2 periods: rise 6 ms, 22 %; 50 periods: 28.5 ms, 47 %), but short windows amplify the 360 Hz oscillation: current variance 9.5 – 11 A² at 2 – 4 periods against 6.7 A² from 24 periods, duty variance at 2 periods ten times that from 6 periods up. Here the estimators differ at 4 – 6 periods (Savitzky-Golay 5 – 17 % lower variances); elsewhere they are equal. 6 – 10 periods suits both sources: rise 9.5 – 14 ms, duty variances near the lowest of each sweep, and on DC the current at the noise floor.</p>
+    </div>
+  </div>
   </div>
 </section>
 
@@ -341,12 +436,11 @@
       <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws, limits, gates</td></tr>
       <tr><td><code>controller/current_control_duty.m</code></td><td>the PI and feedback-linearization duties (\(d = f_0 + g\,I\))</td></tr>
       <tr><td><code>controller/controller_settings.m</code></td><td>the <code>ctrl</code> struct: mode, gains, observer, identification</td></tr>
-      <tr><td><code>current_control_gains.m</code></td><td>gains of both laws</td></tr>
-      <tr><td><code>compare_current_control.m</code></td><td>study of both laws on every converter case (see <code>README.md</code> for its results)</td></tr>
+      <tr><td><code>tools/current_control_gains.m</code></td><td>gains of both laws</td></tr>
       <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>
       <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</td></tr>
-      <tr><td><code>variac_control_test.m</code></td><td>the test above: both laws, saves the runs and writes the figures</td></tr>
-      <tr><td><code>plot_control_results.m</code></td><td>figures of closed-loop runs (plant vs controller, or several controllers)</td></tr>
+      <tr><td><code>current_control_test.m</code></td><td>every closed-loop test: the tests above (<code>docs = true</code>, settings <code>sides.LV</code> = "" | "Variac", <code>test</code> = "Laws" | "ModelFree" | "ModelFreeWindow") and the studies of <code>README.md</code> (other plants, converters, observers); saves the runs, metrics.csv (<code>tools/step_metrics.m</code>: plant and controller) and the figures</td></tr>
+      <tr><td><code>tools/plot_control_results.m</code></td><td>figures of closed-loop runs (plant vs controller, or several controllers)</td></tr>
       <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td>the firmware the simulation reproduces</td></tr>
     </table>
   </div>
@@ -355,23 +449,6 @@
 </main>
 
 <div class="lightbox" id="lb"><img alt=""></div>
-<script>
-  const lb = document.getElementById('lb'), lbImg = lb.querySelector('img');
-  document.querySelectorAll('figure img').forEach(img => img.addEventListener('click', () => {
-    lbImg.src = img.src; lbImg.alt = img.alt; lb.classList.add('on');
-  }));
-  lb.addEventListener('click', () => lb.classList.remove('on'));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList.remove('on'); });
-
-  // Tabs: each .tabs group switches the .pane elements named by its buttons
-  document.querySelectorAll('.tabs').forEach(group => {
-    const buttons = group.querySelectorAll('button');
-    buttons.forEach(b => b.addEventListener('click', () => {
-      buttons.forEach(o => { o.classList.remove('on'); document.getElementById(o.dataset.pane).classList.remove('on'); });
-      b.classList.add('on');
-      document.getElementById(b.dataset.pane).classList.add('on');
-    }));
-  });
-</script>
+<script src="../../../docs/site.js"></script>
 </body>
 </html>

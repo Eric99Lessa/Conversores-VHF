@@ -91,20 +91,20 @@ cfg(end+1, :) = {"Boost, feedback linearization", simulate_converter(p, Plant="S
     Controller=controller_settings(p, Mode="FeedbackLinearization", IL_ref=5))};
 p = converter_params("Buck");
 cfg(end+1, :) = {"Buck, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
-p = converter_params("Buck", Bidirectional=true);
-cfg(end+1, :) = {"BuckBidirectional, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
-cfg(end+1, :) = {"SPS, BuckBidirectional, open loop", simulate_converter(p, Plant="SPS", SimulationInputOnly=true)};
-p = converter_params("Boost", Bidirectional=true);
-cfg(end+1, :) = {"BoostBidirectional, open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
-cfg(end+1, :) = {"BoostBidirectional, feedback linearization", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true, ...
+p = converter_params("Bidirectional", LV="Resistor", HV="DC");
+cfg(end+1, :) = {"Bidirectional (source HV), open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
+cfg(end+1, :) = {"SPS, Bidirectional (source HV), open loop", simulate_converter(p, Plant="SPS", SimulationInputOnly=true)};
+p = converter_params("Bidirectional");
+cfg(end+1, :) = {"Bidirectional (source LV), open loop", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true)};
+cfg(end+1, :) = {"Bidirectional (source LV), feedback linearization", simulate_converter(p, Plant="Simscape", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="FeedbackLinearization", IL_ref=5))};
-cfg(end+1, :) = {"SPS, BoostBidirectional, open loop", simulate_converter(p, Plant="SPS", SimulationInputOnly=true)};
-cfg(end+1, :) = {"GSSAM_expint, BoostBidirectional, open loop", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true)};
+cfg(end+1, :) = {"SPS, Bidirectional (source LV), open loop", simulate_converter(p, Plant="SPS", SimulationInputOnly=true)};
+cfg(end+1, :) = {"GSSAM_expint, Bidirectional (source LV), open loop", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true)};
 p = converter_params("Boost");
 cfg(end+1, :) = {"GSSAM (ode45), Boost, PI", simulate_converter(p, Plant="GSSAM", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
-p = converter_params("Buck", Bidirectional=true);
-cfg(end+1, :) = {"GSSAM_expint, BuckBidirectional, open loop", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true)};
+p = converter_params("Bidirectional", LV="Resistor", HV="DC");
+cfg(end+1, :) = {"GSSAM_expint, Bidirectional (source HV), open loop", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true)};
 p = converter_params("Boost");
 cfg(end+1, :) = {"GSSAM_expint, Boost, PI", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};

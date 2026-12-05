@@ -6,17 +6,17 @@ function [d_expr, Kp_i_sol, Ki_i_sol] = controlLawPICurrentExpr(X_dot)
 %
 %   One PI per phase, same gains for every phase:
 %       d_k = Kp_i*(IL_ref - IL_k) + Ki_i*int_eIL_k,   int_eIL_k_dot = IL_ref - IL_k
-%   d is the model's input (the main switch, or the low IGBT when the model
-%   was built with switch_mode = 1). No feedforward: the integrator holds the
-%   equilibrium duty.
+%   d is the model's input, the switched IGBT (controlDesignModel). No feedforward: the
+%   integrator holds the equilibrium duty.
 %
 %   Inner-loop design: the load-side bus voltage (V_HV in the boost, V_LV in
 %   the buck, see bus_sides) is frozen (it moves much slower than the
 %   currents), so each phase is a 2nd-order system [IL_k; int_eIL_k] and the
 %   phases are decoupled. The gains place its poles with paramGains (zeta, ts)
 %   and depend on the operating point through dIL_dot/dd, which is V_HV + VD in
-%   every mode (boost: the load side, buck: the source side). The sign of the
-%   gains follows dIL_dot/dd, so Kp_i, Ki_i come out negative when d is the low IGBT of a buck (switch_mode = 1).
+%   every mode (boost: the load side, buck: the source side; V_HV in the synchronous
+%   Bidirectional leg, VD = 0). dIL_dot/dd > 0 in every case of controlDesignModel, so the
+%   gains are positive.
 
     %% Recover symbolic variables used in X_dot
     recoverVarsExpr;

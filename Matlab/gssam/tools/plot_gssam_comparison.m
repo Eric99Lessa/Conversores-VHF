@@ -38,13 +38,13 @@ function figs = plot_gssam_comparison(gssam, sw, p, metrics)
     color = colors(order_idx, :);                       % same color per order
     style = repmat("--", n, 1);
     names = "Order " + string(orders_all(:));
-    t_upd = ceil(p.t_step/p.T_ctrl)*p.T_ctrl;    % new duty is applied at the next update
+    t_upd = gssam_windows(p).t_upd;              % new duty is applied at the next update
 
     %% 1. Averaged signals
     figs(1) = figure('Name', 'GSSAM - averaged signals');
     tl = tiledlayout(2, 1, 'TileSpacing', 'compact');
     title(tl, sprintf('Duty step %g \\rightarrow %g at t = %.3f s (duty updated at %.0f Hz)', ...
-          p.d0, p.d1, t_upd, p.f_ctrl));
+          p.duty_profile.d(1, 1), p.duty_profile.d(end, 1), t_upd, p.f_ctrl));
     t_avg = (p.T/2:p.T:p.t_end - p.T/2).';
     sw_avg = period_average(sw.t, [sw.(V), sw.IL(:, 1)], p.T, t_avg + p.T/2);   % centred on t_avg (as compare_gssam)
     labels = [V_label + " [V]", "I_{L1} [A]"];

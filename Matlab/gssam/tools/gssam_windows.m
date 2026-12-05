@@ -1,12 +1,15 @@
-function w = gssam_windows(p)
+function w = gssam_windows(p, t_change)
 %GSSAM_WINDOWS Time windows of the GSSAM study, [t_start t_end] each.
-%   w = GSSAM_WINDOWS(p) defines, from the duty update instant
-%   t_upd = ceil(p.t_step/p.T_ctrl)*p.T_ctrl and p.t_end:
+%   w = GSSAM_WINDOWS(p, t_change) defines, from the first update after the change at
+%   t_change, t_upd = ceil(t_change/p.T_ctrl)*p.T_ctrl, and p.t_end, the windows below.
+%   t_change defaults to the duty step of p.duty_profile (its first change; the study's
+%   duty_profiles(p, "step")); simulate_converter passes the reference's first change in
+%   closed loop. Without a change (empty) only the final window is defined (t_upd NaN).
 %
 %   Comparison windows (compare_gssam), w.n_periods PWM periods each:
 %     w.initial  initial steady state (duty p.d0), just before the update
 %     w.step     right after the duty update
-%     w.final    final steady state (duty p.d1)
+%     w.final    final steady state (the duty after the step)
 %   The switching DC is a period average centred on each instant, so every
 %   comparison window needs y up to T/2 after its end: initial and final
 %   windows end T/2 before t_upd and t_end.
@@ -18,8 +21,19 @@ function w = gssam_windows(p)
 %          all windows above plus T/2 of margin. Everywhere else y is saved
 %          every p.log_decimation steps only.
 
+    arguments
+        p (1,1) struct
+        t_change double = first_duty_change(p)
+    end
     T = p.T;
-    t_upd = ceil(p.t_step/p.T_ctrl)*p.T_ctrl;
+    if isempty(t_change)
+        w = struct('t_upd', NaN, 'n_periods', 5);
+        w.final = [p.t_end - (w.n_periods + 0.5)*T, p.t_end - T/2];
+        w.plot_final = [p.t_end - T, p.t_end];
+        w.log = [w.final(1) - T/2, p.t_end];
+        return
+    end
+    t_upd = ceil(t_change/p.T_ctrl)*p.T_ctrl;
     w.t_upd = t_upd;
     w.n_periods = 5;
     n = w.n_periods;
@@ -34,4 +48,12 @@ function w = gssam_windows(p)
 
     w.log = [w.initial(1) - T/2, w.step(2) + T/2;      % initial + step windows (contiguous)
              w.final(1) - T/2,   p.t_end];
+end
+
+function t = first_duty_change(p)
+%FIRST_DUTY_CHANGE Time of the first change of p.duty_profile ([] without one).
+    t = [];
+    if isfield(p, 'duty_profile') && numel(p.duty_profile.t) > 1
+        t = p.duty_profile.t(2);
+    end
 end

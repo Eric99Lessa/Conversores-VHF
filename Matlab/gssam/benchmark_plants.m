@@ -1,6 +1,6 @@
 %% Benchmark of the plants of interleaved_3ph_converter: run time and accuracy
-% Runs the GSSAM study case (as run_gssam_study: bidirectional buck, 80 uH inductor, the load
-% current measured in the switching run fed to the GSSAM, duty step at p.t_step, 0.1 s) on every
+% Runs the GSSAM study case (as run_gssam_study: Bidirectional, source on HV, 80 uH inductor, the load
+% current measured in the switching run fed to the GSSAM, duty step at 20 ms, 0.1 s) on every
 % Plant variant of simulink/interleaved_3ph_converter.slx:
 %   Simscape       switching model, Simscape Electrical (the reference)
 %   SPS            the same switching model with Specialized Power Systems blocks
@@ -12,15 +12,16 @@
 % Accuracy against Simscape: compare_gssam (DC and ripple errors in the initial, step and final
 % windows); the SPS run gets the same treatment, with its period averages as the DC.
 % Times: compile (initialization), execution (solver) and total wall time of sim() [s].
-% Results: gssam/results/benchmarks/<date_time>/ (benchmark.csv, benchmark.mat, figures).
+% Results: gssam/results/benchmarks/<run_name(p)>/<date_time>/ (benchmark.csv, benchmark.mat, figures).
 
 clear; clc; close all;
 
 orders = [3 12];                    % GSSAM orders to time
-p = converter_params("Buck", Bidirectional=true, Inductor="inductor_80uH");
+p = converter_params("Bidirectional", LV="Resistor", HV="DC", Inductor="inductor_80uH");
+p.duty_profile = duty_profiles(p, "step");
 p.gssam_load = "current";
 
-out_dir = fullfile(fileparts(mfilename('fullpath')), "results", "benchmarks", ...
+out_dir = fullfile(fileparts(mfilename('fullpath')), "results", "benchmarks", run_name(p), ...
                    string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 mkdir(out_dir);
 t_all = tic;

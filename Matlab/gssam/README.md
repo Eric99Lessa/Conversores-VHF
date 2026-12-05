@@ -7,15 +7,15 @@ Derives the GSSAM of the interleaved converter for several harmonic
 to find the order at which adding harmonics no longer improves the model.
 
 **Run:** `run_gssam_study` (with `Conversores.prj` open). Edit `../common/converter_params.m` to change
-the circuit or the test; edit at the top of the script `converter` (`"Boost"` or
-`"Buck"`: the orientation), `bidirectional` (complementary gates: the current can reverse, no DCM;
-either orientation, see `../common/converter_mode.m`), `load_model`
+the circuit or the test; edit at the top of the script `converter` (`"Boost"`, `"Buck"` or
+`"Bidirectional"`: complementary gates, the current can reverse, no DCM), `lv_circuit` / `hv_circuit`
+(the circuit on each side: the source side sets the power flow, see `../common/converter_mode.m`), `load_model`
 (`"resistor"`: R_load inside A(d); `"current"`: R_load removed and the load current
 measured in the switching model fed to the GSSAM as input), `orders` and `method`
 (`"expint"` or `"ode45"`), `inductor_dict`. Each study is saved to
 `results/studies/<config>/<yyyyMMdd_HHmmss>/` (`study.mat`, `metrics.csv` and the
-figures), with `<config>` = `<converter>[_bidir][_iload]_<inductor>_R<R_load>[_ode45]`,
-e.g. `buck_bidir_iload_80uH_R1`; reruns of the same configuration sit side by side.
+figures), with `<config>` = `<run_name(p)>[_iload]_<inductor>_R<R_load>[_ode45]` (`run_name`: converter and side circuits),
+e.g. `bidirectional_LV-resistor_HV-dc_iload_80uH_R1`; reruns of the same configuration sit side by side.
 `replot_gssam_study("<config>/<date_time>")` redoes the figures of a saved study.
 The test (`converter_params`): duty step at 20 ms, end at 0.1 s (80 µH / 0.1 Ω inductor:
 resonance ~280 Hz, settled ~10 ms after the step).
@@ -25,18 +25,17 @@ resonance ~280 Hz, settled ~10 ms after the step).
 80 µH / 0.1 Ω inductor, C = 12 mF, R_load = 1 Ω, measured load current as GSSAM input,
 duty step 0.383 → 0.617, 0.1 s, `method = "expint"` (exact step T/3), device on-resistance included.
 Studies of 2026-12-02 with `interleaved_3ph_converter`, orders 0–45 (0, 1 and every multiple of 3;
-`results/studies/boost_iload_80uH_R1/20261202_194415`, `buck_iload_80uH_R1/20261202_194507`,
-`buck_bidir_iload_80uH_R1/20261202_194816`; figures in `docs/img` from them), with ripple errors
+`results/studies/boost_LV-dc_HV-resistor_iload_80uH_R1/20261202_194415`, `buck_LV-resistor_HV-dc_iload_80uH_R1/20261202_194507`,
+`bidirectional_LV-resistor_HV-dc_iload_80uH_R1/20261202_194816`; figures in `docs/img` from them), with ripple errors
 identical to the deleted studies of 2026-12-01. Gate-driver
 delay in every plant (`p.t_gate_delay` = 50 ns, see below), `p.ic_order = 12`.
 Bidirectional: IGBT + diode legs, GSSAM by the low IGBT (`switch_mode = 1`), dead time (2 µs)
-compensated in the simulated controller (see *Simulink models used*). In these pages
-"bidirectional" is the **bidirectional buck** (source on HV). The bidirectional boost (source on LV,
-the firmware's `PWM_MODE_COMPLEMENTARY`; GSSAM = the boost's, `switch_mode = 0`, u = low IGBT with
-duty 1 − d_top) was added on 2026-12-02. In CCM its current is positive at both dead intervals, so
+compensated in the simulated controller (see *Simulink models used*). The study case is the
+**Bidirectional with the source on HV**. The Bidirectional with the source on LV (the firmware's
+`PWM_MODE_COMPLEMENTARY`; GSSAM = the boost's, `switch_mode = 0`, u = low IGBT) was added on 2026-12-02. In CCM its current is positive at both dead intervals, so
 the compensated low pulse comes `t_dead` late (the compensation fixes the width, not the position):
 the GSSAM pulses start `p.t_dead_shift` (= `t_dead`) later, CCM only (`docs/index.html`, step 1).
-Study `results/studies/boost_bidir_iload_80uH_R1/20261202_221939`: the boost's ripple errors at every
+Study `results/studies/bidirectional_LV-dc_HV-resistor_iload_80uH_R1/20261202_221939`: the boost's ripple errors at every
 order (order 12: 2.09 % / 0.26 %; without the shift ≈ 28 % / 8 % from order 3), suggested order 36.
 
 Duties (since 2026-12-01): the amplitude of harmonic n of the switching function goes with
@@ -48,7 +47,7 @@ orders 1–24) gave at order 12 0.53 / 0.96 / 1.50 % (V) and 0.27 % (IL).
 
 Final steady-state ripple error (RMS, % of the switching ripple):
 
-| Order | States | Bidirectional V_LV | Buck V_LV | Boost V_HV | IL (all three) |
+| Order | States | Bidirectional (source on HV) V_LV | Buck V_LV | Boost V_HV | IL (all three) |
 |---:|---:|---:|---:|---:|---:|
 | 0 | 4 | 33.2 % | 33.6 % | 29.1 % | 28.9 % |
 | 1 | 12 | 33.2 % | 33.6 % | 29.1 % | 5.73 % |
@@ -63,8 +62,8 @@ Final steady-state ripple error (RMS, % of the switching ripple):
 | 36 | 292 | 0.46 % | 1.04 % | 0.47 % | 0.056 % |
 | 45 | 364 | 0.46 % | 1.04 % | 0.42 % | 0.041 % |
 
-Switching ripple: IL 3.8 A p-p (boost), 1.9 A (buck, bidirectional); V_HV 3.8 mV (boost), V_LV
-57–59 µV (buck, bidirectional). No limit of machine precision up to order 45 (the errors still fall
+Switching ripple: IL 3.8 A p-p (boost), 1.9 A (buck, Bidirectional (source on HV)); V_HV 3.8 mV (boost), V_LV
+57–59 µV (buck, Bidirectional (source on HV)). No limit of machine precision up to order 45 (the errors still fall
 or stay flat; nothing grows).
 
 Truncation is not a boost-only problem: IL converges the same slowly in all three (0.26 % at 12,
@@ -72,11 +71,11 @@ Truncation is not a boost-only problem: IL converges the same slowly in all thre
 multiples of 3·f_sw (the three phases cancel the rest), so it gains only at orders 3k:
 - boost V_HV (diode current pulses, a sawtooth) falls until about order 36 and then stays at
   0.42–0.47 %;
-- buck and bidirectional V_LV stop at a floor from order 12 / 15 (1.04 % and 0.46 %, ≈ 0.6 / 0.3 µV
+- buck and Bidirectional (source on HV) V_LV stop at a floor from order 12 / 15 (1.04 % and 0.46 %, ≈ 0.6 / 0.3 µV
   of the 57 µV ripple): not truncation (no order changes it); cause not verified.
 
 Execution of one GSSAM run (0.1 s; 2026-12-02 reruns): 0.03–0.06 s at order 1, 0.06–0.11 s at order 12
-(boost 0.055 s, buck 0.102 s, bidirectional 0.111 s); 0.94–0.96 s at order 45 in the 2026-12-01
+(boost 0.055 s, buck 0.102 s, Bidirectional (source on HV) 0.111 s); 0.94–0.96 s at order 45 in the 2026-12-01
 studies, which ran ≈ 1.6–2× slower at the same orders. These times are the mean of 10 extra runs
 per order made only to time it (`simulate_converter` `TimingRuns`); since the order choice uses the
 operation count, `run_gssam_study` runs each order once (`timing_runs = 0`) and its time figures
@@ -88,7 +87,7 @@ are the same at every order.
 Timing caveat (2026-12-01): from about 09:10 the laptop's firmware held the CPU at 400 MHz on the
 charger (Dell adapter not recognised; on battery it runs normally), so runs became ≈ 3× slower. The
 2026-12-01 studies ran before that; a few timings in them are noisy and were not redone
-(bidirectional 21: 0.39 ± 0.07 s, 30: 0.62 ± 0.17 s; buck 36: 0.62 ± 0.13 s). The 2026-12-02
+(Bidirectional (source on HV) 21: 0.39 ± 0.07 s, 30: 0.62 ± 0.17 s; buck 36: 0.62 ± 0.13 s). The 2026-12-02
 reruns ran on battery, with the cores at 1.6–2.2 GHz. Since 2026-12-02 the order choice uses the
 operation count, not the time, so timing noise no longer affects it.
 
@@ -119,22 +118,22 @@ V and IL:
 |---|---:|---:|---:|
 | Boost | 36 | 24 | 36 |
 | Buck | 15 | 24 | 24 |
-| Bidirectional | 15 | 24 | 24 |
+| Bidirectional (source on HV) | 15 | 24 | 24 |
 
-Studies of 2026-12-02, orders 0–45 (`results/studies/boost_iload_80uH_R1/20261202_194415`, `buck_iload_80uH_R1/20261202_194507`,
-`buck_bidir_iload_80uH_R1/20261202_194816`; errors identical to the 2026-12-01 studies). The
-buck and bidirectional V_LV reach their floor (1.04 % / 0.46 %) at 15, so IL decides; the boost V_HV
+Studies of 2026-12-02, orders 0–45 (`results/studies/boost_LV-dc_HV-resistor_iload_80uH_R1/20261202_194415`, `buck_LV-resistor_HV-dc_iload_80uH_R1/20261202_194507`,
+`bidirectional_LV-resistor_HV-dc_iload_80uH_R1/20261202_194816`; errors identical to the 2026-12-01 studies). The
+buck and Bidirectional (source on HV) V_LV reach their floor (1.04 % / 0.46 %) at 15, so IL decides; the boost V_HV
 keeps gaining to 36. With the earlier time-based criterion (2026-12-01) the suggestions were boost
-33, buck 15, bidirectional 15. The gains are per Gflop of the study's
+33, buck 15, Bidirectional (source on HV) 15. The gains are per Gflop of the study's
 run (0.1 s, one duty step): a longer run, or more duty updates, costs more per order, so the same
 threshold means less. Order 12 stays the working choice until the threshold is agreed.
 
-DC error (RMS over the whole run): IL 0.26 A, V_LV 48 mV (buck and bidirectional), against 0.20 A /
+DC error (RMS over the whole run): IL 0.26 A, V_LV 48 mV (buck and Bidirectional (source on HV)), against 0.20 A /
 37 mV at 0.4 / 0.6; boost IL 9 mA, V_HV 1.5 mV. The 30× gap between buck and boost is not a parameter
-error in the buck equations (which the bidirectional mode shares). DC error of the averaged values, order
+error in the buck equations (which the Bidirectional (source on HV) shares). DC error of the averaged values, order
 12, RMS per window:
 
-| Window | Boost V / IL | Buck V / IL | Bidirectional V / IL |
+| Window | Boost V / IL | Buck V / IL | Bidirectional (source on HV) V / IL |
 |---|---:|---:|---:|
 | Before the step (5–20 ms) | 0.28 mV / 1.6 mA | 0.12 mV / 1.1 mA | 0.76 mV / 6.6 mA |
 | After the step (21–40 ms) | 0.38 mV / 1.4 mA | **109 mV / 0.59 A** | **109 mV / 0.59 A** |
@@ -142,22 +141,22 @@ error in the buck equations (which the bidirectional mode shares). DC error of t
 
 A wrong parameter (R_L, R_closed / R_open, `p.VD`, dead time or its compensation, gate-driver delay,
 source voltage) would leave a constant offset in steady state; the buck's final offset is 1000× smaller
-than the boost's, so its static model is right. All of the buck / bidirectional error is in the 20 ms
+than the boost's, so its static model is right. All of the buck / Bidirectional (source on HV) error is in the 20 ms
 after the step, where the current reaches zero: average IL per phase 2.3 A against a 1.9 A p-p ripple
 (boost: 21.7 A against 3.8 A), and the averaged current oscillates after the step. Lowest instantaneous
 IL after the step: 0 A in the buck (the diode blocks: DCM, the switching average stays near 0.8 A),
-−0.16 A in the bidirectional mode (the dead time acts with the current sign), +7.95 A in the boost. The
+−0.16 A in the Bidirectional (source on HV) (the dead time acts with the current sign), +7.95 A in the boost. The
 GSSAM, a continuous-conduction model, keeps swinging (to −1.2 A); the curves match until the valley
 reaches zero and rejoin once the oscillation decays (≈ 30 ms). The gap comes from the operating point
 (phase current small against the ripple), not from the model of each converter: a boost at light load
 would show the same. Confirmed at 0.4 / 0.6 with R_load = 0.5 Ω (valley above zero): the buck error
-fell ×17. See *zero current* and the DCM study in `TODO.md`.
+fell ×17. See *zero current* and the DCM study in `task_plan.md` (#1, #2).
 
 The boost's own small steady offset (0.36 mV, 1.4 mA, before and after the step) is the one that could
 come from a parameter, e.g. the diode in its conduction path (`p.VD`, `R_open`) or the gate-driver delay
 on the diode interval; 0.001 % of V_HV, not investigated.
 
-Ripple error right after the step (order 12): V_LV 2.99 % (bidirectional), 2.73 % (buck), V_HV
+Ripple error right after the step (order 12): V_LV 2.99 % (Bidirectional (source on HV)), 2.73 % (buck), V_HV
 1.44 % (boost); IL 0.26 / 0.26 / 0.18 %. Until 2026-12-01 the buck step window read ≈ 195 %: the GSSAM's
 ripple was y − y_dc while the switching one is y − (period average centred on t). While y curves
 (V_LV right after the step) the two differ by ≈ 0.14 mV, booked as ripple error and divided by
@@ -185,20 +184,20 @@ Device on-resistance in the GSSAM (`p.R_closed`, `p.R_open`, order 12, DC error 
 
 The ripple errors are unchanged by it. The remaining whole-run error comes from the
 transient: after the step the switching model's valley current reaches zero (buck: DCM, current
-clamped by the diode; bidirectional: the dead time then acts with the sign of the current at each
+clamped by the diode; Bidirectional (source on HV): the dead time then acts with the sign of the current at each
 edge, holding the valley near zero for ≈ 1.2 ms), which the CCM GSSAM without dead time does not
 model. Confirmed on 2026-11-30: at 24 V nothing changes relatively (current and ripple both
 double); with R_load = 0.5 Ω (valley above zero) the whole-run IL error falls from 0.203 to
-0.012 A (buck) and from 0.208 to 0.046 A (bidirectional).
+0.012 A (buck) and from 0.208 to 0.046 A (Bidirectional (source on HV)).
 
 Open points: the GSSAM does not model zero current (DCM in the buck, dead time in the
-bidirectional mode), see above; `gate_driver.t_delay` = 50 ns is the Simscape block default,
+Bidirectional), see above; `gate_driver.t_delay` = 50 ns is the Simscape block default,
 not the real driver's value; the boost V_HV ripple converges slowly with the order.
 
 ### Plant benchmark (2026-12-02, `benchmark_plants.m`)
 
 Run time (compile / execution) and accuracy against Simscape of every Plant variant of
-`interleaved_3ph_converter` on the study case (bidirectional buck, 80 µH, measured load current,
+`interleaved_3ph_converter` on the study case (Bidirectional with the source on HV, 80 µH, measured load current,
 duty step 0.383 → 0.617), 0.1 s simulated, in one fresh MATLAB session, CPU at full speed
 (`results/benchmarks/20261202_174126`). The CasADi plant of `simulate_converter` is left out on
 purpose: it is the averaged model (order 0), with no switching ripple, and the benchmark compares
@@ -229,7 +228,7 @@ run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 | File | What it does |
 |---|---|
 | `run_gssam_study.m` | Entry point: build → simulate → compare → plot → save to `results/` |
-| `../common/converter_params.m` | Converter and test parameters of the whole project (every plant of `simulate_converter`, control, components); `converter_params("Buck")` for the buck. Component values are read from the component data dictionaries (`Inductor="inductor_80uH"`, ...). Bus quantities by side: source voltage `p.V_LV` (boost) or `p.V_HV` (buck / bidirectional), capacitances `p.C_LV`, `p.C_HV` |
+| `../common/converter_params.m` | Converter and test parameters of the whole project (every plant of `simulate_converter`, control, components); `converter_params("Buck")` for the buck. Component values are read from the component data dictionaries (`Inductor="inductor_80uH"`, ...). Bus quantities by side: source voltage `p.V_LV` (boost) or `p.V_HV` (buck / Bidirectional (source on HV)), capacitances `p.C_LV`, `p.C_HV` |
 | `../common/source_voltage.m`, `../common/load_capacitance.m` | Source-side bus voltage (GSSAM input) and load-side bus capacitance (GSSAM state) of `p`, from `../common/bus_sides.m` |
 | `symbolic/interleavedConverterModel.m` | Symbolic GSSAM: Fourier coefficients of each inductor current and of the load-side bus voltage as states. Bus voltages and capacitances named by side (`V_LV`, `V_HV`, `C_LV`, `C_HV`; `../common/bus_sides.m`: boost source LV / load HV, buck the reverse). Also used by `../control_design` (order 0) |
 | `symbolic/approxPWM.m` | Truncated Fourier series of the phase-shifted PWM signals |
@@ -239,7 +238,7 @@ run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 | `gssam_leg.m` | The leg's connection and drive from `p` (`src_lv`, `i_dir`, `u_low`), used by `gssam_matrices` and the GSSAM blocks |
 | `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/leg connection/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Called directly by the GSSAM plant's MATLAB Function blocks (extrinsic, with `gssam_p`: numeric fields, `order`, `boost`, `C`) and `simulate_converter` |
 | `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the symbolic `gssam_ss` files (`build_symbolic_gssam`, order 1 built if missing) and `interleavedConverterModel` |
-| `../simulink/simulate_converter.m` | The one run function of `../simulink/interleaved_3ph_converter.slx`, every plant: `Plant="Simscape"`, `"SPS"`, `"GSSAM"` (ode45) or `"GSSAM_expint"` (the default; exact step; rebuilds the exact waveforms between steps inside the comparison windows), `Order=` for the GSSAM (default 12), in the mode of `p` (workspace `converter`), starting in periodic steady state (switching plants: the GSSAM waveforms at t = 0). It sets the workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it, else the step `p.d0` → `p.d1` at `p.t_step`), the initial values `IL0`, `V_LV0`, `V_HV0`, nominal components, and for the GSSAM `gssam_p`, `x0`, `I_load_ts`, `log_windows`. `Controller=`, `LoadCurrent=` (GSSAM), `SimulationInputOnly=true` (the set-up `Simulink.SimulationInput`, for the audit's algebraic-loop check), `TimingRuns=N` (reruns it N times only to time the execution) |
+| `../simulink/simulate_converter.m` | The one run function of `../simulink/interleaved_3ph_converter.slx`, every plant: `Plant="Simscape"`, `"SPS"`, `"GSSAM"` (ode45) or `"GSSAM_expint"` (the default; exact step; rebuilds the exact waveforms between steps inside the comparison windows), `Order=` for the GSSAM (default 12), in the mode of `p` (workspace `converter`), starting in periodic steady state (switching plants: the GSSAM waveforms at t = 0). It sets the workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it (`../common/duty_profiles.m`; the study's `duty_profiles(p, "step")`), else `p.d0` held; block *IL_ref*: the closed-loop reference `ctrl.IL_ref_profile`), the initial values `IL0`, `V_LV0`, `V_HV0`, nominal components, and for the GSSAM `gssam_p`, `x0`, `I_load_ts`, `log_windows`. `Controller=`, `LoadCurrent=` (GSSAM), `SimulationInputOnly=true` (the set-up `Simulink.SimulationInput`, for the audit's algebraic-loop check), `TimingRuns=N` (reruns it N times only to time the execution) |
 | `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every Plant variant of the Simulink model (Simscape, SPS, GSSAM ode45 and exact step; not the CasADi plant: averaged, no ripple to compare; orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
 | `tools/switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun); the lookup is `saved_runs`, ignoring the GSSAM-only fields |
 | `tools/gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
@@ -277,7 +276,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     source (SPS rejects a source directly across the bus capacitor), no per-phase enable switch, and
     the run starts at `t = p.T_ctrl` (the start is periodic; at t = 0 the SPS switch logic places an
     event ~1e-30 s later, which the PWM blocks' phase delays reject). 6 ms against Simscape: boost IL
-    within 0.6 A (ripple 30 A p-p), V_HV within 14 mV; bidirectional IL within 1.9 A, V_LV 57 mV.
+    within 0.6 A (ripple 30 A p-p), V_HV within 14 mV; Bidirectional (source on HV) IL within 1.9 A, V_LV 57 mV.
     Timing and accuracy of every plant: `benchmark_plants.m`.
   - `"GSSAM"` / `"GSSAM_expint"` (`simulate_converter(p, Plant=..., Order=N)`): the GSSAM of the
     given order (`gssam_p.order`). Same Controller, Sensors and Logging as the switching
@@ -318,7 +317,7 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   took ~1 GB and crashed MATLAB. *GSSAM meas* turns `y` into the `meas` bus: source side its
   constant voltage, load side `V_load`; `IL` with the sign of `half_bridge_3ph` (buck states
   flipped); load-side current `I_load + V_load/R_load`; source-side current `-sum(IL)` in the boost
-  (exact) and `-sum(d_top·IL)` in the buck / bidirectional (its PWM-period average). It has two
+  (exact) and `-sum(d_top·IL)` in the buck / Bidirectional (source on HV) (its PWM-period average). It has two
   identical rows: `meas` from `y` (logged) and `meas_sensor` from `y_dc`, what the *Sensors* filter.
   The Sensors' discrete RC filter only holds its input between its steps, so it must see a signal
   that changes little over a step: the switching plants give it the instantaneous `meas` at
@@ -332,14 +331,14 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   Each run has a wall-time limit `p.max_run_time` (execution time: 120 s at order 1 to 1500 s at
   order 10, linear; Simulink `TimeOut`); the study skips a run that hits it.
   Checked against the former separate models `GSSAM_sim.slx` / `GSSAM_expint.slx` (6 ms, order 3,
-  Boost, Buck, Bidirectional): exact step identical; ode45 within 2e-4 (relative, every-step log).
+  Boost, Buck, Bidirectional with the source on HV): exact step identical; ode45 within 2e-4 (relative, every-step log).
 - `half_bridge_3ph.slx` (subsystem reference, masked) – the power stage of the hardware:
   three half-bridge legs of IGBTs with antiparallel diodes, phase inductors (`L`, `R_L`
   per phase), bus capacitors on both sides (`C = [C_LV C_HV]`, `ESR`), a per-phase
   enable switch (1 µΩ closed, from `n_phases`) and ideal measurements (`LV`, `HV`, `IL`
   from LV to the switch node, `I_LV`, `I_HV` out of each port). Gate inputs `PWM_bot`,
   `PWM_top`; the LV and HV buses are physical ports, so the same block is a boost
-  (source on LV), a buck (source on HV) or bidirectional (complementary gates).
+  (source on LV), a buck (source on HV) or Bidirectional (complementary gates).
   Devices come in one struct (`Devices`: IGBT `R_on`, `Vf`, `G_off`, `Vth`; diode
   `Vf_diode`, `R_diode`, `G_diode`). Measurement noise and
   the sensor RC filter are a separate block, `sensor_noise.slx`.
@@ -347,13 +346,13 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   (`"Source"` | `"Load"`) and `gating` (`"Low"` | `"High"` | `"Complementary"`), set from `p`
   by `simulate_converter`, select at update diagram:
   - *LV side* / *HV side* (variant subsystems): DC source or load resistor (`p.R_load`).
-    Boost and bidirectional boost: source on LV; buck and bidirectional buck: source on HV. The sources and the bus initial
+    From `p.lv_circuit` / `p.hv_circuit` (the source side: LV for the Boost, HV for the Buck, either for the Bidirectional). The sources and the bus initial
     voltages use `V_LV0` / `V_HV0`, set by `simulate_converter` (source side: `p.V_LV` or `p.V_HV`;
     load side: the GSSAM steady state at t = 0).
   - *Controller* (atomic, `p.T_ctrl` = 1 kHz like the firmware): the MATLAB Function *Control logic*,
     written as the firmware control task, with the settings `ctrl` (`controller_settings`, set by
     `simulate_converter`; default open loop, used here; closed-loop current control:
-    `../converter_control/compare_current_control.m`, reference step block *IL_ref*). In open loop it
+    `../converter_control/current_control_test.m`, reference step block *IL_ref*). In open loop it
     decides which IGBT is driven, as the firmware `duty_open` (Boost: `D_bot = d`; Buck: `D_top = d`;
     Bidirectional: `D_top = d - sign(IL)*t_dead/T`, `D_bot = 1 - D_top`, dead-time compensation;
     duty clamped to [0, 0.9]). Output: bus `duty`.
@@ -368,14 +367,14 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
     earlier Transport Delay version made the solver crawl). Without dead time the gate drivers
     overlap for ~4 ns at each commutation (shoot-through).
   - *Logging*: both bus voltages `V_LV`, `V_HV`; I_load and IL on the load side (Boost: HV, IL as
-    measured; Buck / Bidirectional: LV, IL toward the load).
+    measured; source on HV (Buck, Bidirectional): LV, IL toward the load; source on LV: HV).
   The bridge outputs go to the bus `meas`: ideal and continuous for *Logging* (ripple), and
   through *Sensors* (`sensor_noise`: RC at `p.f_sensor` = 1 kHz, discrete, exact for its input held over
   `p.T_sensor = T/p.sensor_spp` = T/30 (much shorter than the PWM period, so it averages the ripple as the
   analog filter; sampled at `p.T_ctrl` it would alias it; the GSSAM plants feed it the averaged
   signals at T/3, see *GSSAM meas*), then the ADC noise
   sampled at `p.T_ctrl`, variance `p.var_*/p.adc_samples` (the firmware averages
-  `ADC_SAMPLES_PER_CH` = 4 readings; one reading: `p.adc_noise_counts` = 3 counts, a
+  `ADC_SAMPLES_PER_CH` = 4 readings; one reading: `p.adc_noise_counts` = 12 counts (2026-12-03, was 3), a
   placeholder, times the `calibration.h` slope), then a ZOH at `p.T_ctrl` as the ADC) to the
   *Controller*. The RC has no direct feedthrough (initial
   output from parameters, not from its input), which is what breaks the algebraic loop
@@ -383,8 +382,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   iterated the Simscape network at every step (~40× slower).
   Checked against the previous separate boost / buck models (5 ms): IL within 3e-5 A (boost) and
   1e-5 A (buck), same means. Execution for 5 ms: boost 0.56–0.70 s, buck 0.72–0.84 s (previous
-  models 0.7 s), bidirectional 1.1–1.3 s (the dead time adds two diode commutations per phase
-  and period; the previous bidirectional model had no dead time and shorted each leg briefly at
+  models 0.7 s), Bidirectional (source on HV) 1.1–1.3 s (the dead time adds two diode commutations per phase
+  and period; the previous Bidirectional (source on HV)l had no dead time and shorted each leg briefly at
   every commutation).
 - Bidirectional with IGBTs: an IGBT conducts only collector → emitter, so the current that
   flows "against" a switch always goes through its antiparallel diode, even with the gate
@@ -397,13 +396,13 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   the leg is described by `src_lv` (source, a measured voltage, on LV: state V_HV; else state V_LV),
   `i_dir` (+1: current from LV to the switch node, -1: the reverse; picks the diode that conducts in
   CCM; current states i_dir*IL) and `u_low` (u, the MCPWM output A, drives the low IGBT, else the high
-  one). Boost 1/+1/1, buck 0/-1/0, bidirectional boost 1/+1/1, bidirectional buck 0/-1/1. Matrices
+  one). Boost 1/+1/1, buck 0/-1/0, Bidirectional with the source on LV 1/+1/1, Bidirectional with the source on HV 0/-1/1. Matrices
   bit-identical to the former Boost/Buck x NO/NC rows; the order-12 runs of the four saved studies rerun
   identical. The firmware's three PWM modes are the three gatings of this leg.
-- Bidirectional buck GSSAM: `converter_params(..., Bidirectional=true)` sets `p.switch_mode = 1` (NC), so
-  the GSSAM switching function u is the low IGBT, whose pulse starts the period like the MCPWM
-  output A; u has duty `1 - d` (`p.d0`/`p.d1` are always the main switch's duty, d_top here; the
-  GSSAM models and the initial steady state convert it). With the high IGBT as u the comparison
+- Bidirectional with the source on HV GSSAM: `converter_params("Bidirectional", LV="Resistor", HV="DC")` sets
+  `p.switch_mode = 1` (NC), so the GSSAM switching function u is the low IGBT, whose pulse starts the
+  period like the MCPWM output A; u has duty d (`p.d0` and the duty profile are the low IGBT's duty since 2026-12-03;
+  d_top before). With the high IGBT as u the comparison
   was a pure time shift (IL ripple error 54.9 %).
 - Dead time: in `interleaved_3ph_converter` (Simscape plant) the *Control logic* compensates it (simulation only, not in
   the firmware): `D_top = d - sign(IL)*t_dead/T`. In the dead time the diode set by the current
@@ -466,7 +465,7 @@ and `simulate_converter` calls `component_deviation("nominal")` before each run.
 ## Notes
 
 - The duty is updated at `p.f_ctrl` (1 kHz) in every model (zero-order hold).
-  `p.t_step` is deliberately not on an update instant.
+  The steps of a profile (`../common/profile_steps.m`) are deliberately not on an update instant (T/2 after it).
 - Measured (order 3): the ode45 GSSAM ≈ 12 s per simulated second.
   Accelerator / rapid accelerator gave no real gain.
 - A discrete model (`GSSAM_sim_discrete.slx`, one exact step per duty update) was dropped

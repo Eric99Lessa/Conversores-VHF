@@ -13,9 +13,9 @@ function [d_expr, Kp_i_sol, Ki_i_sol] = controlLawFeedbackLinearizationExpr(X_do
 %   (R_L, VD, L, sensor offsets), which the cancellation alone does not.
 %   Same error convention as the PI law (controlLawPICurrentExpr).
 %   Current control only: IL_ref is an input (no outer voltage loop). d is the
-%   model's input (the main switch, or the low IGBT when the model was built
-%   with switch_mode = 1). The law uses the measured load-side bus voltage
-%   (V_load from recoverVarsExpr: V_HV in the boost, V_LV in the buck).
+%   model's input, the switched IGBT (controlDesignModel). The law uses the measured
+%   bus voltages (V_load from recoverVarsExpr: V_HV in the boost and the Bidirectional,
+%   V_LV in the buck).
 %
 %   Gains from the closed-loop eigenvalues: per phase s^2 + Kp_i*s + Ki_i,
 %   placed by paramGains (zeta, ts).
