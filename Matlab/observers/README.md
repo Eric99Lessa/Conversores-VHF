@@ -8,7 +8,7 @@ controller runs, the filter study, identification) and `docs/experiments.html` (
 ## The dataset
 
 `[data, p] = observer_dataset()` (since 2026-12-05; replaces `make_observer_dataset.m` and
-`data/boost_data.mat`) simulates the Boost once through `simulate_converter` (Simscape plant by
+`data/boost_data.mat`) simulates the Boost once through `simulate_converter` (GSSAM_expint, order 12, by
 default, `Plant=`; open loop, duty step of `duty_profiles(p, "step")`, `t_end=` 0.1 s) and
 returns `data`: `IL_m`, `LV_m`, `HV_m` (ADC samples every `Ts = p.T_ctrl`, times `td`; `IL_m`
 N x n_phases, as measured), `duty` (the low IGBT's, per sample), `IL`, `LV`, `HV`, `I_load`

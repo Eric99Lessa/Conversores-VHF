@@ -36,8 +36,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %               modelFreeEstimatorCoeffs; alpha .mf_alpha, or measured when NaN);
 %               .Kp_i, .Ki_i, .L, .R_L, .VD, .C, .Ts, .int_method; the flags .observer
 %               (.observer_method: 0 Kalman filter (firmware), 1 Savitzky-Golay, 2 algebraic
-%               estimator: sliding windows, 3 first-order low-pass (.lpf_alpha, per signal),
-%               4 model-based Kalman filter (.mkf_q, .mkf_r, mkf_update); 1-4 simulation only),
+%               estimator: sliding windows, 4 model-based Kalman filter (.mkf_q, .mkf_r,
+%               mkf_update); 1, 2, 4 simulation only; 3 was a low-pass, removed 2026-12-05),
 %               .plant_id (R_L, VD), .load_id (G, IDC) and their settings;
 %               .load_hv (1: the load and its capacitor on HV, 0: on LV) and .ref_sign (the
 %               reference IL_ref is given in the source -> load direction, the sign of the
@@ -68,7 +68,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     CTRL_FBLIN = 2;
     CTRL_MODELFREE = 3;
     OBS_KALMAN = 0;
-    OBS_LOWPASS = 3;
     OBS_MODEL_KALMAN = 4;
     DUTY_MIN = 0.0;
     DUTY_MAX = 0.9;
@@ -84,7 +83,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     IL_ref = ctrl.ref_sign*IL_ref(:);   % source -> load direction -> control direction
 
     % ===== locals of the firmware task (persistent) =====
-    persistent started duty_bot duty_top err_I_ant int_err_I
+    persistent started duty_bot duty_top err_I_ant int_err_I IL_ref_f
     persistent x_hat x_dot_hat x_pred x_dot_pred p11 p12 p22
     persistent theta_sys plant_id_state theta_load load_id_state
     persistent y_win xm Pm il_win u_win          % simulation-only estimators
@@ -92,15 +91,16 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         started = false;
         [duty_bot, duty_top] = switch_duties(d_cmd, pwm_mode);   % firmware: 0 (bumpless start here)
         err_I_ant = zeros(n, 1);  int_err_I = zeros(n, 1);
+        IL_ref_f = IL_ref;
         x_hat = zeros(SIG_COUNT, 1);  x_dot_hat = zeros(SIG_COUNT, 1);
         x_pred = zeros(SIG_COUNT, 1);  x_dot_pred = zeros(SIG_COUNT, 1);
         p11 = ones(SIG_COUNT, 1);  p12 = zeros(SIG_COUNT, 1);  p22 = ones(SIG_COUNT, 1);
         theta_sys = repmat([ctrl.R_L, ctrl.VD], n, 1);
         plant_id_state = struct('m', zeros(n, 2), 'v', zeros(n, 2), 'step', 0);
         theta_load = zeros(2, 1);
-        load_id_state = struct('m', zeros(2, 1), 'v', zeros(2, 1), 'step', 0);
+        load_id_state = struct('m', zeros(2, 1), 'v', zeros(2, 1), 'step', 0, 'P', diag(ctrl.load_kf_p0.^2));
         y_win = zeros(size(ctrl.fir_coeffs, 2), SIG_COUNT);   % window of the samples, oldest first
-        nx = n + 2 + (n + 2)*ctrl.mkf_sensor;                  % model-based Kalman filter
+        nx = n + 2 + (n + 2)*ctrl.mkf_sensor + 2*ctrl.mkf_gen + ctrl.mkf_var;  % model-based Kalman filter
         xm = zeros(nx, 1);  Pm = eye(nx);
         % model-free windows, oldest first (steady state at the start): IL in the control
         % direction, and the model's duty u applied between the samples
@@ -122,8 +122,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             x_pred = z;
         end
         [x_hat, x_dot_hat, p11, p12, p22] = kf_update_states(x_pred, x_dot_pred, p11, p12, p22, z, ctrl.R_meas);
-    elseif ctrl.observer_method == OBS_LOWPASS
-        [x_hat, x_dot_hat] = lpf_update(x_hat, x_dot_hat, z, ctrl.lpf_alpha, Ts, started);
     elseif use_mkf
         [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_dot_hat, z, duty_bot, duty_top, ...
             theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, started);
@@ -150,7 +148,9 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== current error and its integral (anti-windup) =====
-    err_I = get_error(x_hat(SIG_IL), IL_ref);
+    % reference prefilter (simulation only; ctrl.ref_beta = 0: none): pole on the PI's zero
+    IL_ref_f = ctrl.ref_beta*IL_ref_f + (1 - ctrl.ref_beta)*IL_ref;
+    err_I = get_error(x_hat(SIG_IL), IL_ref_f);
     if ctrl.mode ~= CTRL_OPEN && started
         for i = 1:n
             if duty_in_range(duty_bot, duty_top, i, pwm_mode, DUTY_MIN, DUTY_MAX)
@@ -174,6 +174,16 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             [f0, g] = duty_cascade(err_I, ctrl, pwm_mode);
         elseif ctrl.mode == CTRL_FBLIN
             [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode);
+            if ctrl.discrete_inv && started
+                % discrete-time inversion (Mode "FeedbackLinearizationDiscrete", simulation only):
+                % correct the duty so that the averaged model over the hold gives IL(k+1) - IL(k) =
+                % Ts*u_IL; kept as a shift of f0 (the law stays affine in the integral: anti-windup
+                % and bumpless start unchanged)
+                u_IL = ctrl.Kp_i*err_I + ctrl.Ki_i*int_err_I;
+                d0 = f0 + g.*int_err_I;
+                f0 = f0 + fblin_discrete_duty(d0, x_hat(SIG_IL) + Ts*u_IL, x_hat, theta_sys, theta_load, ...
+                                              ctrl, pwm_mode, load_hv, s, DUTY_MIN, DUTY_MAX) - d0;
+            end
         elseif ctrl.mode == CTRL_MODELFREE
             [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode);
         end
@@ -289,6 +299,37 @@ function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode)
     g = ctrl.L*ctrl.Ki_i./den;
 end
 
+function d = fblin_discrete_duty(d, IL_target, x_hat, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, duty_min, duty_max)
+%FBLIN_DISCRETE_DUTY Discrete-time inversion of feedback linearization (simulation only): the
+%   main-switch duties d (one per phase) for which the averaged model (mkf_model, the model
+%   Kalman's, exact over the hold with expm) started at the estimates x_hat predicts IL_target at
+%   the next update. Newton from the continuous law's duty d, Jacobian by finite differences
+%   (the phases couple through the load-side voltage), 2 iterations. The load current comes
+%   from theta_load (the load identification: on with the model Kalman, else LoadID).
+    n = numel(d);
+    x0 = [x_hat(1:n); x_hat(n + 1); x_hat(n + 2)];
+    h = 1e-4;
+    for it = 1:2
+        r = fblin_predict(d, x0, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s) - IL_target;
+        J = zeros(n);
+        for j = 1:n
+            dj = d;  dj(j) = dj(j) + h;
+            J(:, j) = (fblin_predict(dj, x0, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s) - IL_target - r)/h;
+        end
+        d = clamp_val(d - J\r, duty_min, duty_max);
+    end
+end
+
+function IL = fblin_predict(d, x0, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s)
+%FBLIN_PREDICT Phase currents of the averaged model one control period after x0 with the duties d held.
+    n = numel(d);
+    [duty_bot, duty_top] = switch_duties(d, pwm_mode);
+    [A, b] = mkf_model(load_hv, s, hv_fraction(duty_bot, duty_top, pwm_mode), theta_sys, theta_load, ctrl.L, ctrl.C);
+    E = expm([A, b; zeros(1, n + 3)]*ctrl.Ts);
+    x1 = E(1:n + 2, 1:n + 2)*x0 + E(1:n + 2, n + 3);
+    IL = x1(1:n);
+end
+
 function e = get_error(signal, reference)
 %GET_ERROR control.c get_error.
     e = reference - signal;
@@ -392,7 +433,8 @@ end
 
 function [theta_load, state] = load_id_update(state, theta_load, x_hat, x_dot_hat, ctrl, load_hv, s)
 %LOAD_ID_UPDATE Identification of the load I_load = G*V_load + IDC, theta_load = [G; IDC], Adam on
-%   the load current and its derivative (observer.c load_id_update).
+%   the load current and its derivative (observer.c load_id_update); with .load_kf a Kalman filter
+%   on the load-current row instead (parameters a random walk; simulation only).
 %   Firmware: load on HV (SIG_V_OUT, SIG_I_OUT); here also on LV, where the load current is
 %   the current into LV from the legs, -sum(IL measured) = -s*sum(IL), minus the capacitor's.
     n = numel(x_hat) - 3;
@@ -407,6 +449,18 @@ function [theta_load, state] = load_id_update(state, theta_load, x_hat, x_dot_ha
         I_load = -s*sum(x_hat(1:n)) - ctrl.C*V_load_dot;  I_load_dot = -s*sum(x_dot_hat(1:n));
     end
     phi = [V_load, 1; V_load_dot, 0];
+    if ctrl.load_kf
+        % Kalman filter on the first row (simulation only; Firmware: Adam only): theta a random
+        % walk, I_load = [V_load, 1]*theta + noise (the derivative row: see controller_settings)
+        h = phi(1, :);
+        P = state.P + diag(ctrl.load_kf_q.^2);
+        K = (P*h.')/(h*P*h.' + ctrl.load_kf_r^2);
+        th = theta_load + K*(I_load - h*theta_load);
+        P = (eye(2) - K*h)*P;
+        state.P = 0.5*(P + P.');
+        theta_load = clamp_val(th, ctrl.load_min(:), ctrl.load_max(:));
+        return
+    end
     grad = compute_gradient(phi, [I_load; I_load_dot], theta_load, ctrl.load_w(:));
     [th, m_row, v_row] = adam_update(theta_load.', state.m.', state.v.', grad, ...
         ctrl.load_alpha, ctrl.load_beta1, ctrl.load_beta2, bc1, bc2);
@@ -477,18 +531,6 @@ function [x_hat, x_dot_hat] = raw_update(x_hat, x_dot_hat, z, Ts, started)
     x_hat = z;
 end
 
-function [x_hat, x_dot_hat] = lpf_update(x_hat, x_dot_hat, z, alpha, Ts, started)
-%LPF_UPDATE First-order low-pass on every signal, y[k] = y[k-1] + alpha*(z[k] - y[k-1]),
-%   starting at the first sample; derivative: backward difference of the filtered value.
-    if ~started
-        x_hat = z;
-    else
-        x_new = x_hat + alpha.*(z - x_hat);
-        x_dot_hat = (x_new - x_hat)/Ts;
-        x_hat = x_new;
-    end
-end
-
 function [x_hat, x_dot_hat, y_win] = window_update(y_win, z, coeffs, started)
 %WINDOW_UPDATE Savitzky-Golay / algebraic estimator: fixed coefficients (value; derivative) on a
 %   sliding window of the samples (filled with the first sample at the start: the converter
@@ -512,20 +554,56 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
 %   Discretized exactly (expm) every period; measurements IL, V_LV, V_HV. With .mkf_sensor the
 %   model also has the sensor RC filters (cutoff .f_sensor, as sensor_noise): the ADC measures
 %   their outputs, n + 2 more states, so the filter does not mistake the sensor lag for a
-%   change of the voltages. Returns the observer's x_hat, x_dot_hat (as the other observers).
+%   change of the voltages. With .mkf_gen (a generator on LV, simulation only; Firmware: not in
+%   control.c) the source side follows the rectifier's continuous-conduction average model
+%   instead of a random walk: two more states, the bridge current i_g and the no-load voltage V0
+%   (a random walk: it follows the speed), L_eq i_g' = V0 - R_eq i_g - V_LV with
+%   R_eq = R0 + kR (V0 + 2 Vf) (the reactance grows with the speed), C_LV V_LV' = i_g - I_LV;
+%   the product R_eq i_g is linearized at the estimate every period (extended Kalman filter).
+%   Not modelled: the diodes' i_g >= 0 (pulse conduction below ~1.4 A) and the commutation modes
+%   past I_sc/2 (~82 A; generation_system/docs). With .mkf_var (a variac on LV, ideal source; simulation
+%   only) one more state, the amplitude A (a random walk: the variac position), and the bridge's
+%   mean current I_g(V_LV, A) from the peak-charging curve (var_curve), C_LV V_LV' = I_g - I_LV,
+%   linearized every period; the measurement noise of V_LV and of the currents includes the 360 Hz
+%   ripple the curve gives (the currents': the bus ripple across L at 6 f).
+%   Returns the observer's x_hat, x_dot_hat (as the other observers).
     n = numel(duty_bot);
     Ts = ctrl.Ts;
     ns = (n + 2)*ctrl.mkf_sensor;
-    nx = n + 2 + ns;
-    H = [eye(n + 2)*(1 - ctrl.mkf_sensor), eye(n + 2, ns)];   % measured states
+    ng = 2*ctrl.mkf_gen + ctrl.mkf_var;
+    nx = n + 2 + ns + ng;
+    iG = n + 2 + ns + 1;  iE = iG + 1;                           % generator states (if any)
+    iA = iG;                                                     % variac amplitude (if any)
+    q_src = ctrl.mkf_q_gen(1:2*ctrl.mkf_gen);
+    if ctrl.mkf_var
+        q_src = ctrl.mkf_q_gen(2);
+    end
+    r_meas = ctrl.mkf_r;
+    H = [eye(n + 2)*(1 - ctrl.mkf_sensor), eye(n + 2, ns), zeros(n + 2, ng)];   % measured states
     zm = [z(1:n); z(n + 1); z(n + 2)];
     a = hv_fraction(duty_bot, duty_top, pwm_mode);
     x_old = x_hat;
     if ~started
         % steady state: the sensor filters (if any) at the same values; load identification
         % started at the measured conductance (bumpless; the firmware starts at 0, at zero current)
-        xm = [zm; zm(1:ns)];
-        Pm = diag([ctrl.mkf_r.^2; ctrl.mkf_r(1:ns).^2]);
+        xm = [zm; zm(1:ns); zeros(ng, 1)];
+        Pm = diag([ctrl.mkf_r.^2; ctrl.mkf_r(1:ns).^2; ones(ng, 1)]);
+        if ctrl.mkf_gen
+            % steady state: i_g = the current into the legs, V0 from V_LV = V0 - R_eq(V0) i_g
+            i0 = max(s*sum(zm(1:n)), 0);
+            xm(iG) = i0;
+            xm(iE) = (zm(n + 1) + (ctrl.gen_R0 + ctrl.gen_kR*ctrl.gen_2Vf)*i0)/(1 - ctrl.gen_kR*i0);
+        end
+        if ctrl.mkf_var
+            % steady state: A with V_LV + 2 Vf + R I = A phi(I/(C w A)), I = the current into the legs
+            i0 = max(s*sum(zm(1:n)), 0);
+            u = zm(n + 1) + ctrl.var_2Vf + ctrl.var_R*i0;
+            A0 = u;
+            for it = 1:20
+                A0 = u/interp1(ctrl.var_s, ctrl.var_phi, min(i0/(ctrl.var_Cw*A0), 0.5));
+            end
+            xm(iA) = A0;
+        end
         if load_hv
             I_load0 = s*sum(a.*zm(1:n));  V_load0 = zm(n + 2);
         else
@@ -538,14 +616,38 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
         wf = 2*pi*ctrl.f_sensor;
         % with the sensor filters (ns = n + 2, else 0; new variables: code generation does not
         % let a variable change size)
-        Ax = [A, zeros(n + 2, ns); wf*eye(ns, n + 2), -wf*eye(ns)];
-        bx = [b; zeros(ns, 1)];
+        Ax = [A, zeros(n + 2, ns + ng); wf*eye(ns, n + 2), -wf*eye(ns), zeros(ns, ng); zeros(ng, nx)];
+        bx = [b; zeros(ns + ng, 1)];
+        if ctrl.mkf_gen
+            % rectifier, linearized at the estimate: f = (V0 - R_eq(V0) i_g - V_LV)/L_eq
+            ig = xm(iG);  E0 = xm(iE);
+            R_eq = ctrl.gen_R0 + ctrl.gen_kR*(E0 + ctrl.gen_2Vf);
+            Ax(iG, iG) = -R_eq/ctrl.gen_L;
+            Ax(iG, iE) = (1 - ctrl.gen_kR*ig)/ctrl.gen_L;
+            Ax(iG, n + 1) = -1/ctrl.gen_L;
+            bx(iG) = ctrl.gen_kR*ig*E0/ctrl.gen_L;
+            % LV bus: the bridge current in, the legs' current out (s*IL: LV -> switch node)
+            Ax(n + 1, iG) = 1/ctrl.gen_C;
+            Ax(n + 1, 1:n) = -s/ctrl.gen_C;
+        end
+        if ctrl.mkf_var
+            % variac: I_g(V_LV, A) linearized at the estimate; the ripple of that point in V_LV's noise
+            [I_g, dI_dV, dI_dA, pp] = var_curve(xm(n + 1), xm(iA), ctrl);
+            Ax(n + 1, n + 1) = Ax(n + 1, n + 1) + dI_dV/ctrl.gen_C;
+            Ax(n + 1, iA) = dI_dA/ctrl.gen_C;
+            Ax(n + 1, 1:n) = -s/ctrl.gen_C;
+            bx(n + 1) = bx(n + 1) + (I_g - dI_dV*xm(n + 1) - dI_dA*xm(iA))/ctrl.gen_C;
+            r_meas(n + 1) = sqrt(r_meas(n + 1)^2 + pp^2/12);
+            % the bus ripple drives the inductor currents: std (pp/sqrt(12))/(6 w L) per phase,
+            % scaled by .var_ripple_I (ModelKalmanCurrentRipple)
+            r_meas(1:n) = sqrt(r_meas(1:n).^2 + (ctrl.var_ripple_I*pp/sqrt(12)/(ctrl.var_w6*ctrl.L))^2);
+        end
         E = expm([Ax, bx; zeros(1, nx + 1)]*Ts);
         Phi = E(1:nx, 1:nx);  Gam = E(1:nx, nx + 1);
         xm = Phi*xm + Gam;
-        Pm = Phi*Pm*Phi.' + diag([ctrl.mkf_q.^2; zeros(ns, 1)]);
+        Pm = Phi*Pm*Phi.' + diag([ctrl.mkf_q.^2; zeros(ns, 1); q_src.^2]);
         % update with the measurements
-        S = H*Pm*H.' + diag(ctrl.mkf_r.^2);
+        S = H*Pm*H.' + diag(r_meas.^2);
         K = (Pm*H.')/S;
         xm = xm + K*(zm - H*xm);
         Pm = (eye(nx) - K*H)*Pm;
@@ -560,6 +662,38 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
     x_hat(n + 3) = model_estimate_i_high(x_hat, duty_bot, duty_top, x_dot_hat(n + 2), ctrl.C, pwm_mode, load_hv, s);
     if started
         x_dot_hat(n + 3) = (x_hat(n + 3) - x_old(n + 3))/Ts;
+    end
+end
+
+function [I_g, dI_dV, dI_dA, pp] = var_curve(V, A, ctrl)
+%VAR_CURVE Mean bridge current of an ideal 3-phase source (the variac) on the capacitor C at the
+%   mean bus voltage V and amplitude A, the inverse of V + 2 Vf + R I = A phi(s), s = I/(C w A)
+%   (tables ctrl.var_s, var_phi, var_psi from rectifier_peak_ideal; continuous conduction from
+%   s = 1/2: phi = 3/pi), its slopes dI/dV, dI/dA and the bus ripple pp = A psi(s). Above the
+%   peak (V + 2 Vf >= A) the diodes block: I_g = 0.
+    u = V + ctrl.var_2Vf;
+    sk = ctrl.var_s;  ph = ctrl.var_phi;  ps = ctrl.var_psi;
+    h = A*ph - ctrl.var_R*ctrl.var_Cw*A*sk;          % u at each s (decreasing)
+    m = numel(sk);
+    if u >= h(1)
+        I_g = 0;  dI_dV = 0;  dI_dA = 0;  pp = 0;
+    elseif u <= h(m)
+        I_g = (A*ph(m) - u)/ctrl.var_R;
+        dI_dV = -1/ctrl.var_R;  dI_dA = ph(m)/ctrl.var_R;  pp = A*ps(m);
+    else
+        k = 1;
+        while h(k + 1) > u
+            k = k + 1;
+        end
+        t = (h(k) - u)/(h(k) - h(k + 1));
+        sv = sk(k) + t*(sk(k + 1) - sk(k));
+        dphi = (ph(k + 1) - ph(k))/(sk(k + 1) - sk(k));
+        phv = ph(k) + t*(ph(k + 1) - ph(k));
+        I_g = sv*ctrl.var_Cw*A;
+        dG_dI = dphi/ctrl.var_Cw - ctrl.var_R;        % G(I, A) = A phi(I/(C w A)) - R I - u
+        dI_dV = 1/dG_dI;
+        dI_dA = -(phv - sv*dphi)/dG_dI;
+        pp = A*(ps(k) + t*(ps(k + 1) - ps(k)));
     end
 end
 

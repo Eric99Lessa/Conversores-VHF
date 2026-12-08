@@ -28,10 +28,10 @@ potencias = potencias*735;
 potencias_ind = potencias_ind*735;
 
 %% Gerador
-K_e = 5.4e-3; % Relação FEM/rotacao
+K_e = 5.4e-3; % [V/rpm] PHASE RMS EMF per rpm (line-line: sqrt(3)*K_e; test report, Documentação/Gerador Thema)
 p = 5; % Numero de pares de pólos
-R_ger = 1.94; % mOhm - Conferir unidade no simulink
-L_ger = 77; % uH - conferir unidade no simulink
+R_ger = 1.94; % [mOhm] per phase, cold (test report)
+L_ger = 77; % [uH] per phase, +/- 13 uH (test report)
 
 %% Retificador trifásico
 V_fwd = 1.46; % em Volts e I_fwd = 150A

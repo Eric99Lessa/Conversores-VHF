@@ -4,8 +4,11 @@
 % the other voltage at IL_ref per phase), starts in the open-loop steady state of p.d0 (the
 % controller holds that current: bumpless start) and the reference steps to IL_ref per phase at
 % 20 ms (ctrl.IL_ref_profile, controller_settings). Controllers (setting test):
-%   "Laws"             PI and feedback linearization (control_design: controlLawPICurrentExpr,
-%                      controlLawFeedbackLinearizationExpr), each with every observer in observers
+%   "Laws"             PI, feedback linearization (control_design: controlLawPICurrentExpr,
+%                      controlLawFeedbackLinearizationExpr), feedback linearization with the
+%                      discrete-time inversion over the hold (simulation only) and model-free
+%                      (algebraic, alpha measured, window 2*mf_window), each with every observer
+%                      in observers
 %   "ModelFree"        the feedback linearization and the four model-free variants (F estimator
 %                      algebraic / Savitzky-Golay x alpha measured / fixed at the design V_HV;
 %                      window of 2*mf_window control periods, the FL's gains)
@@ -36,27 +39,35 @@ V_LV = 12;                  % [V] LV side (source, or the nominal load side)
 IL_ref = 16;                % [A] reference per phase after the step
 V_HV = sqrt(3*IL_ref*V_LV*2.5);   % [V] HV side (source, or the nominal load side: 2.5 ohm here)
 d0 = 0.58;                  % switched IGBT's duty of the initial state (NaN: converter_params' p.d0)
-f_ctrl = 2e3;               % [Hz] control and ADC rate (must divide f_sw)
+f_ctrl = 1e3;               % [Hz] control and ADC rate (must divide f_sw): the firmware's CONTROL_RATE_HZ
 t_end = 0.3;                % [s]
-observers = "None";         % "None" (ADC samples) and/or ObserverMethod of controller_settings,
-                            %   e.g. ["None", "Kalman", "LowPass"]
-lowpass_fc = 25;            % [Hz] cutoff of the "LowPass" observer (every signal)
-plant_id = false;           % plant identification (R_L, VD), firmware observer.c
+% Observers (each run with each): name, ObserverMethod of controller_settings ("None": the ADC
+% samples), process noise scale of the "Kalman" one (KalmanQScale, 1: calibration.h) and plant
+% identification (R_L, VD, firmware observer.c). The ADC samples only by default; all rows: the
+% filter comparison of compare_filters in closed loop (window estimators dropped there, 2026-12-05).
+observers = table( ...
+    ["ADC"; "Kalman"; "Model Kalman"; "Model Kalman + plant ID"], ...
+    ["None"; "Kalman"; "ModelKalman"; "ModelKalman"], [1; 100; 1; 1], [false; false; false; true], ...
+    'VariableNames', ["name", "method", "q_scale", "plant_id"]);
+observers = observers(1, :);
 load_id = false;            % load identification (G, IDC)
 adc_noise = true;           % ADC noise (p.var_*/p.adc_samples); false: none
 mf_window = 25;             % model-free: m, window of 2m control periods (2m + 1 IL samples)
 mf_windows = [1 2 3 5 8 12 18 25];   % "ModelFreeWindow": the m swept (windows 2 ... 50 periods)
 docs = false;               % true: figures to docs/img (the control page)
-design = struct('method', "FrequencyResponse", ...   % or "PolePlacement" (generated gains: ts, zeta)
-                'fc_fblin', 100, 'PM_fblin', 60, ...  % [Hz], [deg] feedback linearization
+% PI: "FrequencyResponse" (crossover fc_pi, PI phase pi_phase) or "PolePlacement" (ts, zeta).
+% Feedback linearization (and model-free): always pole placement, zeta and the 2 % settling time
+% ts (30 ms: the settling of the 100 Hz / 60 deg frequency-response design used until 2026-12-05,
+% 27 ms), with the reference prefilter (controller_settings RefPrefilter) cancelling the PI's zero.
+design = struct('method', "FrequencyResponse", ...
                 'pi_discrete', true, 'fc_pi', 100, 'pi_phase', -88, ...   % PI: discrete design, [Hz], [deg]
-                'ts', 0.02, 'zeta', 0.7, 'IL_ref', IL_ref);
+                'ts', 0.03, 'zeta', sqrt(2)/2, 'IL_ref', IL_ref);
 
 %% Runs of the test: law, label and extra controller_settings options of each
 if test == "Laws"
-    laws = ["PI", "FeedbackLinearization"];
-    names = ["PI", "Feedback linearization"];
-    opts = {{}, {}};
+    laws = ["PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"];
+    names = ["PI", "Feedback linearization", "Feedback linearization (discrete)", "Model-free"];
+    opts = {{}, {}, {}, {"ModelFreeWindow", mf_window}};
 elseif test == "ModelFreeWindow"
     [E, M] = ndgrid(["Algebraic", "SavitzkyGolay"], mf_windows);
     laws = repmat("ModelFree", 1, numel(E));
@@ -71,12 +82,14 @@ else
     opts = {{}, mf("Algebraic", "Measured"), mf("Algebraic", "Fixed"), ...
             mf("SavitzkyGolay", "Measured"), mf("SavitzkyGolay", "Fixed")};
 end
-[O, J] = ndgrid(observers, 1:numel(laws));   % every run with every observer
-obs_label = replace(replace(O(:).', "None", "ADC"), "LowPass", "LowPass " + lowpass_fc + " Hz");
-labels = names(J(:).');
-if numel(observers) > 1
-    labels = labels + " (" + obs_label + ")";
+[O, J] = ndgrid(1:height(observers), 1:numel(laws));   % every run with every observer
+O = O(:).';  J = J(:).';
+labels = names(J);
+if height(observers) > 1
+    labels = labels + " (" + observers.name(O).' + ")";
 end
+obs_tag = "_" + regexprep(lower(observers.name(O)), "[^a-z0-9]+", "_").';   % figure file names
+obs_tag(observers.method(O) == "None") = "";
 
 %% Simulations
 log = {};
@@ -98,20 +111,32 @@ for c = 1:n_c
         fprintf("[%d/%d] %s, %s: Kp_i = %.4g, Ki_i = %.4g (%s)\n", (c - 1)*n_r + r, n_c*n_r, ...
                 run_name(p), labels(r), Kp, Ki, note);
         ctrl = controller_settings(p, "Mode", laws(j), "Kp_i", Kp, "Ki_i", Ki, "IL_ref", IL_ref, ...
-                                   "Observer", O(r) ~= "None", "ObserverMethod", replace(O(r), "None", "Kalman"), ...
-                                   "LowPassCutoff", lowpass_fc, "PlantID", plant_id, "LoadID", load_id, opts{j}{:});
+                                   "Observer", observers.method(O(r)) ~= "None", ...
+                                   "ObserverMethod", replace(observers.method(O(r)), "None", "Kalman"), ...
+                                   "KalmanQScale", observers.q_scale(O(r)), "PlantID", observers.plant_id(O(r)), ...
+                                   "LoadID", load_id, "RefPrefilter", laws(j) ~= "PI", opts{j}{:});
         res = simulate_converter(p, "Plant", plant, "Controller", ctrl, log{:});
         if ismember(plant, ["Simscape", "SPS"])
             res = compact_result(res, p);
         end
         runs{c, r} = res;
-        rows = [rows; [table(run_name(p), labels(r), O(r), Kp, Ki, ...
-                             'VariableNames', ["converter", "controller", "observer", "Kp_i", "Ki_i"]), ...
-                       step_metrics(res, p)]]; %#ok<AGROW>
+        % metrics on the PWM-period average (y_dc); with a variac source also on the average over
+        % one rectifier ripple period 1/(6 f) (the controller does not act on that ripple)
+        refs = "PWM period";  T_avg = p.T;
+        if ismember("Variac", [p.lv_circuit, p.hv_circuit])
+            refs = [refs, "360 Hz ripple"];  T_avg = [T_avg, 1/(6*p.components.variac.f)]; %#ok<AGROW>
+        end
+        for k = 1:numel(refs)
+            rows = [rows; [table(run_name(p), labels(r), observers.name(O(r)), refs(k), Kp, Ki, ...
+                                 'VariableNames', ["converter", "controller", "observer", "average_over", "Kp_i", "Ki_i"]), ...
+                           step_metrics(res, p, T_avg(k))]]; %#ok<AGROW>
+        end
     end
 end
 if test == "ModelFreeWindow"
-    rows.estimator = repmat(E(J(:)), n_c, 1);  rows.window = repmat(2*M(J(:)), n_c, 1);
+    n_ref = height(rows)/(n_c*n_r);           % metric rows per run (2 with a variac)
+    rows.estimator = repmat(repelem(E(J(:)), n_ref, 1), n_c, 1);
+    rows.window = repmat(repelem(2*M(J(:)), n_ref, 1), n_c, 1);
 end
 disp(rows);
 
@@ -121,8 +146,8 @@ out_dir = fullfile(here, "results", strjoin(run_names, "+") + "_" + string(datet
 mkdir(out_dir);
 writetable(rows, fullfile(out_dir, "metrics.csv"));
 settings = struct('test', test, 'plant', plant, 'convs', convs, 'sides', sides, 'V_LV', V_LV, 'V_HV', V_HV, ...
-                  'IL_ref', IL_ref, 'd0', d0, 'f_ctrl', f_ctrl, 'observers', observers, 'lowpass_fc', lowpass_fc, ...
-                  'plant_id', plant_id, 'load_id', load_id, 'adc_noise', adc_noise, 'design', design);
+                  'IL_ref', IL_ref, 'd0', d0, 'f_ctrl', f_ctrl, 'observers', observers,  ...
+                  'load_id', load_id, 'adc_noise', adc_noise, 'design', design);
 save(fullfile(out_dir, "runs.mat"), "runs", "P", "rows", "settings", "-v7.3");
 
 %% Figures
@@ -138,12 +163,12 @@ for c = 1:n_c
     if test == "Laws"
         t_range = [0.01 0.1];   % [s] around the reference step (20 ms)
         for r = 1:n_r
-            plot_control_results(runs(c, r), labels(r), pre + "_" + replace(laws(J(r)) + "_" + O(r), "_None", ""), ...
+            plot_control_results(runs(c, r), labels(r), pre + "_" + laws(J(r)) + obs_tag(r), ...
                                  Title=ttl, TimeRange=t_range);
         end
         plot_control_results(runs(c, :), labels, pre, Title=ttl, TimeRange=t_range);
     elseif test == "ModelFreeWindow"
-        plot_window_sweep(rows(rows.converter == run_name(p), :), ttl, pre + "_modelfree_window_metrics.png");
+        plot_window_sweep(rows(rows.converter == run_name(p) & rows.average_over == "PWM period", :), ttl, pre + "_modelfree_window_metrics.png");
         show = find(E(J(:)) == "SavitzkyGolay" & ismember(2*M(J(:)), [4 10 24 50]));
         plot_control_results(runs(c, show), labels(show), pre + "_modelfree_window", ...
                              Title=ttl + ", model-free (SG, \alpha measured)", TimeRange=[0.01 t_end]);

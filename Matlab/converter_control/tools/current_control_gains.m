@@ -1,18 +1,21 @@
 function [Kp_i, Ki_i, note] = current_control_gains(law, p, V_HV, design)
 %CURRENT_CONTROL_GAINS Gains Kp_i, Ki_i of a current-control law, in the controller's
 %   convention (Bidirectional PI: low IGBT, measured current direction). law "PI" |
-%   "FeedbackLinearization" | "ModelFree" (the FL's gains), p from converter_params / current_test_point (the converter
+%   "FeedbackLinearization" | "FeedbackLinearizationDiscrete" | "ModelFree" (the FL's gains), p from converter_params / current_test_point (the converter
 %   p.converter and, for the frequency response, the side circuits), V_HV the HV voltage,
-%   design the struct of current_control_test (method "FrequencyResponse" |
-%   "PolePlacement", fc_*, PM_fblin, pi_phase, pi_discrete, ts, zeta, IL_ref). note: text
-%   describing the design. Used by current_control_test.
-    if design.method == "PolePlacement"
+%   design the struct of current_control_test (method of the PI "FrequencyResponse" |
+%   "PolePlacement", fc_pi, pi_phase, pi_discrete, ts, zeta, IL_ref). note: text describing
+%   the design. Used by current_control_test.
+%   Feedback linearization (discrete too; and the model-free law, its closed loop) always by pole placement:
+%   the linearized loop is s^2 + Kp_i s + Ki_i, placed by zeta and the settling time ts
+%   (Kp_i = 8/ts, Ki_i = 16/(zeta ts)^2); the frequency response is for the PI only.
+    if design.method == "PolePlacement" || law ~= "PI"
         ensure_generated();
         switch law
             case "PI"        % depends on dIL_dot/dd = (V_HV + VD)/L (both sides: V_HV)
                 g = generated_function("PICurrent", "PICurrent_gains", p.converter);
                 gains = g(p.L, p.R_L, p.VD, V_HV, design.ts, design.zeta);
-            case {"FeedbackLinearization", "ModelFree"}   % model-free: the FL's closed loop
+            case {"FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"}   % the FL's closed loop
                 g = generated_function("FeedbackLinearization", "FeedbackLinearization_gains", p.converter);
                 gains = g(design.ts, design.zeta);
         end
@@ -20,7 +23,7 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, p, V_HV, design)
         note = sprintf("pole placement, ts %g s, zeta %g", design.ts, design.zeta);
         return
     end
-    % Frequency response (PI_design of cascaded_PI_Bacon): ZOH (half sample) + sensor RC
+    % PI by frequency response (PI_design of cascaded_PI_Bacon): ZOH (half sample) + sensor RC
     ext = @(s) exp(-s*p.T_ctrl/2)./(1 + s/(2*pi*p.f_sensor));
     switch law
         case "PI"
@@ -48,12 +51,6 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, p, V_HV, design)
                 [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
                 note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_pi, PM);
             end
-        case {"FeedbackLinearization", "ModelFree"}       % model-free: the FL's closed loop
-            G = @(s) ext(s)./s;                              % imposed IL_dot -> IL
-            wc = 2*pi*design.fc_fblin;
-            PM = design.PM_fblin;
-            [Kp_i, Ki_i] = piGainsFrequencyResponse(G, wc, PM);
-            note = sprintf("frequency response, fc %g Hz, PM %.0f deg", design.fc_fblin, PM);
     end
 end
 
@@ -73,7 +70,7 @@ function f = generated_function(group, base, conv)
 end
 
 function d = generated_dir(group)
-    d = fullfile(fileparts(fileparts(mfilename('fullpath'))), "control_design", "generated", group);
+    d = fullfile(fileparts(fileparts(fileparts(mfilename('fullpath')))), "control_design", "generated", group);
 end
 
 function ensure_generated()

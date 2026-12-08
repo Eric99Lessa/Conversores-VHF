@@ -32,7 +32,8 @@ Gains (`design.method` in the script):
   `../external/cascaded_PI_Bacon/PI_design.m` (`../control_design/lib/piGainsFrequencyResponse.m`),
   on each law's own plant, with the half-sample ZOH of the 1 kHz controller and the sensor RC
   filter (`p.f_sensor`, 1 kHz):
-  - feedback linearization: the linearized loop `1/s`; fc = 100 Hz, PM = 60°.
+  - feedback linearization: not by frequency response since 2026-12-05 (it was the loop `1/s`, fc = 100 Hz,
+    PM = 60°): always pole placement, below.
   - PI: the small-signal duty → phase current of the averaged model with the load-side
     capacitor and load (`../control_design/lib/currentPlantSmallSignal.m`). That plant has
     an LC resonance (~150–280 Hz, gain ~45× its DC gain) above what a 1 kHz controller can
@@ -75,7 +76,17 @@ Gains (`design.method` in the script):
     53 % overshoot, not settled, −2.9 % / +2.0 % at 300 ms) and the buck PI oscillates ±0.5 A;
     only the boost PI, too slow to notice, is unchanged. Filtering the current is what hurts:
     the voltages and the current need different cutoffs.
-- `"PolePlacement"`: the generated gain functions of `../control_design` (ts, ζ). Their PI
+- `"PolePlacement"`: the generated gain functions of `../control_design` (ts, ζ). Feedback linearization
+  (and the model-free law) always: s² + Kp·s + Ki with Kp = 8/ts, Ki = 16/(ζ·ts)², ζ = √2/2, ts = 30 ms
+  (Kp 267, Ki 35 556; the 100 Hz design settled in 27 ms). The reference goes through Ki/(Kp·s + Ki)
+  (`controller_settings` `RefPrefilter`, simulation only), cancelling the PI's zero, so the step follows the
+  poles alone (ζ = 0.707: 4.3 % overshoot in the linear loop).
+  The continuous law inverts the model at the sample and holds the duty for 1 ms: during a step the plant gave
+  about half of the commanded current change per hold (18 % overshoot on a noiseless plant with the exact model,
+  where the exact discrete loop gives 4.4 %). `Mode="FeedbackLinearizationDiscrete"` inverts the averaged model
+  over the hold instead: 8.5 % (Model Kalman) / 5.3 % (ADC samples) there; with ADC noise and the nominal plant,
+  Boost DC, Model Kalman: 9.4 % instead of 22 %, rise 9.3 ms instead of 15.9 (`results/..._20261205_180126`,
+  details in `findings.md` and the control page). Their PI
   assumes a frozen load-side voltage, wrong here: the PI barely moves (study 2026-11-29).
 
 Output: `results/<stamp>/` (`metrics.csv`: rise / settling time, overshoot,
@@ -103,11 +114,12 @@ the load.
 | File | What it does |
 |---|---|
 | `current_control_test.m` | Every closed-loop test (settings at the top: `test` "Laws" / "ModelFree" / "ModelFreeWindow", `plant` (any of `simulate_converter`, CasADi included), converters, side circuits, operating point, observers, identification, ADC noise, gains); metrics of both the plant and the controller (`tools/step_metrics`), `metrics.csv`, `runs.mat`, figures (`docs = true`: the control page's). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its gains in `current_control_gains` and its runs in the script |
-| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `Mode="ModelFree"` (control mode 3, simulation only): F of IL_dot = F + alpha*u estimated on the last `2*ModelFreeWindow` periods (default 25), `ModelFreeEstimator` `"Algebraic"` | `"SavitzkyGolay"`, `ModelFreeAlpha` `"Measured"` | `"Fixed"` (at `ModelFreeVHV`). `ObserverMethod`: `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, `../observers/derivative_filters`; simulation only), `"LowPass"` (first-order digital low-pass on every signal, `LowPassCutoff` for the currents (default 200 Hz) and `LowPassCutoffV` for the voltages (default the same); simulation only), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the firmware's Adam load identification, exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
+| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `Mode="FeedbackLinearizationDiscrete"` (control mode 2, simulation only): feedback linearization with the duty corrected so that the averaged model (the model Kalman's, exact over the 1 ms hold) reaches the commanded current change, `IL(k+1) - IL(k) = T_ctrl*u_IL` (Newton, 2 iterations; switches the load identification on). `Mode="ModelFree"` (control mode 3, simulation only): F of IL_dot = F + alpha*u estimated on the last `2*ModelFreeWindow` periods (default 25), `ModelFreeEstimator` `"Algebraic"` | `"SavitzkyGolay"`, `ModelFreeAlpha` `"Measured"` | `"Fixed"` (at `ModelFreeVHV`). `ObserverMethod`: `"ModelKalman"` (default since 2026-12-08, the filter study's choice; with `LoadIdMethod="Kalman"` and `ModelKalmanSource="Auto"`, the rectifier model with a variac on LV: see below), `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, ultra-local model of degree `ObserverOrder`, `../observers/derivative_filters`; simulation only, out of the filter comparisons), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the load identification (Kalman by default, or the firmware's Adam), exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only) |
 | `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables), written as `Firmware/main`: the loop of `control.c` in the same order, one local function per C function with its name (`kf_update_states`, `plant_id_update`, `model_estimate_i_high`, `adam_update`, `duty_open` / `duty_cascade` / `duty_fb_lin` (the laws: main-switch duty, affine in the error integral), `pwm_update_duty`, ...), then the simulation-only ones (other observers, model-free law, bumpless start, dead-time compensation); differences from the firmware marked "Firmware:". The *Control logic* block only calls it, and `simulate_converter(p, Plant="CasADi")` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
-| `compare_filters.m` | The observers' filtering only, without the loop: one open-loop switching run per converter (`simulate_converter`, its `res.adc`) (duty step, ADC noise on) saves the ADC samples and the true PWM-period averages (`data.mat`); every filter then runs offline on them through `control_task` (noise left in steady state, error and lag after the step) |
+| `compare_filters.m` | The observers' filtering only, without the loop: one open-loop Boost run per LV source (DC, generator at `rpm`, variac; all at the generator's no-load voltage, `V_src=`; HV resistor `R_load` 5 Ω, the largest available) on the GSSAM (`simulate_converter`, the waveforms with the ripple over the whole run, `LogWindows`), duty staircase of `common/test_profiles.sldd` (`duty_profiles(p, "dictionary")`: 0.3 → 0.7 → 0.3, 50 ms per level), ADC noise on, firmware rate `p.f_ctrl` = 1 kHz; saves the waveforms and the true PWM-period averages (`data.mat`, the GSSAM's averaged states); the ADC samples are made offline for each ADC sampling (`samplings`: the firmware's burst of 4, or DMA of the 5 signals at 40 kHz per channel, averaged over each control period (`samplings`; SG / algebraic block fits dropped 2026-12-07, 60 kHz gained little); simulation only); every filter (ADC, Kalman (per signal, `KalmanQScale` 100: 100× the process noise of `calibration.h`), model Kalman with the Adam or the Kalman load identification, and with the rectifier source model (generator, variac); plant identification off, evaluated on its own; the window estimators Savitzky-Golay / algebraic were dropped on 2026-12-05, about 2 ms of lag at 1 kHz) then runs offline on them through `control_task`: noise before each step, error and lag after it (`metrics.csv` means, `metrics_steps.csv` per step); one figure per source, signal and sampling (`filters_<run>_<signal>_burst|dma.png`: estimates, error against the reference, the 0.6 → 0.7 ramp; the variac against its 360 Hz average only). The observers' filter study (open loop only, since 2026-12-06) |
 | `tools/current_control_gains.m` | Gains of a law (frequency response or pole placement) |
 | `tools/current_test_point.m` | `p` at a test operating point (source voltage, load resistor for `IL_ref`, `f_ctrl`) |
+| `tools/filter_scorecard.m` | Merges the `metrics.csv` of `compare_filters` runs (rate from the folder's `_<N>kHz`) into `results/filters_scorecard.csv` and writes the observers page's "Best options" section: the best option per source and rate (lowest IL1 step error; the variac against its 360 Hz average) and a scorecard per rate coloured by the ratio to each column's best. Runs: `results/filters_all_{dv,gen}_2026120[78]_*` (offline, every option on the same data) |
 | `tools/step_metrics.m` | Step response of a run: the plant's true phase-mean current (PWM-period averages) and what the controller used (`res.est`, 5 ms moving mean, noise variances) |
 | `tools/plot_control_results.m` | Figures of closed-loop runs (plant vs controller, or several controllers) |
 
@@ -141,7 +153,45 @@ Boost and the Bidirectional, toward the load in the Buck (the sign of the GSSAM 
 
 ## Measurement filters (compare_filters)
 
-Open-loop duty step 0.38 → 0.62, ADC noise 3 counts (mean of 4), 2 kHz
+2026-12-05 (`results/filters_20261205_104416`): Boost, V_LV 43.9 V (DC; generator at 6000 rpm, before the 2026-12-07 EMF fix: now 3464 rpm at the same voltage; generator rerun on its own: `results/filters_gen_20261207_*`, observers page;
+variac), R_load 5 Ω, open-loop duty 0.3 → 0.7 → 0.3 in 20 ms ramps, ADC noise 12 counts (mean of
+4), 1 kHz, GSSAM_expint. Mean over the 8 changes, IL1 [A], DC / generator / variac:
+
+| Filter | IL1 noise (10 ms before) | IL1 error (ramp + 10 ms) |
+|---|---|---|
+| ADC sample | 0.094 / 0.094 / 3.1 | 0.24 / 0.16 / 2.8 |
+| Kalman (firmware, calibration.h) | 0.054 / 0.020 / 7.4 | 3.6 / 0.94 / 7.4 |
+| Kalman, Q ×100 (`KalmanQScale`) | 0.058 / 0.058 / 5.3 | 0.73 / 0.19 / 4.8 |
+| Savitzky-Golay (2×6 ms) | 0.030 / 0.030 / 6.8 | 2.1 / 0.45 / 6.4 |
+| Algebraic (2×6 ms) | 0.029 / 0.029 / 8.2 | 2.3 / 0.51 / 7.6 |
+| Model Kalman | 0.027 / 0.051 / 2.8 | 0.19 / 0.12 / 2.5 |
+| Model Kalman + plant ID | 0.045 / 0.051 / 2.7 | 0.27 / 0.12 / 2.5 |
+
+The model-based Kalman filter is the only one with less noise than the ADC and no lag; its
+source-voltage process noise is 0.05 V for AC sources (0.0005 V for DC: with that it drifted
+up to 10 V from the generator's sag). Variac: the 360 Hz ripple sampled at 1 kHz aliases; every
+filter's "noise" is that ripple, and the plant identification drifts on it (V_HV estimate
++10 V). A first-order low-pass at 100 Hz, added for the variac only (`results/filters_20261205_112052`):
+IL1 6.2 / 5.7 A, between the window filters and the model Kalman (scored against the aliased average).
+The variac's reference is now `y_dc` averaged over one rectifier ripple period (1/360 s, centred;
+the controller does not act on that ripple; `results/filters_20261205_112755`). IL1 noise / error:
+algebraic 0.41 / 1.8 A, Savitzky-Golay 1.1 / 1.9, low-pass 100 Hz 2.5 / 2.5, firmware Kalman
+0.68 / 3.2, ADC 7.4 / 6.7, model Kalman 8.1 / 7.3 (it predicts the ripple from the measured source
+voltage). Closed loop (current_control_test, 12 V, 16 A step, 2.5 Ω, same day): the PI with
+Savitzky-Golay or algebraic saturates (their delay at the PI's 100 Hz crossover); the feedback
+linearization with the model Kalman has the smallest overshoot (DC 14 % vs 64 % on the ADC
+sample) and steady error (-0.14 A vs -0.38 A).
+
+Since 2026-12-06 the filter study is open loop only (it looks for the best state estimate; the closed-loop runs of
+2026-12-05 are kept in `results/` as data). Figures and metrics with the 3 filters left (ADC, Kalman, model Kalman; plant ID evaluated separately), redrawn from the
+114101 samples: `results/filters_20261206_111607`. Since the ADC sampling study (2026-12-06, DMA vs the firmware's
+burst, observers page "ADC sampling"): `results/filters_20261206_121040`, with the ripple in the samples. DC, model
+Kalman, IL1 noise / step [A]: burst 0.030 / 0.20, DMA 100 kHz + SG 0.017 / 0.12; DMA at 20 kHz (= f_PWM) keeps the
+ripple as a bias, the block mean lags 0.5 ms. With V_LV in the DMA scan and 40 / 60 kHz added (samples rebuilt from
+121040's waveforms): `results/filters_20261206_124433`; 40 kHz per channel (200 kS/s for 5 channels) gets most of
+the gain (DC, model Kalman + SG: 0.021 / 0.10). Mean vs SG mean at 40 / 60 kHz: `results/filters_20261206_132835` (within 3 %). Since 2026-12-07 only the DMA mean is kept (the average is the quantity wanted): `results/filters_20261207_150544`; figures per sampling (burst / DMA 40 kHz mean, chosen by a switch on the observers page): `results/filters_20261207_151610`.
+
+Earlier run, 2026-12-01: open-loop duty step 0.38 → 0.62, ADC noise 3 counts (mean of 4), 2 kHz
 (`results/filters_20261201_162218`, data from `filters_20261201_155146`). Noise = std of the
 error in steady state; step = RMS error in the 10 ms after the step (boost / buck):
 
@@ -177,6 +227,27 @@ model it is correlated with the currents, so a current prediction error at a dut
 dip in the boost at 0.002 V per update. Default now 0.0005 V: dip 0.047 V (below the ADC's
 own step error), voltages cleaner (boost V_HV noise 0.0055 V); it tracks real source
 changes more slowly (~50 ms alone). `results/filters_20261201_171636`.
+Generator source (2026-12-07, simulation only): `ModelKalmanSource="Rectifier"` replaces the random walk by
+the rectifier's continuous-conduction average model (`generation_system`): states i_g (bridge current) and
+V0 (no-load voltage, a random walk, `ModelKalmanSourceQ`), L_eq i_g' = V0 - R_eq(V0) i_g - V_LV,
+C_LV V_LV' = i_g - I_LV, R_eq = 2 R_s + 2 R_on + 3 w L_s/pi with w from V0 (linearized every period:
+extended Kalman). `compare_filters` filter "Model Kalman + rectifier" (generator only):
+`results/filters_genrect_20261207_*` (offline on the `filters_gen_20261207_*` runs): current noise -30 %,
+voltage steps -20 to -40 % at 1-2 kHz, current step error +0-27 %.
+Variac (same option): C_LV V_LV' = I_g(V_LV, A) - I_LV, I_g the inverse of the peak-charging mean curve
+(`common/rectifier_peak_ideal`, normalized: V + 2 Vf + R I = A phi(I/(C w A))), A a random walk; the curve's
+360 Hz ripple is measurement noise for V_LV and (across L) the currents. `results/filters_varrect_20261207_*`
+(offline on the 2026-12-06/07 variac runs): against the 360 Hz average, current noise 0.04-0.25 A (others
+3.8-8.2 A), V_LV step 0.19 V, V_HV 0.21 V at 1 kHz burst, but the current reads 1.5-2.6 A low (the load
+identification's conductance sets it). `ModelKalmanCurrentRipple` (default 1) scales the currents' ripple noise:
+`results/filters_varripple_20261207_*` (1 / 0.5 / 0.25 / 0.1 / 0.03 / 0): smaller scales cut the bias but raise the
+current noise and, at 1-2 kHz, move the error to V_HV; x0.25 works at 4-5 kHz (bias -0.25 A, noise ~1 A).
+Load identification by Kalman filter (2026-12-07, simulation only): `LoadIdMethod="Kalman"` (the default since 2026-12-08; "Adam" is the
+firmware's), [G; IDC] a random walk (`LoadIdKalmanQ` [0.02 S, 1 A] per sqrt(s)) on I_load = G V_load + IDC
+(`LoadIdKalmanR` 10 A; the derivative row of the Adam regression left out: correlated noise drove G to 0).
+`results/filters_loadkfr_20261207_*` (R 3 / 10 A), `filters_loadkf_20261207_*` (R 1 A: diverged with the variac):
+no more load-ID failure with the variac at 2-5 kHz (V_HV step 0.36-0.39 V), variac + rectifier current bias -0.4 to
++0.4 A except +1.6 A at 4 kHz (Adam -1.5 to -2.6 A), generator V_HV step at 1 kHz 0.69 -> 0.15 V; DC even.
 Plant identification (R_L, VD; firmware `plant_id_update`, Adam `[0.08, 0.1]·Ts`) with the
 model-based filter, same data: the simulated plant has the nominal R_L, VD, so there is
 nothing to correct; the identification drifts slightly (R_L 0.096 Ω, VD 0.791 V after

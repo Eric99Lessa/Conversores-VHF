@@ -225,3 +225,169 @@ appended at the end, oldest first.
 - Checks: 240 configurations (4 converter setups x 5 modes x 6 observers x ID off/on, dead time on) called
   directly on fixed noisy inputs, all outputs bit-identical before/after; one Simulink closed-loop run
   (GSSAM_expint, Bidirectional, FBLIN + model Kalman + plant ID, 5 ms) compiles and runs; checkcode clean
+
+### Phase 9: filter comparison setup (not run yet)
+- GSSAM_expint as default in compare_filters / observer_dataset; current_control_test f_ctrl 2 kHz -> 1 kHz
+  (firmware CONTROL_RATE_HZ; control page figures were made at 2 kHz)
+- New `common/test_profiles.sldd` + `build_test_profiles.m` (entry duty_steps), `duty_profiles(p, "dictionary")`
+- `converter_params(..., V_src=)`; `current_test_point` passes it (its generator rpm / variac ratio were
+  computed for 12 V whatever V_LV was)
+- compare_filters rewritten: Boost, LV sources DC / Generator (6000 rpm -> 43.9 V) / Variac at the same V_LV,
+  R_load 5 Ohm, staircase 0.3-0.7-0.3, filters ADC / Kalman / SG / algebraic / model Kalman (+ plant ID),
+  true values from the GSSAM averaged states, per-step metrics
+- Checks: dictionary profile, rpm 6000 / variac ratio 0.147 at 43.9 V, current_test_point variac ratio at 24 V;
+  checkcode clean; project checks pass. compare_filters itself not run (user)
+- Run 2026-12-05 `results/filters_20261205_102842` (73 s): two fixes on the way: t_end on the PWM grid
+  (duty change times are T/2 off it), and `simulate_converter` now returns res.adc for GSSAM plants too
+  (adc_results; it was only filled for Simscape/SPS). Results and caveats in findings.md
+- Second run (user: make the fixes + raise the firmware Kalman's noise): test_profiles ramps (20 ms) and a
+  150 ms first level, prof.t_changes / t_ramp; controller_settings KalmanQScale (default 1 = calibration.h),
+  ObserverWindow default in time, ModelKalmanQ source noise by source type; compare_filters row
+  "Kalman, Q x100"; current_control_test setting kalman_q. Runs: results/filters_20261205_104416 (186 s) and
+  current_control_test closed loop x 3 LV sources (5 observers x PI / FBLIN, ~25 min). checkcode clean
+  (old unreachable `if docs` warning), project checks pass. README section and findings.md updated
+- Variac low-pass 100 Hz row (compare_filters column source, lowpass_fc); rerun offline on the saved samples
+  (results/filters_20261205_112052, 14 s)
+- Variac reference: y_dc averaged over 1/(6 f) centred (compare_filters adc_run, variac only); variac rerun
+  results/filters_20261205_112755 (142 s)
+- Low-pass removed (control_task, controller_settings, compare_filters); open-loop rerun with the 7 filters,
+  variac scored against y_dc and the 360 Hz average: results/filters_20261205_114101
+- observers/docs/index.html: filter study 2026-12-05 (tables DC / generator, variac with both references,
+  3 figures in img/), 2026-12-01 study folded in <details>, low-pass out of header / methods, defaults updated
+- Firmware-values Kalman row dropped from compare_filters and current_control_test (method kept: it is
+  observer.c; Q x100 row stays). Offline rerun on the 114101 samples: results/filters_20261205_121818 (55 s,
+  metrics identical). observers/docs filter study: one tab per source (table, note, figure each)
+- Closed loop DC (7 observers x PI / FBLIN): done (1392 s); generator and variac runs with 6 observers
+- Closed loop generator (12 runs, ~36 min) and variac (12 runs, ~33 min, after a MATLAB restart); MCP calls time
+  out at 30 min but MATLAB finishes. observers/docs filter study: top buttons Open loop / Closed loop PI /
+  Closed loop FBLIN, each with DC / generator / variac panes (tables from metrics.csv, figures
+  img/closed_<law>_<source>.png). Findings in findings.md
+- Quadratic ultra-local model: alg_est_coeffs degree d (weighted LS, d = 1 identical to the old formulas),
+  controller_settings ObserverOrder, compare_filters / current_control_test column order and row
+  "Algebraic, quadratic". DC only: open loop results/filters_20261205_150333 (8 s, offline), closed loop
+  results/boost_LV-dc_HV-resistor_20261205_150627 (173 s). checkcode clean (old `if docs` warning)
+- alg_est_coeffs: fit in normalised time s = tau/T, weighted LS by QR (the tau^d normal equations warned
+  RCOND 1e-17..1e-24 for d >= 3 or long windows); order 1 = old formulas (3e-16), exact on polynomials up to
+  d for d <= 4, m <= 25 (4e-14); m = 6 tables of orders 1-3 unchanged. Order / window figure at 100 Hz
+  (scratch, not in the repo)
+- Window estimators (SG, algebraic linear / quadratic) out of compare_filters and current_control_test (4 filters
+  left: ADC, Kalman Q x100, model Kalman +- plant ID); still in controller_settings / control_task and the
+  model-free law. converter_control/README: compare_filters row, stale LowPass clause removed
+- observers/docs/img: filters_<source>.png and closed_<law>_<source>.png redrawn with the 4 remaining filters, no
+  new simulation (open loop: compare_filters offline on filters_20261205_114101/data.mat, metrics identical to
+  121818; closed loop: runs.mat of 121631 / 131147 / 141749). Page tables still list SG / algebraic
+- FBLIN gains by pole placement always (current_control_gains; zeta sqrt(2)/2, ts 30 ms: the old 100 Hz / 60 deg
+  design settled in 27 ms in the linear model) -> Kp_i 266.7, Ki_i 35556 (was 627.7 / 43465); PI keeps the
+  frequency response. Fixed generated_dir in current_control_gains (one fileparts short since the move to
+  tools/: PolePlacement could not run). Rerun DC, FBLIN, 3 observers: results/boost_LV-dc_HV-resistor_20261205_164357
+- Reference prefilter Ki/(Kp s + Ki) (pole on the PI's zero): controller_settings RefPrefilter (ctrl.ref_beta,
+  matched pole exp(-Ki/Kp Ts)), control_task IL_ref_f before the error (simulation only, not in control.c),
+  current_control_test on for every law but PI. Rerun DC FBLIN 3 observers: results/..._20261205_165718
+- FBLIN diagnosis runs (no ADC noise, plant = controller model): Model Kalman 170452, ADC 170538; figure
+  fb_exact_vs_linear.png (scratch). Findings in findings.md
+- controller_settings MidHold (ctrl.mid_hold, default off; control_task: FBLIN with V_LV, V_HV at mid-hold), simulation
+  only. Noiseless exact-model runs: 171302 (Model Kalman), 171338 (ADC); figure fb_midhold.png (scratch)
+- MidHold extended to IL (control_task: x + dx/dt Ts/2 for IL, V_LV, V_HV in duty_fb_lin; the error keeps the sample).
+  Runs 172041 (Model Kalman), 172116 (ADC); figure fb_midhold_IL.png (scratch)
+- FBLIN discrete-time inversion option (DiscreteInversion; control_task fblin_discrete_duty / fblin_predict). Exact
+  discrete loop check: 4.4 % / 28 ms (the Pade prediction was right). Runs 173012 (Model Kalman), 173052 (ADC + LoadID)
+- Normal case (noise, nominal plant) with DiscreteInversion + LoadID, 3 filters, DC: results/..._20261205_180126
+- 2026-12-06: MidHold removed. Discrete inversion is now a mode, controller_settings Mode="FeedbackLinearizationDiscrete"
+  (control mode 2 + ctrl.discrete_inv, LoadID on); current_control_gains (pole placement), current_control_test "Laws"
+  = PI, FBLIN, FBLIN discrete, model-free (window mf_window). Docs: converter_control/README, control page (section
+  "Feedback linearization, discrete-time inversion", Gains updated to pole placement + prefilter, nav, files)
+- 2026-12-06: filter study open loop only (user). compare_filters figures: one 3x1 per source and signal (estimates,
+  error against y_dc / the variac's 360 Hz average, ramp 0.6 -> 0.7); label "Kalman, Q x100" -> "Kalman" (also in
+  current_control_test). Redrawn offline from filters_20261205_114101/data.mat: results/filters_20261206_105423 (metrics
+  identical). observers/docs: closed-loop panes, tabs and closed_*.png removed; SG / algebraic rows out of the tables;
+  9 figures filters_<source>_<signal>.png. converter_control/README updated
+- 2026-12-06: plant identification out of the filter study (user: a separate algorithm, evaluated on its own):
+  compare_filters filters = ADC, Kalman, Model Kalman (plant_x column and PlantID removed). Redrawn offline:
+  results/filters_20261206_111607 (replaces 105423); observers page tables / figures / text, README updated
+- 2026-12-06: ADC sampling study (user: DMA, 4 signals at 20 kHz, pre-filter before the Kalman; no firmware change).
+  compare_filters: one run per source with the waveforms over the whole run (LogWindows, 30 pts/period); adc_sample
+  builds the samples offline (sensor RC, noise per reading): burst of 4 (firmware) and DMA 20 / 100 kHz per channel of
+  IL1..3 + V_HV, reduced by mean / SG / algebraic; R of the filters scaled per sampling; new metric bias; figures
+  sampling_<source>_<signal>.png. Run results/filters_20261206_121040 (replaces 111607 on the observers page; tables
+  updated, new section "ADC sampling"). converter_control/README, task_plan, findings updated
+- 2026-12-06: ADC sampling: V_LV added to the DMA scan (user), rates 20 / 40 / 60 / 100 kHz x (mean, SG) (algebraic
+  left out: within 2 % of SG); sampling figures for all 3 signals, line colour by rate / style by reducer. Rebuilt
+  offline from 121040's waveforms: results/filters_20261206_124433. Observers page "ADC sampling" rewritten (ESP32
+  limits, table, per-source tabs); README, findings updated
+- 2026-12-06: ADC sampling: reducer "SG mean" (the fitted line's mean over its window, a*T/2 + b = its centre value =
+  the sample mean of its readings); comparison now burst vs DMA 40 / 60 kHz x (mean, SG mean). Rebuilt offline:
+  results/filters_20261206_132835 (SG mean = mean within 3 %). Observers page section updated; README, findings
+- 2026-12-07: ADC sampling: only the DMA block mean kept (user: the average is what is wanted; SG, SG mean, algebraic
+  reducers removed from compare_filters / adc_sample); samplings = 1 kHz burst, DMA 40 / 60 kHz mean; one figure per
+  source and signal with every filter on burst (solid) and DMA 40 kHz mean (dashed); sampling_* figures removed.
+  Rebuilt offline from 121040's waveforms: results/filters_20261207_150544. Observers page figures, section and table
+  updated; README, task_plan, findings
+- 2026-12-07: observers page: 6 cases (ADC / Kalman / model Kalman x burst / DMA 40 kHz mean) in each source table;
+  figures per sampling (filters_<source>_<signal>_burst|dma.png) chosen by a switch (new .switch in docs/site.js,
+  docs/style.css: swaps img[data-src] in its section); variac figures against the 360 Hz average only. compare_filters
+  samplings = burst, DMA 40 kHz mean (60 kHz dropped); two-line figure titles. Offline rerun:
+  results/filters_20261207_151610. README updated
+- 2026-12-07: compare_filters setting f_ctrl (default 1 kHz; results folder suffix _<f>kHz); burst label "burst".
+  2 kHz run (3 new simulations): results/filters_20261207_152234_2kHz. Better estimates everywhere except the variac
+  model Kalman (load ID converges to a constant-current load). Findings entry; observers page not changed
+- 2026-12-07: observers page: control-rate switch 1 / 2 kHz (tables per rate, figures filters_<source>_<signal>_<sampling>_<rate>.png)
+  besides the sampling switch; docs/site.js switches generalized (data-key / data-value, {key} in img data-src,
+  data-show). 1.8 kHz test dropped (user; f_ctrl must divide f_sw in the model). Untested in a browser (findings)
+- 2026-12-07: filter study at 4 and 5 kHz (6 new simulations): results/filters_20261207_154620_4kHz, _155158_5kHz;
+  observers page rate switch 1 / 2 / 4 / 5 kHz (tables, 72 figures), summary in the intro. Findings entry
+- 2026-12-07: rectifier average model (user): generation_system/models/rectifier_test.slx (side_circuit + C_LV + current-source
+  load profile), generation_system/scripts/rectifier_average_model.m (generator 6000 rpm and variac, 0-40 A staircase;
+  continuous-conduction, resistive and ideal-source peak-charging models, ripple formulas, dynamics):
+  results/rectifier_20261207_190908. ac_source_values moved to common/. READMEs, findings, task_plan
+- 2026-12-07: CasADi plant without source L (variac): ideal-source peak-charging curve (common/rectifier_peak_ideal.m, shared with
+  rectifier_average_model); V_LV 42.48 vs GSSAM 42.44 (was 43.22). Generation system page Matlab/generation_system/docs/index.html
+  (site bar of every page, card on the project page). Night-mode button on every page (site.js adds it to the site bar;
+  style.css data-theme, system theme by default). READMEs, CLAUDE.md page list, findings, task_plan
+- 2026-12-07: rectifier study staircase 0-180 A in 20 steps (user): rectifier_peak_ideal generalized (envelope following, continuous
+  conduction, R drop; CasADi table updated: V_LV 42.49 vs 42.44); generator collapses near 95-108 A (I_sc speed-independent).
+  results/rectifier_20261207_193452; generation page, README, findings
+- 2026-12-07: generator EMF fix from the 2023 test report (K_e phase RMS; line-line sqrt(3) K_e N): ac_source_values, converter_params,
+  compare_filters / rectifier_average_model now set V_LV = 43.9 V (generator 3464 rpm). Rectifier study rerun
+  (results/rectifier_20261207_204023); power capability 3.1 / 5.6 / 8.0 kW at 3464 / 6000 / 8400 rpm (diode bridge); 11 kW needs an
+  active rectifier. Generation page (generator data, power sections), observers page note, READMEs, findings, task_plan
+- 2026-12-07: generator rectifier study rerun alone after the EMF fix (results/rectifier_20261207_204938, same numbers as 204023);
+  generator figure regenerated. Generator test report documented: generation page "Generator data" (link to the PDF, tests,
+  k / r / Ls with their conditions, Ls ~60 uH at 45-70 A), project page Documentação row, README, findings (placeholder list),
+  English comments in dados_conversor / script_motor_gerador_tensao. Filter-study and control generator reruns not started (user)
+- 2026-12-07: rectifier study over generator speeds (user): rectifier_average_model runs the generator at 1800 / 3464 / 6000 / 8400 rpm
+  and the variac apart; power tile in every figure, rectifier_generator_summary.png (V(I), P(I) per speed); metrics.csv gains rpm, f,
+  P_sim, P_cc. results/rectifier_20261207_205650. Generation page reorganized: generator data, generator model (speed switch,
+  tables, figures), power, then the variac section (ideal-source model). README
+- 2026-12-07: filter study's generator cases rerun after the EMF fix (user), generator only at 1 / 2 / 4 / 5 kHz
+  (converter_control/results/filters_gen_20261207_220305_1kHz ... _221036_5kHz; scratch copies of compare_filters with
+  sources = "Generator"); observers page: generator tables (4 rates), 24 figures, captions 3464 rpm, intro tag. Same ranking,
+  steps up to ~25 % larger. Current-control generator tests not rerun (on hold)
+- 2026-12-07: rectifier model in the model-based Kalman (user): controller_settings ModelKalmanSource "RandomWalk" (default) |
+  "Rectifier" (generator on LV: states i_g, V0; EKF on R_eq(V0)), control_task mkf_update; compare_filters filter
+  "Model Kalman + rectifier" (generator only). Offline on the filters_gen runs: results/filters_genrect_20261207_* (1/2/4/5 kHz).
+  Observers page generator tables (4th filter), figures, callout; converter_control README, findings (untested: Simulink block,
+  closed loop)
+- 2026-12-07: variac source model in the model-based Kalman (user: mean curve): ModelKalmanSource="Rectifier" also for the variac
+  (state A; I_g from the normalized peak-charging curve, control_task var_curve; 360 Hz ripple in the V_LV and current measurement
+  noise). Offline on the variac runs: results/filters_varrect_20261207_230045_1kHz ... _230152_5kHz. Observers page variac tables
+  (4th filter), figures, callout; converter_control README, findings (IL bias from the load identification)
+- 2026-12-07: observers page: model-based Kalman equations (state, averaged model, generator / variac source models,
+  expm discretization, predict / update, measurement noise, start), section #mkf (user)
+- 2026-12-07: smaller current-ripple weight for the variac source model (user): controller_settings ModelKalmanCurrentRipple
+  (default 1), compare_filters column ripple_I; sweep offline at 1 / 2 / 4 / 5 kHz, results/filters_varripple_20261207_*;
+  observers page callout + table, converter_control README, findings
+- 2026-12-07: Kalman load identification (user): controller_settings LoadIdMethod "Adam" (default) | "Kalman" (LoadIdKalmanQ,
+  LoadIdKalmanR 10 A), control_task load_id_update; compare_filters column load_id. Offline at 1 / 2 / 4 / 5 kHz, DC / variac /
+  generator: results/filters_loadkf_20261207_* (R 1), filters_loadkfr_20261207_* (R 3, 10). Observers page (identification card:
+  method, equations, results callout), converter_control README, findings
+- 2026-12-08: observers page "Best options" (user): summary (best option per source and rate, lowest IL1 step error) and
+  scorecard per rate (every option x source x metric, coloured by ratio to the column's best), generated by
+  converter_control/tools/filter_scorecard.m from results/filters_all_{dv,gen}_* (compare_filters now runs 6 options: + load KF,
+  + rectifier, both; ripple_I column removed; ripple-scale callout removed from the page). Shared style.css: summary/scorecard
+  classes, .muted, grid card gap, wide display equations scroll
+- 2026-12-08: filter chosen (user): model-based Kalman + Kalman load ID, + rectifier model with the variac; task_plan
+  (next step, decision), observers page callout
+- 2026-12-08: defaults switched to the chosen filter (user): controller_settings ObserverMethod "ModelKalman", LoadIdMethod
+  "Kalman", ModelKalmanSource "Auto" (new: "Rectifier" with a variac on LV, else "RandomWalk"); Observer flag still off by default.
+  Checked per source (DC, generator, variac on LV and on HV); Simulink block compiles and runs (5 ms, variac and DC). Docs: README,
+  observers page (Methods table, chosen callout), findings (untested)

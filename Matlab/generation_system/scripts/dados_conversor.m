@@ -1,8 +1,8 @@
 %% Gerador
-K_e = 5.4e-3; % Relação FEM/rotacao
+K_e = 5.4e-3; % [V/rpm] PHASE RMS EMF per rpm (line-line: sqrt(3)*K_e; test report, Documentação/Gerador Thema)
 p = 5; % Numero de pares de pólos
-R_ger = 1.94; % mOhm - Conferir unidade no simulink
-L_ger = 77; % uH - conferir unidade no simulink
+R_ger = 1.94; % [mOhm] per phase, cold (test report)
+L_ger = 77; % [uH] per phase, +/- 13 uH (test report)
 f_min = 1800*p/60;
 f_max = 8400*p/60;
 

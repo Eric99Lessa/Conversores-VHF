@@ -1,8 +1,9 @@
-function m = step_metrics(res, p)
+function m = step_metrics(res, p, T_avg)
 %STEP_METRICS Step response of one closed-loop run, as the plant did it and as the controller saw it.
 %   m = STEP_METRICS(res, p) (res of simulate_converter with a closed-loop Controller, res.est;
-%   p its parameters) returns a one-row table:
-%   Plant (true phase-mean current, PWM-period averages centred every T/4):
+%   p its parameters) returns a one-row table. STEP_METRICS(res, p, T_avg): the plant's current
+%   averaged over T_avg instead of one PWM period (e.g. a variac's rectifier ripple period, 1/360 s).
+%   Plant (true phase-mean current, averages over T_avg centred, every T/4):
 %     rise_ms, settling_ms (2 %), overshoot_pct, ss_error_A (mean of the last 10 ms - reference),
 %     pre_step_error_A (largest deviation from the initial reference, 5 ms to the step: bumpless
 %     start / holding), phase_spread_A (largest - smallest phase over the last 10 ms), V_load_V
@@ -13,12 +14,17 @@ function m = step_metrics(res, p)
 %     and duty over the last 50 ms: noise)
 %   Rise 10-90 %; times from the first control update with the new reference.
 
+    arguments
+        res (1,1) struct
+        p (1,1) struct
+        T_avg (1,1) double {mustBePositive} = p.T
+    end
     ref0 = res.ctrl.IL_ref_profile.v(1, 1);  ref1 = res.ctrl.IL_ref_profile.v(end, 1);
     t_upd = ceil(res.ctrl.IL_ref_profile.t(2)/p.T_ctrl)*p.T_ctrl;   % first update with the new reference
 
     % plant
-    t = (p.T:p.T/4:p.t_end - p.T).';
-    IL_avg = period_average(res.t, res.IL, p.T, t + p.T/2);           % centred average, per phase
+    t = (T_avg:p.T/4:p.t_end - T_avg).';
+    IL_avg = period_average(res.t, res.IL, T_avg, t + T_avg/2);       % centred average, per phase
     I = mean(IL_avg, 2);
     after = t >= t_upd;
     [rise, settle, over] = response((I(after) - ref0)/(ref1 - ref0), t(after) - t_upd);

@@ -4,7 +4,7 @@ Interleaved 3-phase DC-DC converter (IGBT half-bridge legs, ESP32 controller): M
 GSSAM study, control design, firmware. Start from `Matlab/README.md`. HTML pages: project page `docs/index.html`
 (shared `docs/style.css`, `docs/site.js`, site bar in every page) and one per study: `Matlab/gssam/docs/`,
 `Matlab/converter_control/docs/` (control), `Matlab/observers/docs/index.html` (estimation in the controller),
-`Matlab/observers/docs/experiments.html`. Keep them up to date with the code and results.
+`Matlab/observers/docs/experiments.html`, `Matlab/generation_system/docs/` (rectified AC sources). Keep them up to date with the code and results.
 
 ## How the user works
 - Coding style and reviews: the ponytail plugin (`/ponytail`, `/ponytail-review`). Slides and

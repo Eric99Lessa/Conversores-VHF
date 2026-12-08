@@ -63,6 +63,7 @@ function res = simulate_converter(p, options)
 %                    res.win.y_steps keeps the model's own y at the step instants
 %     res.t_dc, res.IL_avg, res.V_LV_avg, res.V_HV_avg
 %                    averaged values (DC states, order 0), saved every p.log_decimation_dc steps
+%     res.adc as the switching plants (the controller's ADC samples)
 %     res.order, res.n_basis, res.n_states, res.load, res.solver
 %   The harmonic states x themselves are not saved: at high orders the solver takes ~10^6 steps
 %   and x has up to 84 elements (order 10), ~1 GB per run.
@@ -379,6 +380,12 @@ function res = switching_results(res, out)
     res.V_LV = interp1(out.V_LV.Time, squeeze(out.V_LV.Data), res.t);
     res.V_HV = interp1(out.V_HV.Time, squeeze(out.V_HV.Data), res.t);
     res.I_load = interp1(out.I_load.Time, squeeze(out.I_load.Data), res.t);
+    res = adc_results(res, out);
+end
+
+function res = adc_results(res, out)
+%ADC_RESULTS What the controller sees (the logged adc bus, every plant of the model): res.adc.t,
+%   .IL (as measured: LV -> switch node), .LV, .HV.
     res.adc.t = out.adc.LV.Time;
     res.adc.IL = squeeze(out.adc.IL.Data);
     if size(res.adc.IL, 1) ~= numel(res.adc.t)
@@ -456,6 +463,7 @@ function res = gssam_results(res, out, p, gssam_p, windows, expint)
     y_dc = as_rows(out.y_dc.signals.values, numel(res.t_dc));
     res.IL_avg = y_dc(:, 1:p.n_phases);
     res = bus_voltages(res, y_dc(:, end), p, "_avg");
+    res = adc_results(res, out);
 end
 
 function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
@@ -573,29 +581,6 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("IL0", IL0);
     simIn = simIn.setVariable("V_LV0", V0.LV);
     simIn = simIn.setVariable("V_HV0", V0.HV);
-end
-
-function a = ac_source_values(p)
-%AC_SOURCE_VALUES The 3-phase source behind the rectifier (circuit "Generator" or "Variac"):
-%   line-line RMS voltage V_ll_rms [V], frequency f [Hz], series R [Ohm] and L [H] per phase.
-%     Generator  EMF K_e*rpm at pole_pairs*rpm/60, R and L of the generator (generator.sldd)
-%     Variac     the grid (variac.sldd: 220 V, 60 Hz) times the position p.variac_ratio, R and L
-%                of variac.sldd (0: ideal)
-%   impedance_option: the Simscape block's source impedance option, 0 (none, ideal source) when R
-%   and L are 0, else 4 (series R and L). Placeholder values without either (block inactive).
-    a = struct('V_ll_rms', 0, 'f', 60, 'R', 0, 'L', 0, 'impedance_option', 0);
-    [~, ~, src_circuit] = bus_sides(p);
-    if src_circuit == "Generator"
-        g = p.components.generator;
-        a = struct('V_ll_rms', g.K_e*p.rpm, 'f', g.pole_pairs*p.rpm/60, 'R', g.R, 'L', g.L, 'impedance_option', 4);
-    elseif src_circuit == "Variac"
-        v = p.components.variac;
-        a = struct('V_ll_rms', p.variac_ratio*v.V_ll_rms, 'f', v.f, 'R', v.R, 'L', v.L, 'impedance_option', 4);
-    end
-    a.impedance_option = 4*(a.R > 0 || a.L > 0);
-    if a.impedance_option && ~(a.R > 0 && a.L > 0)
-        error("simulate_converter:acSource", "The 3-phase source needs both R and L > 0, or both 0 (ideal).");
-    end
 end
 
 function z = zip_load_values(p, V_load0)
@@ -871,11 +856,14 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %             3/pi*w*L (commutation overlap) + 2*R + 2*R_on, I_g >= 0 (the diodes block). At light
 %             load the bridge conducts in short pulses near the peak, which this model does not
 %             describe: its no-load voltage is E (~0.95 of the peak), the switching models'
-%             approaches the peak. Without inductance (variac, ideal): the exact average over the
-%             six pulses for V_src constant over a pulse: the bridge conducts while the largest
-%             line-line voltage A*cos(th) (A = sqrt(2)*V_LL,rms, |th| <= pi/6) exceeds B = V_src +
-%             2*Vf, I_g = 3/(pi*R_eq)*(2*A*sin(a) - 2*B*a), a = min(acos(B/A), pi/6), R_eq =
-%             2*R + 2*R_on; no-load voltage the peak A - 2*Vf
+%             approaches the peak. Without inductance (variac, ideal): peak charging with the
+%             capacitor's ripple (rectifier_peak_ideal: linear discharge from each pulse peak until
+%             the next pulse's envelope catches it up), quasi-static: I_g(V_src) is the inverse of
+%             its mean-voltage curve V(I) (with the drop (2*R + 2*R_on)*I), piecewise linear through
+%             40 points from 0 A (the peak A - 2*Vf) to past the start of continuous conduction
+%             (C*A*w/2), extended linearly beyond (continuous conduction: slope 1/(2*R + 2*R_on));
+%             0 above the peak. (Until 2026-12-07: the pulse current through 2*R_on
+%             at constant V_src, 0.7-1 V high at 20-40 A against side_circuit.)
 %   States x = [xp; xs], xp = [IL (n, GSSAM sign: flow LV -> HV: LV -> switch node, HV -> LV: toward the load);
 %   V_load; (generator: V_src; I_g)], xs = the sensor RC filters of every xp (cutoff p.f_sensor,
 %   as sensor_noise). The input u (n) is the duty of the model's switching function: Boost and
@@ -939,10 +927,16 @@ function plant = casadi_plant(mode, p, circuits, u0)
             I_g = xp(n + 3);
             rhs = 3*sqrt(2)/pi*ac.V_ll_rms - 2*r.Vf - R_eq*I_g - V_s;
         else
+            C_src = p.("C_" + src);
             A = sqrt(2)*ac.V_ll_rms;
-            B = V_s + 2*r.Vf;
-            a = fmin(acos(fmin(B/A, 1 - 1e-12)), pi/6);   % half conduction angle of each pulse
-            I_g = fmax(3/(pi*R_eq)*(2*A*sin(a) - 2*B*a), 0);
+            I_cont = C_src*A*2*pi*ac.f/2;             % continuous conduction from here
+            I_tab = [linspace(0, I_cont, 39), 1.5*I_cont];
+            V_tab = rectifier_peak_ideal(I_tab, ac.V_ll_rms, ac.f, r.Vf, C_src, 2*ac.R + 2*r.R_on);
+            slope = -diff(I_tab)./diff(V_tab);        % [A/V] of each segment, V decreasing
+            I_g = slope(1)*fmax(V_tab(1) - V_s, 0);
+            for k = 2:numel(slope)                    % piecewise linear: ramps at each break
+                I_g = I_g + (slope(k) - slope(k - 1))*fmax(V_tab(k) - V_s, 0);
+            end
         end
         if src == "LV"
             I_draw = sum(IL);

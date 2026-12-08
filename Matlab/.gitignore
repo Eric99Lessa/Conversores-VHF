@@ -21,3 +21,6 @@ control_design/generated/
 
 # converter_control outputs (compare_current_control.m)
 converter_control/results/
+
+# generation_system outputs (rectifier_average_model.m)
+generation_system/results/

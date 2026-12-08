@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="../../../docs/style.css">
 </head>
 <body>
-<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="index.html" class="on">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a></div></div>
+<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="index.html" class="on">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a><a href="../../generation_system/docs/index.html">Generation system</a></div></div>
 
 <header>
   <div class="wrap">
@@ -21,14 +21,14 @@
        (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>):
        the PI and the feedback linearization, their equations, how their gains are chosen, and the closed-loop tests.</p>
     <div class="pills">
-      <span class="pill">PI</span><span class="pill">Feedback linearization</span><span class="pill">Model-free (simulation)</span>
+      <span class="pill">PI</span><span class="pill">Feedback linearization</span><span class="pill">FBLIN discrete (simulation)</span><span class="pill">Model-free (simulation)</span>
       <span class="pill">Firmware control task</span><span class="pill">Simulink model</span><span class="pill">Variac + rectifier tests</span>
     </div>
   </div>
 </header>
 
 <nav><div class="wrap">
-  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a><a href="#modelfree">Model-free</a>
+  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a><a href="#fblin_disc">FBLIN discrete</a><a href="#modelfree">Model-free</a>
   <a href="#common">Integral, limits, start</a><a href="#gains">Gains</a><a href="#tests">Tests</a><a href="#files">Files</a>
 </div></nav>
 
@@ -139,6 +139,42 @@
   </div>
 </section>
 
+<!-- ===================================================================== FBLIN DISCRETE -->
+<section id="fblin_disc">
+  <h2>Feedback linearization, discrete-time inversion (simulation only, 2026-12-05)</h2>
+  <div class="card">
+    <p>The law above inverts the continuous model at the sample instant, but its duty is held for a whole control period
+      \(T_s\) = 1 ms while \(i_k\), \(V_{LV}\) and \(V_{HV}\) move. The net voltage it works on is small (1 A/ms is 80 mV across
+      \(L\) = 80 µH, against 12 V and 27 V terms), so a few tens of mV of change over the hold matter: on the noiseless plant with
+      the controller's exact model, the plant gave about half of the commanded \(\Delta i\) over each hold during a step, and the
+      integral caught up late (18 % overshoot where the discrete loop predicts 4.4 %).</p>
+    <p>The discrete variant chooses the duties for which the averaged model, held over the period, reaches the commanded change:</p>
+    \[ i_k[n+1] = i_k[n] + T_s\, v_k[n], \qquad x[n+1] = e^{A(d)\,T_s}\, x[n] + \int_0^{T_s} e^{A(d)\tau} d\tau\; b(d), \quad
+       x = [\,i_1 \dots i_n,\; V_{LV},\; V_{HV}\,] \]
+    <p>\(A(d)\), \(b(d)\): the averaged model of the model-based Kalman filter (<code>mkf_model</code>: \(R_L\), \(V_D\), the load
+      \(G\,V_{load} + I_{DC}\) from the load identification), started at the controller's estimates. Two Newton steps from the
+      continuous law's duty, Jacobian by finite differences (the phases couple through the load-side voltage); the correction is
+      applied to \(f_{0,k}\), so the law stays affine in the integral (anti-windup and bumpless start unchanged). Same gains as the
+      feedback linearization. Settings: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code> (control mode
+      2 with <code>ctrl.discrete_inv</code>; switches the load identification on); <code>fblin_discrete_duty</code> /
+      <code>fblin_predict</code> in <code>control_task.m</code>. Not in the firmware: it would cost about 8 small matrix exponentials
+      per update.</p>
+    <table>
+      <tr><th>Boost DC, 8.2 → 16 A, Model Kalman</th><th class="num">Rise [ms]</th><th class="num">Settling [ms]</th><th class="num">Overshoot [%]</th></tr>
+      <tr><td>Noiseless, exact model: feedback linearization</td><td class="num">14.9</td><td class="num">87</td><td class="num">18</td></tr>
+      <tr><td>Noiseless, exact model: discrete inversion</td><td class="num">10.2</td><td class="num">41</td><td class="num">8.5</td></tr>
+      <tr><td>Noiseless, exact model: discrete inversion, ADC samples</td><td class="num">11.6</td><td class="num">35</td><td class="num">5.3</td></tr>
+      <tr><td>Exact discrete loop (prediction)</td><td class="num">10</td><td class="num">28</td><td class="num">4.4</td></tr>
+      <tr><td>ADC noise, nominal plant: feedback linearization</td><td class="num">15.9</td><td class="num">150</td><td class="num">22</td></tr>
+      <tr><td>ADC noise, nominal plant: discrete inversion (load ID on)</td><td class="num">9.3</td><td class="num">149</td><td class="num">9.4</td></tr>
+    </table>
+    <p style="margin:12px 0 0">With the discrete inversion the plant gives the commanded change (true / seen slope 1.01–1.02). The slow tail on the nominal
+      plant (switch on-resistances the model does not have) and a larger start error (3.6 A, load identification starting up) remain.
+      Results: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>, <code>_173052</code>,
+      <code>_165718</code>, <code>_180126</code>.</p>
+  </div>
+</section>
+
 <!-- ===================================================================== MODEL-FREE -->
 <section id="modelfree">
   <h2>Model-free feedback linearization (simulation only, 2026-12-03)</h2>
@@ -197,19 +233,23 @@
 <section id="gains">
   <h2>Gains</h2>
   <div class="card">
-    <p>Chosen by <code>current_control_gains.m</code> for a crossover frequency \(f_c\) and a phase margin, including the half-sample delay of the
-      held duty and the sensor filter (\(e^{-sT_s/2}/(1 + s/\omega_f)\)):</p>
+    <p>Chosen by <code>current_control_gains.m</code> (settings <code>design</code> of <code>current_control_test.m</code>). The PI by a crossover
+      frequency \(f_c\) and phase, the feedback linearization (all its variants, and the model-free law) by pole placement since 2026-12-05:</p>
     <table>
       <tr><th>Law</th><th>Loop the PI sees</th><th>Design</th></tr>
-      <tr><td>Feedback linearization</td><td>\(1/s\) (the linearized phase)</td><td>\(f_c\) = 100 Hz, 60° margin</td></tr>
+      <tr><td>Feedback linearization (continuous, discrete), model-free</td><td>\(1/s\) (the linearized phase)</td><td>pole placement:
+        \(s^2 + K_p s + K_i\) with \(\zeta = \sqrt2/2\), 2 % settling \(t_s\) = 30 ms (\(K_p = 8/t_s\), \(K_i = 16/(\zeta t_s)^2\)), and the
+        reference through \(K_i/(K_p s + K_i)\) (<code>RefPrefilter</code>, a pole on the PI's zero, discrete with a matched pole), so the
+        step follows the poles alone: 4.3 % overshoot in the linear loop. Until 2026-12-05: \(f_c\) = 100 Hz, 60° margin, no prefilter</td></tr>
       <tr><td>PI</td><td>the small-signal duty → phase current of the averaged model, with the load-side capacitor and load
         (<code>currentPlantSmallSignal.m</code>), discretized at \(T_s\), Tustin integral</td><td>\(f_c\) = 100 Hz, PI phase −88°
         (almost a pure integral: more proportional action destabilizes the LC resonance); the discrete closed-loop poles are checked</td></tr>
     </table>
     <p style="margin:12px 0 0">The PI's gains depend on the operating point (load, current); the feedback linearization's do not.
-      Gains of the 2.5 Ω test below (16 A per phase, 2 kHz):
+      Gains of the 2.5 Ω test of the tests below (16 A per phase, 2 kHz, 2026-12-03 design):
       PI \(K_p = 1.01\times10^{-4}\), \(K_i = 1.83\) (duty per A, per A·s);
-      feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+      feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).
+      Current design (1 kHz): feedback linearization \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3.56\times10^{4}\ \mathrm{s^{-2}}\).</p>
   </div>
 </section>
 
@@ -435,10 +475,10 @@
       <tr><th>File</th><th>Content</th></tr>
       <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws (\(d = f_0 + g\,I\)), limits, gates; one local function per C function, with its name</td></tr>
       <tr><td><code>controller/controller_settings.m</code></td><td>the <code>ctrl</code> struct: mode, gains, observer, identification</td></tr>
-      <tr><td><code>tools/current_control_gains.m</code></td><td>gains of both laws</td></tr>
+      <tr><td><code>tools/current_control_gains.m</code></td><td>gains of every law (PI: frequency response; feedback linearization and model-free: pole placement)</td></tr>
       <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>
       <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</td></tr>
-      <tr><td><code>current_control_test.m</code></td><td>every closed-loop test: the tests above (<code>docs = true</code>, settings <code>sides.LV</code> = "" | "Variac", <code>test</code> = "Laws" | "ModelFree" | "ModelFreeWindow") and the studies of <code>README.md</code> (other plants, converters, observers); saves the runs, metrics.csv (<code>tools/step_metrics.m</code>: plant and controller) and the figures</td></tr>
+      <tr><td><code>current_control_test.m</code></td><td>every closed-loop test: the tests above (<code>docs = true</code>, settings <code>sides.LV</code> = "" | "Variac", <code>test</code> = "Laws" (PI, feedback linearization, its discrete inversion, model-free) | "ModelFree" | "ModelFreeWindow") and the studies of <code>README.md</code> (other plants, converters, observers); saves the runs, metrics.csv (<code>tools/step_metrics.m</code>: plant and controller) and the figures</td></tr>
       <tr><td><code>tools/plot_control_results.m</code></td><td>figures of closed-loop runs (plant vs controller, or several controllers)</td></tr>
       <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td>the firmware the simulation reproduces</td></tr>
     </table>

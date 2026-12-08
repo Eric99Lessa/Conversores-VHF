@@ -14,11 +14,12 @@ function build_component_dictionaries(options)
 %     gate_driver.sldd       gate_driver.t_delay: propagation delay of the gate driver (50 ns,
 %                            the Simscape Gate Driver block default, until the real driver's
 %                            datasheet value is known)
-%     generator.sldd         generator.K_e [V/rpm] line-line RMS EMF per rpm, .pole_pairs, .R [Ohm],
-%                            .L [H] per phase (generation_system/scripts/dados_conversor.m; K_e
-%                            as simulacao_gerador uses it, the magnitude of a Programmable Voltage
-%                            Source (Three-Phase): 60.4 V rectified at 8400 rpm, no load; values as
-%                            given, to be revised later)
+%     generator.sldd         generator.K_e [V/rpm] PHASE RMS EMF per rpm (line-line sqrt(3)*K_e),
+%                            .pole_pairs, .R [Ohm], .L [H] per phase (Y): the generator test report,
+%                            Documentação/Gerador Thema (2023: k = 5.4 +/- 0.1 V/krpm phase, R 1.94
+%                            mOhm cold, Ls 77 +/- 13 uH, nominal 6000 rpm, rated current 100 A; pole
+%                            pairs not in it: 5, consistent with its ~580 Hz at ~7000 rpm). Until
+%                            2026-12-07 the simulations took K_e as line-line (EMF sqrt(3) too low)
 %     rectifier.sldd         rectifier.Vf [V], .R_on [Ohm], .G_off [S] of each diode of the
 %                            3-phase bridge, IXYS VUO110-12NO7 (datasheet in Documentação/Rectifier):
 %                            Vf + R_on*I through its 25 degC points 1.13 V at 50 A and 1.46 V at

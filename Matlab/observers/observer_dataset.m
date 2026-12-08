@@ -11,10 +11,10 @@ function [data, p] = observer_dataset(options)
 %                          (LV -> switch node, positive in the Boost)
 %     duty                 N x n_phases, the low IGBT's duty held at each sample (duty profile)
 %     tc, IL, LV, HV, I_load   the plant's continuous signals
-%   Options: Plant= (simulate_converter's, default "Simscape"), t_end= [s] (default 0.1).
+%   Options: Plant= (simulate_converter's, default "GSSAM_expint", order 12), t_end= [s] (default 0.1).
 
     arguments
-        options.Plant (1,1) string = "Simscape"
+        options.Plant (1,1) string = "GSSAM_expint"
         options.t_end (1,1) double {mustBePositive} = 0.1
     end
     p = converter_params("Boost");

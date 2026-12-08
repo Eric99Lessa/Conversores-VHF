@@ -11,7 +11,9 @@ controller) that matches the bench, ready to move control laws to the firmware.
 
 ## Next Step
 
-Ask the user what to take next (open: #20 rewrite by the user, untested changes in findings.md, backlog Phase 2).
+Filter chosen (user, 2026-12-08): model-based Kalman + Kalman load identification; with the variac also the rectifier
+source model (removes the 360 Hz ripple). Next: check it closed loop and in the Simulink Controller block (findings,
+Untested), the ~7 % low load current of the load identification, then the firmware port.
 
 ## Current Phase
 
@@ -94,6 +96,42 @@ will rewrite it later (#20).
 - [x] Behaviour differences marked "Firmware:" in the code and listed in findings.md
 - **Status:** complete
 
+### Phase 9: Filter comparison on DC / generator / variac (user, 2026-12-05)
+
+- [x] Default plant GSSAM_expint (order 12) in compare_filters and observer_dataset; f_ctrl = 1 kHz (firmware) in current_control_test
+- [x] Duty staircase in `common/test_profiles.sldd` (`build_test_profiles`, `duty_profiles(p, "dictionary")`)
+- [x] `converter_params(..., V_src=)`: generator rpm / variac ratio follow the source voltage (were stale when V_LV was set afterwards, e.g. current_test_point)
+- [x] compare_filters: Boost, sources DC / Generator 6000 rpm / Variac at 43.9 V, R_load 5 Ohm, 6 filters, per-step metrics
+- [x] Run compare_filters, open loop and closed loop (2026-12-05)
+- [x] Estimation page: open loop only (user, 2026-12-06: the study looks for the best state estimate; closed-loop runs kept as data), one 3x1 figure per source and signal (estimate, error, ramp), 3 filters (ADC, Kalman = Q x100, Model Kalman; plant ID evaluated separately)
+- [ ] Evaluate the plant identification on its own (separate algorithm, user 2026-12-06)
+- [x] ADC sampling: firmware burst vs DMA (20 / 100 kHz per channel; mean, SG, algebraic per control period), offline from one waveform run per source (user, 2026-12-06; simulation only, no firmware change): results/filters_20261206_121040, observers page "ADC sampling"
+- [x] DMA reduction: only the block mean kept (user, 2026-12-07; SG / algebraic dropped); figures: each filter on burst and DMA 40 kHz mean: results/filters_20261207_150544
+- [x] Filter study at f_ctrl = 2 kHz (user, 2026-12-07): results/filters_20261207_152234_2kHz (findings); 4 and 5 kHz: _154620_4kHz, _155158_5kHz
+- [ ] Load identification with the variac at 2 kHz converges to a constant-current load (G ~ 0): evaluate the load ID on its own
+- [ ] Model-based Kalman with the block average as its measurement (the DMA mean's 0.5 ms lag modelled), if DMA is pursued
+- [x] ADC sampling with V_LV in the DMA scan, rates 20 / 40 / 60 / 100 kHz (user, 2026-12-06): results/filters_20261206_124433
+- [ ] Firmware DMA (ESP32 continuous ADC mode, ADC1; rate a multiple of f_PWM, >= 2 readings per period: 40 kHz x 5 channels) once a sampling is chosen
+- [x] Choose the filter (user, 2026-12-08): model-based Kalman + Kalman load ID; + rectifier model with the variac
+- [x] Defaults switched to it (controller_settings: ObserverMethod "ModelKalman", LoadIdMethod "Kalman", ModelKalmanSource "Auto"); block compiles (5 ms)
+- [ ] Closed-loop check of the chosen filter (current_control_test, Observer=true) per source
+- [x] Average model of the rectified AC source checked against the switching circuit (user, 2026-12-07): generation_system/scripts/rectifier_average_model.m, models/rectifier_test.slx (findings)
+- [x] CasADi plant: variac (no source L) with the ideal-source peak-charging curve (user, 2026-12-07)
+- [x] Generation system page (Matlab/generation_system/docs/index.html, linked from every page) and night-mode button on every page (user, 2026-12-07)
+- [x] Rectifier average model in the model-based Kalman, generator (user, 2026-12-07: ModelKalmanSource="Rectifier"; results/filters_genrect_20261207_*)
+- [x] Variac version (mean peak-charging curve, user 2026-12-07): results/filters_varrect_20261207_*
+- [x] Model-based Kalman equations on the observers page (user, 2026-12-07)
+- [x] Variac model: smaller current-ripple weight tested (ModelKalmanCurrentRipple; results/filters_varripple_20261207_*): fixes the bias at 4-5 kHz (x0.25), not at 1-2 kHz
+- [x] Best-options summary and scorecard on the observers page (user, 2026-12-08: best = lowest IL1 step error; tools/filter_scorecard, results/filters_all_*)
+- [x] Kalman load identification (user, 2026-12-07: LoadIdMethod="Kalman", R 10 A; results/filters_loadkfr_20261207_*): variac bias -0.4 to +0.4 A except +1.6 A at 4 kHz
+- [ ] Load current regressed by the load ID reads ~7 % low (G 0.16-0.18 S instead of 0.2 S); variac + rectifier +1.6 A at 4 kHz
+- [ ] Variac model: current bias from the load identification at 1-2 kHz (Adam); tune process noise (both sources); closed-loop / Simulink-block check (findings, Untested)
+- [x] Generator EMF per phase (report): sqrt(3) fix, generator runs at 3464 rpm for 43.9 V (user, 2026-12-07)
+- [x] Rerun the filter study's generator cases after the EMF fix (2026-12-07: results/filters_gen_20261207_*, 1 / 2 / 4 / 5 kHz)
+- [ ] Rerun the current-control generator tests after the EMF fix (on hold: user)
+- [ ] rectifier_test.slx layout / audit once the method is accepted (validate first, prettify after)
+- **Status:** in_progress
+
 ## Key Questions
 
 1. #3: what gain threshold (per Gflop) picks the GSSAM order, and should it scale with the run's cost?
@@ -105,6 +143,7 @@ will rewrite it later (#20).
 |----------|-----------|
 | Backlog kept in planning-with-files files at the repo root (legacy mode) | user, 2026-12-05: replaces TODO.md |
 | AC sources allowed on HV too | user, 2026-12-05: no reason to limit the project; tests use LV |
+| Filter: model-based Kalman + Kalman load identification; + rectifier source model with the variac | user, 2026-12-08: lowest current step error at every source and rate (observers page "Best options"); the rectifier model removes the variac's 360 Hz ripple |
 
 ## Errors Encountered
 

@@ -16,16 +16,19 @@ function p = current_test_point(conv, V_LV, V_HV, IL_ref, f_ctrl, options)
         options.LV (1,1) string = ""
         options.HV (1,1) string = ""
     end
-    p = converter_params(conv, LV=options.LV, HV=options.HV);
+    p0 = converter_params(conv, LV=options.LV, HV=options.HV);
+    V_src = V_HV;
+    if bus_sides(p0) == "LV"
+        V_src = V_LV;
+    end
+    p = converter_params(conv, LV=options.LV, HV=options.HV, V_src=V_src);   % generator / variac follow it
     assert(abs(p.f_sw/f_ctrl - round(p.f_sw/f_ctrl)) < 1e-9, "f_ctrl must divide f_sw.");
     p.f_ctrl = f_ctrl;
     p.T_ctrl = 1/f_ctrl;
     I_total = p.n_phases*IL_ref;
     if bus_sides(p) == "LV"
-        p.V_LV = V_LV;                         % source
         p.R_load = V_HV^2/(V_LV*I_total);      % HV ~ V_HV at IL_ref (lossless)
     else
-        p.V_HV = V_HV;                         % source
         p.R_load = V_LV/I_total;               % LV ~ V_LV at IL_ref
     end
 end

@@ -28,12 +28,15 @@ function p = converter_params(converter, options)
 %   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
 %   used by the GSSAM.
 %
+%   CONVERTER_PARAMS(..., V_src=12): the source voltage p.V_LV or p.V_HV [V] (the source side);
+%   set it here, not afterwards, so the generator speed / variac position below follow it.
+%
 %   Side circuits (every plant: Simscape, SPS, GSSAM, CasADi averaged; see simulate_converter):
 %     CONVERTER_PARAMS(..., LV="Generator"): the source is the 3-phase generator +
 %       diode rectifier (generator.sldd, rectifier.sldd; either side, as HV=) instead of the ideal DC source.
 %       p.rpm (generator speed) is set so that the no-load rectified voltage is the source voltage
-%       V_src (p.V_LV or p.V_HV): sqrt(2)*K_e*rpm - 2*Vf = V_src
-%       (K_e: line-line RMS EMF per rpm). Under load the bus sags (generator R, L, diodes).
+%       V_src (p.V_LV or p.V_HV): sqrt(6)*K_e*rpm - 2*Vf = V_src
+%       (K_e: phase RMS EMF per rpm; line-line sqrt(3)*K_e*rpm). Under load the bus sags (generator R, L, diodes).
 %     CONVERTER_PARAMS(..., LV="Variac"): the source is the 3-phase grid through a
 %       3-phase variac + the same diode rectifier (the generator's circuit with the variac's
 %       values, variac.sldd: 220 V line-line, 60 Hz, ideal; either side). Fixed
@@ -56,6 +59,7 @@ function p = converter_params(converter, options)
         options.Inductor (1,1) string = "inductor_80uH"
         options.Capacitor (1,1) string = "capacitor"
         options.Diode (1,1) string = "diode"
+        options.V_src (1,1) double {mustBePositive} = 12
         options.IGBT (1,1) string = "igbt"
         options.GateDriver (1,1) string = "gate_driver"
     end
@@ -120,7 +124,8 @@ function p = converter_params(converter, options)
     p.T_ctrl = 1/p.f_ctrl;      % [s]   duty is held (zero-order hold) between updates
 
     %% Operating point and test
-    p.("V_" + source_side) = 12;% [V]   source voltage: p.V_LV or p.V_HV (the source side)
+    p.("V_" + source_side) = options.V_src;   % [V] source voltage: p.V_LV or p.V_HV (the source
+                                %   side); V_src= sets it before the generator speed / variac position
     p.R_load = 1;               % [Ohm] load resistance (10 Ohm until 2026-11-25: with the 80 uH
                                 %   inductor that load put every phase in DCM)
     p.d0     = 0.383;           % duty of the switched IGBT (all phases): low IGBT in the Boost and the
@@ -213,7 +218,7 @@ function p = converter_params(converter, options)
     if source_circuit == "Generator"
         p.components.generator = read_component("generator", "generator");
         p.components.rectifier = read_component("rectifier", "rectifier");
-        p.rpm = (V_src + 2*p.components.rectifier.Vf)/(sqrt(2)*p.components.generator.K_e);  % [rpm]
+        p.rpm = (V_src + 2*p.components.rectifier.Vf)/(sqrt(6)*p.components.generator.K_e);  % [rpm]
     end
     if source_circuit == "Variac"
         p.components.variac = read_component("variac", "variac");
