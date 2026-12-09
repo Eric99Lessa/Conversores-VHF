@@ -166,7 +166,7 @@ fixing it is the task.
 - Saving a top model whose subsystem references are dirty needs
   `save_system(model, 'SaveDirtyReferencedModels', 'on')`.
 - After any edit, render the diagram (`print('-s<model>', '-dpng', ...)`) and look at it: the
-  audit finds crossing and overlapping lines (`crossing`), but not detours, odd routes or labels
+  audit finds crossing and overlapping lines (`crossing`) and diagonal segments (`diagonal`), but not detours, odd routes or labels
   hidden under lines.
 - On a machine with little RAM, keep as few models loaded as possible: work on one model at a
   time, `close_system` the others (after saving), and load a referenced file only when it is the
@@ -175,7 +175,7 @@ fixing it is the task.
 ## Finish checklist
 
 - [ ] Main path in one row left→right, feedback below right→left, utilities above, outputs right.
-- [ ] No crossing lines; auxiliary blocks next to the block that uses them.
+- [ ] No crossing or diagonal lines; auxiliary blocks next to the block that uses them.
 - [ ] No default names, overlaps or unconnected ports (`audit_simulink_model`, `model_check`).
 - [ ] Bus boundaries labelled; names consistent with the scripts.
 - [ ] No algebraic loops in any configuration touched.

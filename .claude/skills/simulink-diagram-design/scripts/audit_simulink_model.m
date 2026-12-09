@@ -17,6 +17,8 @@ function issues = audit_simulink_model(model, options)
 %     crossing       two different lines (signal or physical) that cross, or run on top of
 %                    each other, in the same diagram; branches of one line, and physical lines
 %                    sharing a port (one electrical node), don't count
+%     diagonal       a line (signal or physical) with a segment neither horizontal nor
+%                    vertical (more than 1 px off): route it with right angles
 %     unconnected    Simulink input or output port with no line
 %     description    model (or top-level subsystem) without a Description
 %     dictionary     top model not linked to a data dictionary (info; subsystem files take
@@ -172,6 +174,19 @@ lineSystems = unique(arrayfun(@(L) string(get_param(L, 'Parent')), lines));
 for s = lineSystems'
     if s ~= model && (isReference(s) || insideReference(s, model)), continue, end
     rows = [rows; crossingRows(s, lines(arrayfun(@(L) string(get_param(L, 'Parent')) == s, lines)))]; %#ok<AGROW>
+end
+
+% diagonal: a segment neither horizontal nor vertical (one row per line), same diagrams
+for L = lines(:)'
+    s = string(get_param(L, 'Parent'));
+    if s ~= model && (isReference(s) || insideReference(s, model)), continue, end
+    P = get_param(L, 'Points');
+    d = abs(diff(P, 1, 1));
+    k = find(d(:, 1) > 1 & d(:, 2) > 1, 1);
+    if ~isempty(k)
+        rows(end+1, :) = {"diagonal", s, sprintf("line from %s: diagonal segment (%d, %d) -> (%d, %d)", ...
+            lineSource(L), round(P(k, 1)), round(P(k, 2)), round(P(k+1, 1)), round(P(k+1, 2)))}; %#ok<AGROW>
+    end
 end
 
 % description and dictionary

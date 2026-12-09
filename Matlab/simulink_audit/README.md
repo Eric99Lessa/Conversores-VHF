@@ -24,7 +24,7 @@ Checks every Simulink model of the project against the diagram rules of the
    - **unchecked**: the algebraic-loop check could not run (subsystem file: checked through its
      parent; top model without run variables: see its notes).
 3. The audit only sees mechanical rules. Also render each changed diagram and look at it (layout,
-   detours, labels; crossings are the `crossing` rule), and compare a short simulation before and after any behaviour-neutral edit;
+   detours, labels; crossings are the `crossing` rule, slanted lines the `diagonal` rule), and compare a short simulation before and after any behaviour-neutral edit;
    see the `simulink-diagram-design` and `conversores-simulink` skills.
 4. Rerun `run_model_audit` after fixing, and commit `report.md` / `findings.csv` with the model
    changes so the next diff shows what changed.
