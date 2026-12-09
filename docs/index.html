@@ -3,149 +3,672 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Conversores – interleaved 3-phase DC-DC converter</title>
+<title data-en="Conversores – interleaved 3-phase DC-DC converter" data-pt="Conversores – conversor CC-CC trifásico intercalado">Conversores – interleaved 3-phase DC-DC converter</title>
 <link rel="stylesheet" href="style.css">
+<script src="site.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 </head>
-<body>
-<div class="sitebar"><div class="wrap"><a href="index.html" class="home on">Conversores</a><a href="../Matlab/gssam/docs/index.html">GSSAM</a><a href="../Matlab/converter_control/docs/index.html">Current control</a><a href="../Matlab/observers/docs/index.html">Estimation in the controller</a><a href="../Matlab/observers/docs/experiments.html">Observer experiments</a><a href="../Matlab/generation_system/docs/index.html">Generation system</a></div></div>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="index.html" class="home on">Conversores</a>
+  <a href="../Matlab/gssam/docs/index.html">GSSAM</a>
+  <a href="../Matlab/observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="../Matlab/converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../Matlab/generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../Matlab/observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
 
-<header>
+<header class="hero">
   <div class="wrap">
-    <h1>Interleaved 3-phase DC-DC converter</h1>
-    <p>Three interleaved half-bridge legs (IGBT + antiparallel diode) between an LV and an HV bus, controlled by an ESP32.
-       This page maps the project; the studies have their own pages.</p>
-    <div class="pills">
-      <span class="pill">Boost · Buck · Bidirectional</span><span class="pill">ESP32 firmware</span>
-      <span class="pill">MATLAB / Simulink / Simscape</span><span class="pill">GSSAM</span><span class="pill">Current control</span>
+    <h1><span lang="en">Interleaved 3-phase DC-DC converter</span><span lang="pt-BR">Conversor CC-CC trifásico intercalado</span></h1>
+    <p lang="en">Legs of IGBT half bridges between a low-voltage (LV) and a high-voltage (HV) bus, switched 120° apart and
+      controlled by an ESP32. This page shows the bench platform, explains how the converter works from the circuit
+      equations, and maps the studies, each on its own page.</p>
+    <p lang="pt-BR">Braços de meia ponte com IGBTs entre um barramento de baixa tensão (LV) e um de alta tensão (HV),
+      chaveados defasados de 120° e controlados por um ESP32. Esta página mostra a plataforma de bancada, explica o
+      funcionamento do conversor a partir das equações do circuito e organiza os estudos, cada um com a sua página.</p>
+    <div class="stats">
+      <div><b>6</b><span lang="en">IGBT legs: 3 boost + 3 bidirectional</span><span lang="pt-BR">braços IGBT: 3 boost + 3 bidirecional</span></div>
+      <div><b>20 kHz</b><span lang="en">PWM, phases U, V, W at 0, T/3, 2T/3</span><span lang="pt-BR">PWM, fases U, V, W em 0, T/3, 2T/3</span></div>
+      <div><b>80 µH</b><span lang="en">inductor per phase (IT 80-75)</span><span lang="pt-BR">indutor por fase (IT 80-75)</span></div>
+      <div><b>1 kHz</b><span lang="en">current control on the ESP32</span><span lang="pt-BR">controle de corrente no ESP32</span></div>
     </div>
   </div>
 </header>
 
-<nav><div class="wrap">
-  <a href="#converter">Converter</a><a href="#simulation">Simulation</a><a href="#studies">Studies</a>
-  <a href="#status">Status</a><a href="#folders">Folders</a>
-</div></nav>
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#platform"><span lang="en">The platform</span><span lang="pt-BR">A plataforma</span></a>
+  <a href="#leg"><span lang="en">How one leg works</span><span lang="pt-BR">Como um braço funciona</span></a>
+  <a href="#interleaving"><span lang="en">Interleaving</span><span lang="pt-BR">Intercalação</span></a>
+  <a href="#loop"><span lang="en">Control loop</span><span lang="pt-BR">Malha de controle</span></a>
+  <a href="#studies"><span lang="en">Study pages</span><span lang="pt-BR">Páginas dos estudos</span></a>
+  <a href="#simulation"><span lang="en">Simulation</span><span lang="pt-BR">Simulação</span></a>
+  <a href="#status"><span lang="en">Status</span><span lang="pt-BR">Situação</span></a>
+  <a href="#folders"><span lang="en">Folders</span><span lang="pt-BR">Pastas</span></a>
+</nav>
 
 <main>
 
-<section id="converter">
-  <h2>The converter</h2>
-  <div class="grid g2">
-    <div class="card">
-      <h3 style="margin-top:0">Hardware</h3>
-      <p>Three legs, each an IGBT half bridge with antiparallel diodes and an inductor (80 µH) to the LV bus; bus
-        capacitors on both sides. The ESP32 MCPWM drives the legs 120° apart (phase U at 0, V at T/3, W at 2T/3); output A
-        drives the low IGBT, the high gate is its complement with 2 µs dead time. The control task samples the phase
-        currents and both bus voltages (ADC, averaged readings) and writes the duties (<code>Firmware/main</code>:
-        <code>control.c</code>, <code>pwm.c</code>, <code>observer.c</code>, <code>config.h</code>).</p>
+<!-- ======================================================================= platform -->
+<section id="platform">
+  <h2><span lang="en">The platform</span><span lang="pt-BR">A plataforma</span></h2>
+  <div class="split l60">
+    <div>
+    <div class="annot">
+      <img src="img/platform.jpg" alt="Bench platform: power stack with six legs, six inductors, rectifier and capacitor">
+      <span class="pin common" style="left:50%;top:13%">1</span>
+      <span class="pin boost" style="left:38%;top:31%">2</span>
+      <span class="pin bidir" style="left:63%;top:31%">3</span>
+      <span class="pin boost" style="left:26%;top:56%">4</span>
+      <span class="pin bidir" style="left:75%;top:50%">5</span>
+      <span class="pin common" style="left:52.5%;top:52%">6</span>
+      <span class="pin common" style="left:58%;top:76%">7</span>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Three converters</h3>
-      <table>
-        <tr><th>Converter</th><th>Gating (firmware PWM mode)</th><th>Source</th></tr>
-        <tr><td>Boost</td><td>low IGBTs (0)</td><td>LV</td></tr>
-        <tr><td>Buck</td><td>high IGBTs (1)</td><td>HV</td></tr>
-        <tr><td>Bidirectional</td><td>both, complementary (2)</td><td>LV, or HV (simulation only)</td></tr>
-      </table>
-      <p style="margin:10px 0 0">Each side has one circuit: a source (ideal DC, 3-phase generator + rectifier, or the grid through a
-        variac + rectifier) or a load (resistor, ZIP). The duty \(d\) is the switched IGBT's (low IGBT in the Boost and the
-        Bidirectional). Bus quantities are named by side: <code>V_LV</code>, <code>V_HV</code>.</p>
+    <div class="callout" style="margin-top:16px">
+      <b><span lang="en">The platform is one case; the project is general</span><span lang="pt-BR">A plataforma é um caso; o projeto é geral</span></b>
+      <span lang="en">The bench has a boost and a bidirectional converter, but the simulation, the control laws and the estimators are
+        written for the three converters (<b>Boost</b>, <b>Buck</b>, <b>Bidirectional</b>), with the source on either bus and
+        any of the three sources (ideal DC, the generator + rectifier, the grid + variac + rectifier). The study pages use
+        whichever case they need; most tests run the boost with the source on LV.</span>
+      <span lang="pt-BR">A bancada tem um conversor boost e um bidirecional, mas a simulação, as leis de controle e os
+        estimadores são escritos para os três conversores (<b>Boost</b>, <b>Buck</b>, <b>Bidirecional</b>), com a fonte em
+        qualquer um dos barramentos e qualquer uma das três fontes (CC ideal, gerador + retificador, rede + variac +
+        retificador). Cada página de estudo usa o caso de que precisa; a maior parte dos testes roda o boost com a fonte no LV.</span>
+    </div>
+    </div>
+    <div>
+      <ol class="legend">
+        <li><span class="pin common">1</span><span lang="en">Semikron power stack (SKS, B6CI): two three-leg IGBT bridges, six legs in all, with their gate drivers.</span>
+          <span lang="pt-BR">Stack de potência Semikron (SKS, B6CI): duas pontes IGBT de três braços, seis braços no total, com os seus drivers.</span></li>
+        <li><span class="pin boost">2</span><span lang="en">Legs <b>U, V, W</b>: the <b>boost</b> converter. Each output goes through a current sensor (blue).</span>
+          <span lang="pt-BR">Braços <b>U, V, W</b>: o conversor <b>boost</b>. Cada saída passa por um sensor de corrente (azul).</span></li>
+        <li><span class="pin bidir">3</span><span lang="en">Legs <b>L1, L2, L3</b>: the <b>bidirectional</b> converter.</span>
+          <span lang="pt-BR">Braços <b>L1, L2, L3</b>: o conversor <b>bidirecional</b>.</span></li>
+        <li><span class="pin boost">4</span><span lang="en">The boost's three inductors, Magmattec IT 80-75 (80 µH ± 10 %), one per phase.</span>
+          <span lang="pt-BR">Os três indutores do boost, Magmattec IT 80-75 (80 µH ± 10 %), um por fase.</span></li>
+        <li><span class="pin bidir">5</span><span lang="en">The bidirectional converter's three inductors (same part).</span>
+          <span lang="pt-BR">Os três indutores do conversor bidirecional (mesmo modelo).</span></li>
+        <li><span class="pin common">6</span><span lang="en">Electrolytic capacitor of the LV bus, at the rectifier's output.</span>
+          <span lang="pt-BR">Capacitor eletrolítico do barramento LV, na saída do retificador.</span></li>
+        <li><span class="pin common">7</span><span lang="en">Three-phase diode rectifier (IXYS VUO110-12NO7) on its heatsink: the generator, or the grid
+          through a variac, feeds the LV bus through it.</span>
+          <span lang="pt-BR">Retificador trifásico a diodos (IXYS VUO110-12NO7) no dissipador: o gerador, ou a rede através de
+          um variac, alimenta o barramento LV por ele.</span></li>
+      </ol>
+      <figure style="margin-top:14px"><img src="img/igbt_module.jpg" alt="Semikron SKiM450GD126D IGBT module">
+        <figcaption><span lang="en">Inside the stack: Semikron <b>SKiM450GD126D</b> (SKiM 5 package), a six-pack IGBT module
+          (three half bridges, 1200 V class) with antiparallel diodes.</span>
+          <span lang="pt-BR">Dentro do stack: Semikron <b>SKiM450GD126D</b> (encapsulamento SKiM 5), módulo IGBT six-pack
+          (três meias pontes, classe 1200 V) com diodos antiparalelos.</span></figcaption></figure>
     </div>
   </div>
+
 </section>
 
-<section id="simulation">
-  <h2>Simulation map</h2>
-  <div class="card">
-    <p>One test model, <code>Matlab/simulink/interleaved_3ph_converter.slx</code>: Controller → Plant → <code>meas</code> →
-      Logging, with the Sensors (RC filter, ADC noise, hold) feeding <code>adc</code> back to the Controller, which runs the
-      firmware's control task (<code>control_task.m</code>). Every simulation goes through one function,
-      <code>Matlab/simulink/simulate_converter.m</code>, with <code>p = converter_params(converter, LV=, HV=)</code>:</p>
+<!-- ======================================================================= one leg -->
+<section id="leg">
+  <h2><span lang="en">How one leg works</span><span lang="pt-BR">Como um braço funciona</span></h2>
+  <p class="lead" lang="en">Each phase is the same circuit: a half bridge (high and low IGBT, each with its diode) and an inductor to
+    the LV bus. Everything the converter does follows from two facts: the switch node is either at 0 or at \(V_{HV}\),
+    and the inductor current cannot change instantly. We derive the voltage ratio of each converter from them.</p>
+  <p class="lead" lang="pt-BR">Cada fase é o mesmo circuito: uma meia ponte (IGBT superior e inferior, cada um com o seu
+    diodo) e um indutor até o barramento LV. Tudo o que o conversor faz vem de dois fatos: o nó de chaveamento está em 0
+    ou em \(V_{HV}\), e a corrente do indutor não muda instantaneamente. A partir deles deduzimos a relação de tensões de
+    cada conversor.</p>
+
+  <div class="split r60" style="margin-top:16px">
+    <div class="card">
+      <svg class="diagram" viewBox="0 0 600 330" role="img" aria-label="One leg: LV bus, inductor, half bridge, HV bus">
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g fill="none" stroke="currentColor" stroke-width="2">
+          <!-- rails -->
+          <path d="M330,40 H560"/><path d="M70,290 H560"/>
+          <!-- LV side: capacitor -->
+          <path d="M70,150 V205 M50,205 H90 M50,217 H90 M70,217 V290"/>
+          <path d="M70,150 H150"/>
+          <!-- inductor -->
+          <path d="M150,150 a15,15 0 0 1 30,0 a15,15 0 0 1 30,0 a15,15 0 0 1 30,0 a15,15 0 0 1 30,0"/>
+          <path d="M270,150 H330"/>
+          <!-- high IGBT (collector 40, emitter 150), centre 95 -->
+          <path d="M330,40 V73 L316,85 M316,81 V109 M316,105 L330,117 V150 M310,83 V107 M310,95 H292"/>
+          <!-- low IGBT (collector 150, emitter 290), centre 220 -->
+          <path d="M330,150 V198 L316,210 M316,206 V234 M316,230 L330,242 V290 M310,208 V232 M310,220 H292"/>
+          <!-- antiparallel diodes -->
+          <path d="M330,52 H362 V82 M362,108 V138 H330"/>
+          <path d="M330,162 H362 V207 M362,233 V278 H330"/>
+          <!-- HV capacitor and load -->
+          <path d="M470,40 V158 M450,158 H490 M450,170 H490 M470,170 V290"/>
+          <path d="M560,40 V125 M560,205 V290"/><rect x="550" y="125" width="20" height="80"/>
+        </g>
+        <g fill="currentColor" stroke="none">
+          <path d="M330,117 l-9,-2 l5,-6 z"/><path d="M330,242 l-9,-2 l5,-6 z"/>
+          <path d="M351,108 h22 l-11,-26 z"/><path d="M351,233 h22 l-11,-26 z"/>
+          <rect x="351" y="80" width="22" height="2.5"/><rect x="351" y="205" width="22" height="2.5"/>
+          <circle cx="330" cy="150" r="4.5"/><circle cx="70" cy="150" r="3.5"/><circle cx="470" cy="40" r="3.5"/>
+          <circle cx="470" cy="290" r="3.5"/>
+        </g>
+        <path d="M168,128 H252" stroke="#e8590c" stroke-width="2" marker-end="url(#arr)" style="color:#e8590c"/>
+        <g font-size="15" fill="currentColor">
+          <text x="196" y="120" fill="#e8590c" font-style="italic">i<tspan font-size="11" dy="4">L</tspan></text>
+          <text x="196" y="182" font-style="italic">L</text>
+          <text x="10" y="200" font-style="italic">V<tspan font-size="11" dy="4">LV</tspan></text>
+          <text x="98" y="215" font-size="13">C<tspan font-size="10" dy="4">LV</tspan></text>
+          <text x="498" y="170" font-size="13">C<tspan font-size="10" dy="4">HV</tspan></text>
+          <text x="545" y="230" font-size="13">R / ZIP</text>
+          <text x="400" y="30" font-style="italic">V<tspan font-size="11" dy="4">HV</tspan></text>
+          <text x="234" y="100" font-size="13">S<tspan font-size="10" dy="4">H</tspan> <tspan dy="-4">(high)</tspan></text>
+          <text x="234" y="226" font-size="13">S<tspan font-size="10" dy="4">L</tspan> <tspan dy="-4">(low)</tspan></text>
+          <text x="340" y="176" font-style="italic" fill="#1c7ed6">v<tspan font-size="11" dy="4">sw</tspan></text>
+          <text x="380" y="314" font-size="12" fill="currentColor" opacity="0.75">× 3: U, V, W</text>
+        </g>
+      </svg>
+      <p class="muted" style="margin:6px 0 0"><span lang="en">One phase. \(i_L\) is positive from the LV bus into the leg (the
+        boost's direction). The three phases share the LV and HV buses.</span><span lang="pt-BR">Uma fase. \(i_L\) é
+        positiva do barramento LV para o braço (o sentido do boost). As três fases compartilham os barramentos LV e HV.</span></p>
+    </div>
+
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>The switch node.</b> The two IGBTs of a leg are never on together (2 µs dead time between them). So
+          the switch node is tied to the bottom rail or to the top rail: through the low IGBT or its diode, or through the
+          high IGBT or its diode. With \(s(t) = 1\) while the low side conducts:</p>
+        <p lang="pt-BR"><b>O nó de chaveamento.</b> Os dois IGBTs de um braço nunca conduzem juntos (2 µs de tempo morto
+          entre eles). Assim, o nó de chaveamento fica ligado ao trilho de baixo ou ao de cima: pelo IGBT inferior ou o seu
+          diodo, ou pelo IGBT superior ou o seu diodo. Com \(s(t) = 1\) enquanto o lado de baixo conduz:</p>
+        <div class="eq">\[ v_{sw}(t) = \big(1 - s(t)\big)\,V_{HV} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The inductor.</b> Kirchhoff's voltage law around LV bus → inductor → switch node:</p>
+        <p lang="pt-BR"><b>O indutor.</b> Lei das tensões de Kirchhoff no caminho barramento LV → indutor → nó de chaveamento:</p>
+        <div class="eq">\[ L\,\frac{di_L}{dt} = V_{LV} - v_{sw}(t) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Steady state.</b> In steady state the current returns to the same value after each period \(T\).
+          Integrating step 2 over one period, the left side is \(L\,[i_L(T) - i_L(0)] = 0\), so the inductor's average
+          voltage is zero (volt-second balance) and the bus voltage equals the switch node's average:</p>
+        <p lang="pt-BR"><b>Regime permanente.</b> Em regime a corrente volta ao mesmo valor a cada período \(T\).
+          Integrando o passo 2 em um período, o lado esquerdo é \(L\,[i_L(T) - i_L(0)] = 0\); a tensão média no indutor é
+          zero (balanço volt-segundo) e a tensão do barramento é a média do nó de chaveamento:</p>
+        <div class="eq">\[ 0 = \frac{1}{T}\int_0^T \big(V_{LV} - v_{sw}\big)\,dt \quad\Longrightarrow\quad
+          V_{LV} = \langle v_{sw} \rangle = \big(1 - \langle s \rangle\big)\,V_{HV} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Which switch is driven.</b> The three converters differ only in the gate signals, i.e. in what
+          \(\langle s\rangle\) is. The duty \(d\) is always the switched IGBT's (see the table below).</p>
+        <p lang="pt-BR"><b>Qual chave é comandada.</b> Os três conversores diferem apenas nos sinais de gatilho, ou seja, no
+          valor de \(\langle s\rangle\). A razão cíclica \(d\) é sempre a do IGBT chaveado (veja a tabela abaixo).</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
     <table>
-      <tr><th>Plant=</th><th>What it is</th></tr>
-      <tr><td><code>"Simscape"</code></td><td>switching model: IGBT / diode legs, gate drivers, bus capacitors (<code>half_bridge_3ph.slx</code>)</td></tr>
-      <tr><td><code>"SPS"</code></td><td>the same switching model with Specialized Power Systems blocks</td></tr>
-      <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td>generalized state-space averaged model (harmonics up to an order, ode45 or exact step T/3; default, order 12)</td></tr>
-      <tr><td><code>"CasADi"</code></td><td>the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink</td></tr>
+      <tr><th><span lang="en">Converter (firmware PWM mode)</span><span lang="pt-BR">Conversor (modo PWM do firmware)</span></th>
+          <th><span lang="en">Gating</span><span lang="pt-BR">Comando</span></th>
+          <th><span lang="en">While the driven IGBT is off</span><span lang="pt-BR">Enquanto o IGBT comandado está desligado</span></th>
+          <th>\(\langle s\rangle\)</th><th><span lang="en">Result</span><span lang="pt-BR">Resultado</span></th>
+          <th><span lang="en">Source on</span><span lang="pt-BR">Fonte no</span></th></tr>
+      <tr><td><b>Boost</b> (0)</td><td><span lang="en">low IGBT, duty \(d\)</span><span lang="pt-BR">IGBT inferior, razão \(d\)</span></td>
+          <td><span lang="en">\(i_L > 0\) flows through the high diode: \(v_{sw} = V_{HV}\)</span><span lang="pt-BR">\(i_L > 0\) passa pelo diodo superior: \(v_{sw} = V_{HV}\)</span></td>
+          <td>\(d\)</td><td>\(V_{HV} = \dfrac{V_{LV}}{1-d}\)</td><td>LV</td></tr>
+      <tr><td><b>Buck</b> (1)</td><td><span lang="en">high IGBT, duty \(d\)</span><span lang="pt-BR">IGBT superior, razão \(d\)</span></td>
+          <td><span lang="en">\(i_L < 0\) (HV → LV) flows through the low diode: \(v_{sw} = 0\)</span><span lang="pt-BR">\(i_L < 0\) (HV → LV) passa pelo diodo inferior: \(v_{sw} = 0\)</span></td>
+          <td>\(1-d\)</td><td>\(V_{LV} = d\,V_{HV}\)</td><td>HV</td></tr>
+      <tr><td><b><span lang="en">Bidirectional</span><span lang="pt-BR">Bidirecional</span></b> (2)</td>
+          <td><span lang="en">both, complementary; \(d\) = low IGBT's</span><span lang="pt-BR">ambos, complementares; \(d\) = do IGBT inferior</span></td>
+          <td><span lang="en">the high IGBT or its diode conducts, for either sign of \(i_L\)</span><span lang="pt-BR">o IGBT superior ou o seu diodo conduz, para qualquer sinal de \(i_L\)</span></td>
+          <td>\(d\)</td><td>\(V_{HV} = \dfrac{V_{LV}}{1-d}\)</td><td><span lang="en">LV or HV</span><span lang="pt-BR">LV ou HV</span></td></tr>
     </table>
-    <p style="margin:12px 0 0">Open loop: the duty command <code>p.duty_profile</code>; closed loop: <code>controller_settings</code> and the
-      current reference <code>ctrl.IL_ref_profile</code>. Component values come from the data dictionaries
-      (<code>Matlab/components/*.sldd</code>).</p>
   </div>
-  <figure style="margin-top:14px"><img src="../Matlab/simulink/prints/interleaved_3ph_converter.png" alt="interleaved_3ph_converter top level">
-    <figcaption>Top level of <code>interleaved_3ph_converter</code> (prints of every subsystem: <code>Matlab/simulink/prints/</code>).</figcaption></figure>
+
+  <div class="split" style="margin-top:16px">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Current ripple.</b> While the low side conducts (\(dT\) in the boost), step 2 gives a constant slope
+          \(V_{LV}/L\), so the current rises by</p>
+        <p lang="pt-BR"><b>Ondulação de corrente.</b> Enquanto o lado de baixo conduz (\(dT\) no boost), o passo 2 dá uma
+          inclinação constante \(V_{LV}/L\), e a corrente sobe</p>
+        <div class="eq">\[ \Delta I_L = \frac{V_{LV}\,d\,T}{L} \]</div>
+        <p lang="en">and falls by the same amount in the rest of the period. With \(L = 80\) µH and \(T = 50\) µs:
+          \(\Delta I_L = 0.625\,V_{LV}\,d\) A/V, e.g. 6.25 A at 40 V and \(d = 0.25\).</p>
+        <p lang="pt-BR">e cai o mesmo tanto no resto do período. Com \(L = 80\) µH e \(T = 50\) µs:
+          \(\Delta I_L = 0{,}625\,V_{LV}\,d\) A/V, por exemplo 6,25 A com 40 V e \(d = 0{,}25\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Currents on each bus.</b> With no losses the power is the same on both sides,
+          \(V_{LV} I_{LV} = V_{HV} I_{HV}\); the LV current is the sum of the three inductor currents:</p>
+        <p lang="pt-BR"><b>Correntes em cada barramento.</b> Sem perdas a potência é a mesma dos dois lados,
+          \(V_{LV} I_{LV} = V_{HV} I_{HV}\); a corrente do LV é a soma das três correntes dos indutores:</p>
+        <div class="eq">\[ I_{LV} = \langle i_U + i_V + i_W \rangle, \qquad I_{HV} = (1-d)\,I_{LV} \;\text{(boost)} \]</div>
+      </div>
+    </div>
+    <div>
+      <div class="callout warn" style="margin-top:0">
+        <b><span lang="en">Where these equations stop</span><span lang="pt-BR">Onde estas equações param</span></b>
+        <span lang="en">The Boost and the Buck rely on a diode to carry the current while their IGBT is off. If the ripple
+          \(\Delta I_L\) is larger than twice the average current, the current reaches zero, the diode turns off and a third
+          interval appears (discontinuous conduction, DCM): the ratios above no longer hold. The Bidirectional converter
+          never does this, because its other IGBT lets the current reverse. Dead time, diode drops and resistances shift the
+          ratios slightly; the simulation models all of them, and the averaged model's error near zero current is an open
+          item of the GSSAM study.</span>
+        <span lang="pt-BR">O Boost e o Buck dependem de um diodo para conduzir a corrente enquanto o IGBT está desligado. Se
+          a ondulação \(\Delta I_L\) for maior que o dobro da corrente média, a corrente chega a zero, o diodo bloqueia e
+          surge um terceiro intervalo (condução descontínua, DCM): as relações acima deixam de valer. O conversor
+          bidirecional nunca entra em DCM, porque o outro IGBT deixa a corrente inverter. Tempo morto, quedas nos diodos e
+          resistências deslocam um pouco as relações; a simulação modela todos eles, e o erro do modelo médio perto da
+          corrente zero é um item em aberto do estudo do GSSAM.</span>
+      </div>
+      <div class="callout">
+        <b><span lang="en">Why control the current</span><span lang="pt-BR">Por que controlar a corrente</span></b>
+        <span lang="en">Step 2 is a first-order equation in \(i_L\) with \(d\) as the input: a duty change moves the
+          inductor current within a few periods, while the bus voltages, set by large capacitors and by the source and
+          load, change slowly. The firmware therefore regulates each phase current to a reference \(i_L^*\); the bus voltage
+          follows from the power balance.</span>
+        <span lang="pt-BR">O passo 2 é uma equação de primeira ordem em \(i_L\) com \(d\) como entrada: uma mudança da razão
+          cíclica move a corrente do indutor em poucos períodos, enquanto as tensões dos barramentos, definidas por
+          capacitores grandes e pela fonte e carga, mudam devagar. Por isso o firmware regula a corrente de cada fase em uma
+          referência \(i_L^*\); a tensão do barramento decorre do balanço de potência.</span>
+      </div>
+    </div>
+  </div>
 </section>
 
+<!-- ======================================================================= interleaving -->
+<section id="interleaving">
+  <h2><span lang="en">Interleaving</span><span lang="pt-BR">Intercalação</span></h2>
+  <p class="lead" lang="en">The three legs run with the same duty, but their PWM carriers are shifted by a third of a period
+    (MCPWM: U at 0, V at \(T/3\), W at \(2T/3\)). The LV bus sees the sum of the three inductor currents, and in that sum
+    the rises of one phase partly cancel the falls of the other two.</p>
+  <p class="lead" lang="pt-BR">Os três braços usam a mesma razão cíclica, mas as portadoras PWM são defasadas de um terço
+    de período (MCPWM: U em 0, V em \(T/3\), W em \(2T/3\)). O barramento LV vê a soma das três correntes dos indutores, e
+    nessa soma as subidas de uma fase compensam em parte as descidas das outras duas.</p>
+
+  <div class="split l60" style="margin-top:16px">
+    <div class="card widget" id="ilv">
+      <div class="ctl">
+        <label><span lang="en">duty</span><span lang="pt-BR">razão cíclica</span> \(d\) <input type="range" id="w-d" min="0.05" max="0.9" step="0.01" value="0.25"> <b id="w-dv"></b></label>
+        <label>\(V_{LV}\) <input type="range" id="w-v" min="10" max="60" step="1" value="40"> <b id="w-vv"></b></label>
+        <label><span lang="en">mean current per phase</span><span lang="pt-BR">corrente média por fase</span> <input type="range" id="w-i" min="0" max="30" step="0.5" value="10"> <b id="w-iv"></b></label>
+        <label><input type="checkbox" id="w-sync"> <span lang="en">no interleaving (same carrier)</span><span lang="pt-BR">sem intercalação (mesma portadora)</span></label>
+      </div>
+      <canvas id="w-canvas" aria-label="Phase currents and their sum over two PWM periods"></canvas>
+      <div class="readout">
+        <div>\(V_{HV} = V_{LV}/(1-d)\)<b id="r-vhv"></b></div>
+        <div><span lang="en">ripple per phase</span><span lang="pt-BR">ondulação por fase</span> \(\Delta I_L\)<b id="r-dil"></b></div>
+        <div><span lang="en">ripple of the sum</span><span lang="pt-BR">ondulação da soma</span> \(\Delta i_\Sigma\)<b id="r-dis"></b></div>
+        <div>\(\Delta i_\Sigma / \Delta I_L\)<b id="r-ratio"></b></div>
+      </div>
+      <p class="muted" id="w-dcm" style="margin:8px 0 0;display:none"><span lang="en">The valley is below zero: a boost would enter
+        DCM here; the plot shows the Bidirectional converter, whose current reverses.</span><span lang="pt-BR">O vale está
+        abaixo de zero: um boost entraria em DCM aqui; o gráfico mostra o conversor bidirecional, cuja corrente inverte.</span></p>
+      <p class="muted" style="margin:6px 0 0"><span lang="en">Ideal boost in continuous conduction, \(L = 80\) µH,
+        \(f_{sw} = 20\) kHz; two periods.</span><span lang="pt-BR">Boost ideal em condução contínua, \(L = 80\) µH,
+        \(f_{sw} = 20\) kHz; dois períodos.</span></p>
+    </div>
+
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Slopes.</b> Take \(d < 1/3\): at most one leg has its low IGBT on at any time. From step 2 of the
+          previous section, the leg that is on rises with \(V_{LV}/L\) and the two that are off fall with
+          \((V_{LV} - V_{HV})/L\).</p>
+        <p lang="pt-BR"><b>Inclinações.</b> Tome \(d < 1/3\): no máximo um braço está com o IGBT inferior ligado a cada
+          instante. Pelo passo 2 da seção anterior, o braço ligado sobe com \(V_{LV}/L\) e os dois desligados descem com
+          \((V_{LV} - V_{HV})/L\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Slope of the sum</b> while one leg is on:</p>
+        <p lang="pt-BR"><b>Inclinação da soma</b> enquanto um braço está ligado:</p>
+        <div class="eq">\[ \frac{di_\Sigma}{dt} = \frac{V_{LV} + 2\,(V_{LV} - V_{HV})}{L} = \frac{3V_{LV} - 2V_{HV}}{L} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Use the boost ratio</b> \(V_{HV} = V_{LV}/(1-d)\):</p>
+        <p lang="pt-BR"><b>Use a relação do boost</b> \(V_{HV} = V_{LV}/(1-d)\):</p>
+        <div class="eq">\[ \frac{di_\Sigma}{dt} = \frac{V_{LV}}{L}\,\frac{3(1-d) - 2}{1-d} = \frac{V_{LV}}{L}\,\frac{1-3d}{1-d} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Ripple of the sum.</b> This slope lasts \(dT\), then the sum falls for the rest of the third of a
+          period, and the pattern repeats three times per period:</p>
+        <p lang="pt-BR"><b>Ondulação da soma.</b> Essa inclinação dura \(dT\); depois a soma desce no resto do terço de
+          período, e o padrão se repete três vezes por período:</p>
+        <div class="eq result">\[ \Delta i_\Sigma = \frac{V_{LV}\,d\,T}{L}\cdot\frac{1-3d}{1-d} = \Delta I_L\,\frac{1-3d}{1-d},
+          \qquad f_\Sigma = 3 f_{sw} \]</div>
+        <p lang="en">At \(d = 0.25\) the LV bus sees a third of one phase's ripple at 60 kHz, where three phases on one
+          carrier would give \(3\,\Delta I_L\) at 20 kHz. At \(d = 1/3\) (and \(2/3\)) the ripples cancel exactly. Move the
+          slider past 1/3 to see the other bands (two legs on at once), where the same reasoning gives other formulas.</p>
+        <p lang="pt-BR">Com \(d = 0{,}25\) o barramento LV vê um terço da ondulação de uma fase, em 60 kHz, enquanto três
+          fases na mesma portadora dariam \(3\,\Delta I_L\) em 20 kHz. Em \(d = 1/3\) (e \(2/3\)) as ondulações se cancelam
+          exatamente. Mova o controle além de 1/3 para ver as outras faixas (dois braços ligados ao mesmo tempo), onde o
+          mesmo raciocínio dá outras fórmulas.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ======================================================================= control loop -->
+<section id="loop">
+  <h2><span lang="en">Control loop</span><span lang="pt-BR">Malha de controle</span></h2>
+  <p class="lead" lang="en">The ESP32 closes one loop per control period (1 kHz): it reads the ADC, estimates the state, computes
+    the duties from the current references and writes them to the MCPWM. Each block of the loop has a study page.</p>
+  <p class="lead" lang="pt-BR">O ESP32 fecha uma malha a cada período de controle (1 kHz): lê o ADC, estima o estado, calcula
+    as razões cíclicas a partir das referências de corrente e as escreve no MCPWM. Cada bloco da malha tem uma página de estudo.</p>
+  <div class="loop" style="margin-top:14px">
+    <a class="bx" href="../Matlab/generation_system/docs/index.html"><b><span lang="en">Source</span><span lang="pt-BR">Fonte</span></b>
+      <span lang="en">DC, generator or grid + variac, through the rectifier</span><span lang="pt-BR">CC, gerador ou rede + variac, pelo retificador</span>
+      <span class="tag"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></span></a>
+    <a class="bx" href="../Matlab/gssam/docs/index.html"><b><span lang="en">Plant</span><span lang="pt-BR">Planta</span></b>
+      <span lang="en">three legs, inductors, buses; its fast averaged model</span><span lang="pt-BR">três braços, indutores, barramentos; o seu modelo médio rápido</span>
+      <span class="tag">GSSAM</span></a>
+    <div class="bx"><b><span lang="en">Sensors + ADC</span><span lang="pt-BR">Sensores + ADC</span></b>
+      <span lang="en">phase currents, \(V_{LV}\), \(V_{HV}\): RC filter, noise, sampling</span><span lang="pt-BR">correntes de fase, \(V_{LV}\), \(V_{HV}\): filtro RC, ruído, amostragem</span></div>
+    <a class="bx" href="../Matlab/observers/docs/index.html"><b><span lang="en">Estimation</span><span lang="pt-BR">Estimação</span></b>
+      <span lang="en">model-based Kalman filter + load identification</span><span lang="pt-BR">filtro de Kalman baseado no modelo + identificação da carga</span>
+      <span class="tag"><span lang="en">Estimation</span><span lang="pt-BR">Estimação</span></span></a>
+    <a class="bx" href="../Matlab/converter_control/docs/index.html"><b><span lang="en">Control law</span><span lang="pt-BR">Lei de controle</span></b>
+      <span lang="en">PI, feedback linearization, model-free: \(i_L^* \to d\)</span><span lang="pt-BR">PI, linearização por realimentação, livre de modelo: \(i_L^* \to d\)</span>
+      <span class="tag"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></span></a>
+    <div class="bx"><b>MCPWM</b>
+      <span lang="en">three carriers 120° apart, 2 µs dead time, back to the plant</span><span lang="pt-BR">três portadoras defasadas de 120°, 2 µs de tempo morto, de volta à planta</span></div>
+  </div>
+</section>
+
+<!-- ======================================================================= studies -->
 <section id="studies">
-  <h2>Studies</h2>
-  <div class="grid g2">
-    <a class="cardlink" href="../Matlab/gssam/docs/index.html"><div class="card">
-      <h3 style="margin-top:0">GSSAM <span class="tag">Matlab/gssam</span></h3>
-      <p style="margin:0">Harmonic averaged model of the converter, derived per converter and checked against the switching model:
-        order 12 gives 0.26 % inductor-current ripple error and runs ≈ 210× faster than Simscape (exact step).</p>
-    </div></a>
-    <a class="cardlink" href="../Matlab/converter_control/docs/index.html"><div class="card">
-      <h3 style="margin-top:0">Current control <span class="tag">Matlab/converter_control</span></h3>
-      <p style="margin:0">The firmware's PI and feedback linearization, the simulation-only model-free law, their gains and the
-        closed-loop tests (DC and variac sources).</p>
-    </div></a>
-    <a class="cardlink" href="../Matlab/observers/docs/index.html"><div class="card">
-      <h3 style="margin-top:0">Estimation in the controller <span class="tag">Matlab/observers</span></h3>
-      <p style="margin:0">Filters and observers the controller runs on the ADC samples, and the plant / load identification: only the
-        model-based Kalman filter removes noise without lag.</p>
-    </div></a>
-    <a class="cardlink" href="../Matlab/observers/docs/experiments.html"><div class="card">
-      <h3 style="margin-top:0">Observer experiments <span class="tag">Matlab/observers</span></h3>
-      <p style="margin:0">Estimators tried offline and not used by the controller: KF / EKF / UKF, WyNDA, MRAC, RLS.</p>
-    </div></a>
-    <a class="cardlink" href="../Matlab/generation_system/docs/index.html"><div class="card">
-      <h3 style="margin-top:0">Generation system <span class="tag">Matlab/generation_system</span></h3>
-      <p style="margin:0">The AC sources behind the diode bridge and the bus capacitor: average models of the bus voltage and ripple
-        against the switching circuit (generator: continuous conduction; ideal variac: peak charging).</p>
-    </div></a>
+  <h2><span lang="en">Study pages</span><span lang="pt-BR">Páginas dos estudos</span></h2>
+  <p class="lead" lang="en">The closed loop; click a block to open the page that studies it.</p>
+  <p class="lead" lang="pt-BR">A malha fechada; clique em um bloco para abrir a página que o estuda.</p>
+  <div class="card">
+  <svg class="loopsvg" viewBox="0 0 1100 430" role="img" aria-label="Block diagram of the closed loop with links to the study pages">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="fillacc"/></marker></defs>
+
+    <!-- ESP32 boundary -->
+    <rect x="172" y="128" width="358" height="282" rx="16" class="esp"/>
+
+    <!-- wires -->
+    <g class="wire">
+      <path d="M150,215 H185" marker-end="url(#ah)"/>
+      <path d="M221,215 H253" marker-end="url(#ah)"/>
+      <path d="M403,230 H597" marker-end="url(#ah)"/>
+      <path d="M735,108 V137" marker-end="url(#ah)"/>
+      <path d="M878,215 H927" marker-end="url(#ah)"/>
+      <path d="M739,300 V327" marker-end="url(#ah)"/>
+      <path d="M600,360 H406" marker-end="url(#ah)"/>
+      <path d="M253,355 H205 V235" marker-end="url(#ah)"/>
+      <path d="M85,170 V95 H565 V198 H597" class="dash" marker-end="url(#ah)"/>
+    </g>
+    <circle cx="205" cy="215" r="16" class="sum"/>
+    <path d="M194,215 H216 M205,204 V226" class="wire" style="stroke-width:1.5"/>
+    <text x="186" y="206" class="sym">+</text><text x="211" y="248" class="sym">−</text>
+
+    <!-- wire labels -->
+    <g class="lab">
+      <text x="470" y="222"><tspan class="it">d</tspan></text>
+      <text x="300" y="88"><tspan class="it">d</tspan>* <tspan class="small" lang="en">(open loop)</tspan><tspan class="small" lang="pt-BR">(malha aberta)</tspan></text>
+      <text x="745" y="128"><tspan class="it">V</tspan><tspan class="sub" dy="6">s</tspan><tspan dy="-6">&#8203;</tspan></text>
+      <text x="749" y="320"><tspan class="it">i</tspan><tspan class="sub" dy="6">L</tspan><tspan dy="-6">,</tspan> <tspan class="it">V</tspan><tspan class="sub" dy="6">LV</tspan><tspan dy="-6">,</tspan> <tspan class="it">V</tspan><tspan class="sub" dy="6">HV</tspan><tspan dy="-6">&#8203;</tspan></text>
+      <text x="470" y="351"><tspan class="it">y</tspan><tspan class="sub" dy="6">k</tspan><tspan dy="-6">&#8203;</tspan></text>
+      <text x="212" y="370"><tspan class="it">î</tspan><tspan class="sub" dy="6">L</tspan><tspan dy="-6">&#8203;</tspan></text>
+    </g>
+
+    <!-- reference -->
+    <rect x="20" y="170" width="130" height="90" rx="12" class="blk plain"/>
+    <text x="85" y="207" class="big" text-anchor="middle"><tspan class="it">i</tspan><tspan class="sub" dy="6">L</tspan><tspan dy="-6">*</tspan></text>
+    <text x="85" y="232" class="small muted" text-anchor="middle"><tspan lang="en">or</tspan><tspan lang="pt-BR">ou</tspan></text>
+    <text x="85" y="252" class="big" text-anchor="middle"><tspan class="it">d</tspan>*</text>
+    <text x="85" y="282" class="small muted" text-anchor="middle"><tspan lang="en">reference</tspan><tspan lang="pt-BR">referência</tspan></text>
+
+    <!-- control law -->
+    <a href="../Matlab/converter_control/docs/index.html"><title>Current Control Laws / Leis de Controle de Corrente</title>
+      <rect x="255" y="170" width="148" height="100" rx="12" class="blk"/>
+      <path d="M278,240 H290 C300,240 300,196 312,196 C322,196 318,214 328,210 C336,207 340,206 380,206" class="icon"/>
+      <path d="M278,206 H380" class="icon thin dash"/>
+      <text x="329" y="262" class="lbl" text-anchor="middle"><tspan lang="en">Control law</tspan><tspan lang="pt-BR">Lei de controle</tspan></text>
+    </a>
+
+    <!-- estimation -->
+    <a href="../Matlab/observers/docs/index.html"><title>Observers / Observadores</title>
+      <rect x="255" y="315" width="148" height="72" rx="12" class="blk"/>
+      <text x="300" y="358" class="huge it" text-anchor="middle">x̂</text>
+      <text x="355" y="350" class="lbl" text-anchor="middle"><tspan lang="en">Estimation</tspan><tspan lang="pt-BR">Estimação</tspan></text>
+    </a>
+    <!-- source: three-phase AC, six-diode bridge, bus capacitor -->
+    <a href="../Matlab/generation_system/docs/index.html"><title>Generation Subsystem / Subsistema de Geração</title>
+      <rect x="625" y="8" width="220" height="100" rx="12" class="blk"/>
+      <g class="icon thin">
+        <circle cx="652" cy="56" r="14"/>
+        <path d="M643,56 C646,48 649,48 652,56 C655,64 658,64 661,56"/>
+        <path d="M659.2,44 H700 M666.0,56 H730 M659.2,68 H760"/>
+        <path d="M700,22 V90 M693,30 H707 M693,74 H707"/><path d="M693,40 H707 L700,30 Z M693,84 H707 L700,74 Z" class="fillacc"/><path d="M730,22 V90 M723,30 H737 M723,74 H737"/><path d="M723,40 H737 L730,30 Z M723,84 H737 L730,74 Z" class="fillacc"/><path d="M760,22 V90 M753,30 H767 M753,74 H767"/><path d="M753,40 H767 L760,30 Z M753,84 H767 L760,74 Z" class="fillacc"/>
+        <path d="M700,22 H810 M700,90 H810 M810,22 V52 M810,60 V90 M798,52 H822 M798,60 H822"/>
+      </g>
+      <g class="fillacc"><circle cx="700" cy="44" r="2.3"/><circle cx="730" cy="56" r="2.3"/><circle cx="760" cy="68" r="2.3"/><circle cx="730" cy="22" r="2.3"/><circle cx="760" cy="22" r="2.3"/><circle cx="730" cy="90" r="2.3"/><circle cx="760" cy="90" r="2.3"/></g>
+      <text x="735" y="104" class="small" text-anchor="middle" style="font-weight:600"><tspan lang="en">Source</tspan><tspan lang="pt-BR">Fonte</tspan></text>
+    </a>
+
+    <!-- plant: the circuit -->
+    <a href="../Matlab/gssam/docs/index.html"><title>GSSAM</title>
+      <rect x="600" y="140" width="278" height="160" rx="12" class="blk"/>
+      <g class="icon thin">
+        <path d="M622,158 H830 M622,158 V219 M610,219 H634 M610,227 H634 M622,227 V288"/>
+        <path d="M668,204 H858 M858,204 V242 M846,242 H870 M846,250 H870 M858,250 V288 M622,288 H858"/>
+        <path d="M690,158 V164 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 V242 H668"/><path d="M668,204 V212 L661,217 M661,213 V229 M661,225 L668,230 V238 M657,215 V227 M657,221 H651 M668,246 V254 L661,259 M661,255 V271 M661,267 L668,272 V288 M657,257 V269 M657,263 H651"/><path d="M667,242 h2" class="thin"/><circle cx="668" cy="204" r="2.5" class="fillacc"/><circle cx="668" cy="242" r="2.5" class="fillacc"/><circle cx="668" cy="288" r="2.5" class="fillacc"/><path d="M760,158 V164 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 V242 H738"/><path d="M738,204 V212 L731,217 M731,213 V229 M731,225 L738,230 V238 M727,215 V227 M727,221 H721 M738,246 V254 L731,259 M731,255 V271 M731,267 L738,272 V288 M727,257 V269 M727,263 H721"/><path d="M737,242 h2" class="thin"/><circle cx="738" cy="204" r="2.5" class="fillacc"/><circle cx="738" cy="242" r="2.5" class="fillacc"/><circle cx="738" cy="288" r="2.5" class="fillacc"/><path d="M830,158 V164 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 a5,5 0 0 1 0,10 V242 H808"/><path d="M808,204 V212 L801,217 M801,213 V229 M801,225 L808,230 V238 M797,215 V227 M797,221 H791 M808,246 V254 L801,259 M801,255 V271 M801,267 L808,272 V288 M797,257 V269 M797,263 H791"/><path d="M807,242 h2" class="thin"/><circle cx="808" cy="204" r="2.5" class="fillacc"/><circle cx="808" cy="242" r="2.5" class="fillacc"/><circle cx="808" cy="288" r="2.5" class="fillacc"/>
+      </g>
+    </a>
+    <text x="606" y="132" class="small muted"><tspan lang="en">plant</tspan><tspan lang="pt-BR">planta</tspan></text>
+
+    <!-- load -->
+    <a href="../Matlab/observers/docs/load_id.html"><title>Load Identification / Identificação da Carga</title>
+    <rect x="930" y="170" width="140" height="90" rx="12" class="blk"/>
+    <path d="M1000,186 V196 L1012,201 L988,209 L1012,217 L988,225 L1012,233 L1000,238 V248" class="icon"/>
+    <text x="1000" y="282" class="small muted" text-anchor="middle">R · ZIP</text>
+    <text x="1000" y="164" class="small muted" text-anchor="middle"><tspan lang="en">load</tspan><tspan lang="pt-BR">carga</tspan></text>
+    </a>
+
+    <!-- signal conditioning -->
+    <a href="signal_conditioning.html"><title>Signal conditioning / Condicionamento de sinais</title>
+    <rect x="600" y="330" width="260" height="60" rx="12" class="blk"/>
+    <g transform="translate(612,0) scale(0.7,1) translate(-622,0)"><path d="M622,360 C637,335 652,335 667,360 C682,385 697,385 712,360" class="icon thin"/>
+    <g class="fillacc"><circle cx="622" cy="360" r="3.5"/><circle cx="637" cy="344" r="3.5"/><circle cx="652" cy="342" r="3.5"/>
+      <circle cx="667" cy="360" r="3.5"/><circle cx="682" cy="377" r="3.5"/><circle cx="697" cy="378" r="3.5"/><circle cx="712" cy="360" r="3.5"/></g></g>
+    <text x="768" y="366" class="lbl" text-anchor="middle"><tspan lang="en">Signal conditioning</tspan><tspan lang="pt-BR">Condicionamento</tspan></text>
+    </a>
+  </svg>
   </div>
 </section>
 
+<!-- ======================================================================= simulation -->
+<section id="simulation">
+  <h2><span lang="en">Simulation</span><span lang="pt-BR">Simulação</span></h2>
+  <div class="split">
+    <div class="card">
+      <p style="margin-top:0" lang="en">One test model, <code>Matlab/simulink/interleaved_3ph_converter.slx</code>: Controller → Plant →
+        <code>meas</code> → Logging, with the Sensors (RC filter, ADC noise, hold) feeding <code>adc</code> back to the
+        Controller, which runs the firmware's control task (<code>control_task.m</code>). Every simulation goes through one
+        function, <code>Matlab/simulink/simulate_converter.m</code>, with <code>p = converter_params(converter, LV=, HV=)</code>:</p>
+      <p style="margin-top:0" lang="pt-BR">Um modelo de teste, <code>Matlab/simulink/interleaved_3ph_converter.slx</code>:
+        Controller → Plant → <code>meas</code> → Logging, com os Sensors (filtro RC, ruído do ADC, retenção) devolvendo
+        <code>adc</code> ao Controller, que roda a tarefa de controle do firmware (<code>control_task.m</code>). Toda
+        simulação passa por uma função, <code>Matlab/simulink/simulate_converter.m</code>, com
+        <code>p = converter_params(converter, LV=, HV=)</code>:</p>
+      <table>
+        <tr><th>Plant=</th><th><span lang="en">What it is</span><span lang="pt-BR">O que é</span></th></tr>
+        <tr><td><code>"Simscape"</code></td><td><span lang="en">switching model: IGBT / diode legs, gate drivers, bus capacitors</span>
+          <span lang="pt-BR">modelo chaveado: braços IGBT / diodo, drivers, capacitores dos barramentos</span> (<code>half_bridge_3ph.slx</code>)</td></tr>
+        <tr><td><code>"SPS"</code></td><td><span lang="en">the same switching model with Specialized Power Systems blocks</span>
+          <span lang="pt-BR">o mesmo modelo chaveado com blocos do Specialized Power Systems</span></td></tr>
+        <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td><span lang="en">generalized state-space averaged model
+          (harmonics up to an order, ode45 or exact step T/3); the default, order 12</span><span lang="pt-BR">modelo médio
+          generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); o padrão, ordem 12</span></td></tr>
+        <tr><td><code>"CasADi"</code></td><td><span lang="en">the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink</span>
+          <span lang="pt-BR">o controlador do firmware em um laço MATLAB sobre o modelo médio (CVODES), sem Simulink</span></td></tr>
+      </table>
+      <p style="margin:12px 0 0" lang="en">Open loop: the duty command <code>p.duty_profile</code>; closed loop:
+        <code>controller_settings</code> and the current reference <code>ctrl.IL_ref_profile</code>. Component values come
+        from the data dictionaries (<code>Matlab/components/*.sldd</code>).</p>
+      <p style="margin:12px 0 0" lang="pt-BR">Malha aberta: o comando de razão cíclica <code>p.duty_profile</code>; malha
+        fechada: <code>controller_settings</code> e a referência de corrente <code>ctrl.IL_ref_profile</code>. Os valores
+        dos componentes vêm dos dicionários de dados (<code>Matlab/components/*.sldd</code>).</p>
+    </div>
+    <figure><img src="../Matlab/simulink/prints/interleaved_3ph_converter.png" alt="interleaved_3ph_converter top level">
+      <figcaption><span lang="en">Top level of <code>interleaved_3ph_converter</code> (prints of every subsystem:
+        <code>Matlab/simulink/prints/</code>).</span><span lang="pt-BR">Nível superior de
+        <code>interleaved_3ph_converter</code> (imagens de todos os subsistemas: <code>Matlab/simulink/prints/</code>).</span></figcaption></figure>
+  </div>
+</section>
+
+<!-- ======================================================================= status -->
 <section id="status">
-  <h2>Status <span class="tag amber">snapshot 2026-12-05</span></h2>
+  <h2><span lang="en">Status</span><span lang="pt-BR">Situação</span> <span class="tag amber"><span lang="en">snapshot 2026-12-08</span><span lang="pt-BR">retrato de 08/12/2026</span></span></h2>
   <div class="card">
-    <p>The backlog is <code>task_plan.md</code> (open items #N), with details in <code>findings.md</code> and the done log in
-      <code>progress.md</code> (repository root); this list is a copy of its phases on the date above.</p>
+    <p style="margin-top:0" lang="en">The backlog is <code>task_plan.md</code> (open items #N), with details in <code>findings.md</code>
+      and the done log in <code>progress.md</code> (repository root); this table is a copy of its open phases on the date above.</p>
+    <p style="margin-top:0" lang="pt-BR">O backlog é o <code>task_plan.md</code> (itens em aberto #N), com detalhes em
+      <code>findings.md</code> e o registro do que foi feito em <code>progress.md</code> (raiz do repositório); esta tabela
+      copia as fases em aberto na data acima.</p>
     <table>
-      <tr><th>Area</th><th>Open</th></tr>
-      <tr><td>GSSAM at zero current</td><td>zero current / DCM not modelled (main averaged error after the step); DCM study; dead-time edges with zero crossings</td></tr>
-      <tr><td>GSSAM order and residuals</td><td>agree the order-choice threshold (order 12 meanwhile); V<sub>LV</sub> ripple floor; ode45 at low order</td></tr>
-      <tr><td>Parameters from the bench</td><td>gate-driver delay, ADC noise (12 counts, placeholder), diode V<sub>f</sub>, IGBT R<sub>on</sub>, generator and variac data</td></tr>
-      <tr><td>Simulation and controller</td><td>start-up bump; dead-time compensation at light load (firmware after bench tests); reruns of set-aside GSSAM runs</td></tr>
+      <tr><th><span lang="en">Area</span><span lang="pt-BR">Área</span></th><th><span lang="en">Open</span><span lang="pt-BR">Em aberto</span></th></tr>
+      <tr><td><span lang="en">Estimation and firmware port</span><span lang="pt-BR">Estimação e porte para o firmware</span></td>
+        <td><span lang="en">filter chosen (model-based Kalman + Kalman load ID); next: AC-source runs not starting at rest, the
+          load ID's ~7 % low load current, the ADC sampling (burst / DMA) for the firmware, then the port</span>
+          <span lang="pt-BR">filtro escolhido (Kalman baseado no modelo + identificação da carga por Kalman); próximo: simulações
+          com fonte CA que não partem do repouso, corrente de carga ~7 % baixa na identificação, a amostragem do ADC (burst /
+          DMA) para o firmware, depois o porte</span></td></tr>
+      <tr><td><span lang="en">GSSAM at zero current</span><span lang="pt-BR">GSSAM com corrente zero</span></td>
+        <td><span lang="en">zero current / DCM not modelled (main averaged error after the step); DCM study; dead-time edges with zero crossings</span>
+          <span lang="pt-BR">corrente zero / DCM não modelados (principal erro médio após o degrau); estudo de DCM; bordas do tempo morto com cruzamentos por zero</span></td></tr>
+      <tr><td><span lang="en">GSSAM order and residuals</span><span lang="pt-BR">Ordem do GSSAM e resíduos</span></td>
+        <td><span lang="en">agree the order-choice threshold (order 12 meanwhile); \(V_{LV}\) ripple floor; ode45 at low order</span>
+          <span lang="pt-BR">definir o limiar de escolha da ordem (ordem 12 por enquanto); piso da ondulação de \(V_{LV}\); ode45 em ordem baixa</span></td></tr>
+      <tr><td><span lang="en">Parameters from the bench</span><span lang="pt-BR">Parâmetros da bancada</span></td>
+        <td><span lang="en">gate-driver delay, ADC noise (12 counts, placeholder), diode \(V_f\), IGBT \(R_{on}\), generator and variac data</span>
+          <span lang="pt-BR">atraso do driver, ruído do ADC (12 contagens, provisório), \(V_f\) do diodo, \(R_{on}\) do IGBT, dados do gerador e do variac</span></td></tr>
+      <tr><td><span lang="en">Simulation and controller</span><span lang="pt-BR">Simulação e controlador</span></td>
+        <td><span lang="en">start-up bump; dead-time compensation at light load (firmware after bench tests); reruns of set-aside GSSAM runs</span>
+          <span lang="pt-BR">pico na partida; compensação de tempo morto em carga leve (firmware após os ensaios); refazer simulações do GSSAM postas de lado</span></td></tr>
     </table>
   </div>
 </section>
 
+<!-- ======================================================================= folders -->
 <section id="folders">
-  <h2>Folders</h2>
+  <h2><span lang="en">Folders</span><span lang="pt-BR">Pastas</span></h2>
   <div class="card">
     <table>
-      <tr><th>Folder</th><th>Content</th></tr>
-      <tr><td><code>Matlab/</code></td><td>MATLAB project (<code>Conversores.prj</code>): models, studies, control design; map in <code>Matlab/README.md</code></td></tr>
-      <tr><td><code>Firmware/</code></td><td>ESP32 firmware (ESP-IDF 4.4): PWM, ADC, control task, observer</td></tr>
-      <tr><td><code>Placas/</code></td><td>circuit boards (power, control) and their BOMs</td></tr>
-      <tr><td><code>Ensaios/</code></td><td>bench test logs</td></tr>
-      <tr><td><code>Documentação/</code></td><td>datasheets and drawings (inductor, rectifier, sensors, driver board) and the generator's test report (<code>Gerador Thema/</code>, 2023)</td></tr>
-      <tr><td><code>Artigos/</code></td><td>reading list and papers (e.g. DCM modelling)</td></tr>
-      <tr><td><code>docs/</code></td><td>this page and the style shared by every page</td></tr>
+      <tr><th><span lang="en">Folder</span><span lang="pt-BR">Pasta</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+      <tr><td><code>Matlab/</code></td><td><span lang="en">MATLAB project (<code>Conversores.prj</code>): models, studies, control design; map in <code>Matlab/README.md</code></span>
+        <span lang="pt-BR">projeto MATLAB (<code>Conversores.prj</code>): modelos, estudos, projeto do controle; mapa em <code>Matlab/README.md</code></span></td></tr>
+      <tr><td><code>Firmware/</code></td><td><span lang="en">ESP32 firmware (ESP-IDF 4.4): PWM, ADC, control task, observer</span>
+        <span lang="pt-BR">firmware do ESP32 (ESP-IDF 4.4): PWM, ADC, tarefa de controle, observador</span></td></tr>
+      <tr><td><code>Placas/</code></td><td><span lang="en">circuit boards (power, control) and their BOMs</span><span lang="pt-BR">placas de circuito (alimentação, controle) e as suas listas de materiais</span></td></tr>
+      <tr><td><code>Ensaios/</code></td><td><span lang="en">bench test logs</span><span lang="pt-BR">registros dos ensaios de bancada</span></td></tr>
+      <tr><td><code>Documentação/</code></td><td><span lang="en">datasheets, drawings and photos of the platform (inductor, rectifier, sensors, IGBT module) and the generator's test report (<code>Gerador Thema/</code>, 2023)</span>
+        <span lang="pt-BR">datasheets, desenhos e fotos da plataforma (indutor, retificador, sensores, módulo IGBT) e o relatório de ensaio do gerador (<code>Gerador Thema/</code>, 2023)</span></td></tr>
+      <tr><td><code>Artigos/</code></td><td><span lang="en">reading list and papers (e.g. DCM modelling)</span><span lang="pt-BR">lista de leitura e artigos (por exemplo, modelagem de DCM)</span></td></tr>
+      <tr><td><code>docs/</code></td><td><span lang="en">this page, its images (<code>img/</code>) and the style and script shared by every page</span>
+        <span lang="pt-BR">esta página, as suas imagens (<code>img/</code>) e o estilo e o script compartilhados por todas as páginas</span></td></tr>
     </table>
   </div>
 </section>
 
 </main>
+</div>
 
-<footer>Conversores · project page</footer>
+<footer><span lang="en">Conversores · project page</span><span lang="pt-BR">Conversores · página do projeto</span></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
+
 <script>
-  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, chtml: { scale: 0.98 } };
+// Interleaving plot: ideal boost in continuous conduction, three phases with carriers 0, T/3, 2T/3 (or one
+// carrier), two periods; top: the phase currents, bottom: their sum (the LV bus current).
+{
+  const L = 80e-6, T = 50e-6;
+  const $ = id => document.getElementById(id);
+  const cv = $('w-canvas'), ctx = cv.getContext('2d');
+  const phaseColors = ['#e8590c', '#2f9e44', '#1c7ed6'];
+  const fmt = (x, n = 2) => {
+    const s = x.toFixed(n);
+    return document.documentElement.dataset.lang === 'pt' ? s.replace('.', ',') : s;
+  };
+
+  // current of one phase at time t (carrier shift sh): rises V/L during d*T from the valley, falls after
+  function phase(t, d, V, I, sh) {
+    const dI = V * d * T / L, tau = ((t - sh) % T + T) % T;
+    const lo = I - dI / 2;
+    return tau < d * T ? lo + dI * tau / (d * T) : lo + dI * (1 - (tau - d * T) / ((1 - d) * T));
+  }
+
+  function draw() {
+    const d = +$('w-d').value, V = +$('w-v').value, I = +$('w-i').value, sync = $('w-sync').checked;
+    $('w-dv').textContent = fmt(d); $('w-vv').textContent = V + ' V'; $('w-iv').textContent = fmt(I, 1) + ' A';
+    const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const css = getComputedStyle(document.documentElement);
+    const text = css.getPropertyValue('--text').trim(), muted = css.getPropertyValue('--muted').trim(),
+          line = css.getPropertyValue('--line').trim();
+    ctx.clearRect(0, 0, W, H);
+
+    const N = 1200, ts = [...Array(N + 1).keys()].map(k => 2 * T * k / N);
+    const shifts = sync ? [0, 0, 0] : [0, T / 3, 2 * T / 3];
+    const ph = shifts.map(sh => ts.map(t => phase(t, d, V, I, sh)));
+    const sum = ts.map((_, k) => ph[0][k] + ph[1][k] + ph[2][k]);
+    const dI = V * d * T / L, dS = Math.max(...sum) - Math.min(...sum);
+    $('r-vhv').textContent = fmt(V / (1 - d), 1) + ' V';
+    $('r-dil').textContent = fmt(dI) + ' A';
+    $('r-dis').textContent = fmt(dS) + ' A';
+    $('r-ratio').textContent = fmt(dS / dI);
+    $('w-dcm').style.display = I - dI / 2 < 0 ? '' : 'none';
+
+    const padL = 52, padR = 12, gap = 34, top = 22, h1 = (H - top - gap - 26) * 0.55, h2 = (H - top - gap - 26) * 0.45;
+    const x = t => padL + (W - padL - padR) * t / (2 * T);
+    const panel = (y0, h, series, colors, lo, hi, title, mean) => {
+      const span = hi - lo || 1, y = v => y0 + h - h * (v - lo) / span;
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.fillStyle = muted; ctx.font = '12px system-ui, sans-serif';
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+      for (let k = 0; k <= 4; k++) {
+        const v = lo + span * k / 4;
+        ctx.beginPath(); ctx.moveTo(padL, y(v)); ctx.lineTo(W - padR, y(v)); ctx.stroke();
+        ctx.fillText(fmt(v, 1), padL - 6, y(v));
+      }
+      for (let k = 0; k <= 6; k++) {   // grid every T/3
+        ctx.beginPath(); ctx.moveTo(x(k * T / 3), y0); ctx.lineTo(x(k * T / 3), y0 + h); ctx.stroke();
+      }
+      if (mean !== undefined) {
+        ctx.setLineDash([5, 4]); ctx.strokeStyle = muted;
+        ctx.beginPath(); ctx.moveTo(padL, y(mean)); ctx.lineTo(W - padR, y(mean)); ctx.stroke(); ctx.setLineDash([]);
+      }
+      series.forEach((s, j) => {
+        ctx.strokeStyle = colors[j]; ctx.lineWidth = 2; ctx.beginPath();
+        s.forEach((v, k) => k ? ctx.lineTo(x(ts[k]), y(v)) : ctx.moveTo(x(ts[k]), y(v))); ctx.stroke();
+      });
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; ctx.fillStyle = text; ctx.font = '600 12px system-ui, sans-serif';
+      ctx.fillText(title, padL, y0 - 5);
+    };
+    const pt = document.documentElement.dataset.lang === 'pt';
+    const all = ph.flat(), pad = 0.08 * (Math.max(...all) - Math.min(...all) + 1e-9);
+    const lo1 = Math.min(...all) - pad, hi1 = Math.max(...all) + pad;
+    panel(top, h1, ph, phaseColors, lo1, hi1, pt ? 'correntes de fase i_U, i_V, i_W [A]' : 'phase currents i_U, i_V, i_W [A]', I);
+    const m = 3 * I, half = Math.max(3 * dI / 2, 0.5);
+    panel(top + h1 + gap, h2, [sum], [text], m - half, m + half,
+          pt ? 'soma i_U + i_V + i_W = corrente do barramento LV [A]' : 'sum i_U + i_V + i_W = LV bus current [A]', m);
+    // legend and time axis
+    ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'bottom'; ctx.textAlign = 'right';
+    ['U', 'V', 'W'].forEach((n, j) => { ctx.fillStyle = phaseColors[j]; ctx.fillText('— ' + n, W - padR - (2 - j) * 40, top - 5); });
+    ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ['0', 'T/3', '2T/3', 'T', '4T/3', '5T/3', '2T'].forEach((s, k) => ctx.fillText(s, x(k * T / 3), H - 20));
+  }
+
+  ['w-d', 'w-v', 'w-i', 'w-sync'].forEach(id => $(id).addEventListener('input', draw));
+  window.addEventListener('resize', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-lang'] });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  draw();
+}
 </script>
-<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<script src="site.js"></script>
 </body>
 </html>

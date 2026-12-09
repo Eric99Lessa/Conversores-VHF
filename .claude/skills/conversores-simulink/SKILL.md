@@ -122,6 +122,33 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   `Devices.t_delay`; SPS has no driver model, so its MCPWM's `PWM_Shifter` instances get it as the
   mask parameter `t_gate_delay` (0 in the Simscape MCPWM, which would otherwise count it twice).
 
+## Compile time (measured 2026-12-09, GSSAM_expint, Controller with the model Kalman filter)
+
+- Compiling the Controller's `control_task` code dominates a run: 130-190 s each time it is rebuilt,
+  vs ~0.2-60 s of solver time. It is rebuilt when a **non-tunable** parameter it reads changes.
+- `ctrl` is a **tunable** parameter of `Controller/Control logic` (since 2026-12-09): new gains, another
+  law, observer settings or Burst <-> DMA reuse the build (compile ~1 s after the first run of the
+  session). Results equal the non-tunable build within 6e-14 A. A tunable struct cannot hold text:
+  `simulate_converter` passes `ctrl` without `name` / `observer_name` (`res.ctrl` keeps them). Keep
+  new `ctrl` fields numeric or logical, or leave them out of the model's copy the same way; don't make
+  `ctrl` non-tunable again.
+- The build does not survive a MATLAB restart: the first run of a session costs ~2 min (cold:
+  openProject 27 s + compile ~110 s), the following ones ~1 s. Batch the runs of a study in one
+  session; the "restart before long runs" rule costs one build.
+- Still non-tunable: `p` (Controller, Sensors, Duty/IL_ref update, logging, Progress), `gssam_p`,
+  `log_windows`, the DMA scan's `n_block` / `n_IL`. Changing them rebuilds; they hold sizes and
+  structure, so leave them so.
+- **Fast Restart: not used.** It gains < 1 s per run once `ctrl` is tunable, needs the run's solver
+  settings applied to the model first (a SimulationInput cannot change `SolverType` under it), errors
+  on a Burst <-> DMA switch, and silently ignores a changed `p` (only a warning): a new operating
+  point would run with the old one.
+- **Model reference: not used.** A referenced Controller would still rebuild on every non-tunable
+  change, Simscape networks cannot cross the boundary, bus ports need `Simulink.Bus` objects, and it
+  breaks the one-test-model convention. Code reuse ("reusable function") gains nothing: the
+  expensive block exists once. Accelerator modes add build time.
+- Timing per run: `res.init_time` (compile), `res.exec_time` (solver), `res.sim_time`
+  (`simulate_converter`).
+
 ## Algebraic loops here
 
 - `interleaved_3ph_converter` has the loop diagnostics set to error. The measurement → controller

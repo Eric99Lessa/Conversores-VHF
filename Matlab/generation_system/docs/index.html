@@ -3,132 +3,407 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Generation system – rectified AC sources</title>
+<title data-en="Generation Subsystem – rectified AC sources" data-pt="Subsistema de Geração – fontes CA retificadas">Generation Subsystem – rectified AC sources</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
 <script>
   window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
                      chtml: { scale: 0.98 } };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<link rel="stylesheet" href="../../../docs/style.css">
 </head>
-<body>
-<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="../../converter_control/docs/index.html">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a><a href="index.html" class="on">Generation system</a></div></div>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="../../gssam/docs/index.html">GSSAM</a>
+  <a href="../../observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="../../converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="index.html" class="on"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../../observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
 
-<header>
+<header class="hero">
   <div class="wrap">
-    <h1>Generation system – rectified AC sources</h1>
-    <p>The converter's AC sources (the engine-driven generator and the grid through a variac) behind a 3-phase diode
-       bridge and the bus capacitor: average models of the bus voltage and its ripple, checked against the switching
-       circuit the converter simulations use.</p>
-    <div class="pills">
-      <span class="pill">3-phase diode bridge</span><span class="pill">Generator · Variac</span>
-      <span class="pill">Average model</span><span class="pill">6f ripple</span>
+    <h1><span lang="en">Generation Subsystem – rectified AC sources</span><span lang="pt-BR">Subsistema de Geração – fontes CA retificadas</span></h1>
+    <p lang="en">The converter's AC sources (the engine-driven generator and the grid through a variac) feed the bus through a
+      three-phase diode bridge and the bus capacitor. This page derives the average models of the bus voltage and its ripple,
+      and checks them against the switching circuit the converter simulations use.</p>
+    <p lang="pt-BR">As fontes CA do conversor (o gerador acionado pelo motor e a rede através de um variac) alimentam o barramento
+      por uma ponte de diodos trifásica e pelo capacitor do barramento. Esta página deduz os modelos médios da tensão do
+      barramento e da sua ondulação, e os compara com o circuito chaveado usado nas simulações do conversor.</p>
+    <div class="stats">
+      <div><b>≈ 82 A</b><span lang="en">generator: the linear model holds up to \(I_{sc}/2\), at every speed</span><span lang="pt-BR">gerador: o modelo linear vale até \(I_{sc}/2\), em qualquer rotação</span></div>
+      <div><b>8.0 kW</b><span lang="en">diode-bridge maximum, at 8400 rpm (11 kW needs an active rectifier)</span><span lang="pt-BR">máximo com a ponte de diodos, a 8400 rpm (11 kW exige um retificador ativo)</span></div>
+      <div><b>0.015 V</b><span lang="en">variac: peak-charging model error, 0 to 180 A</span><span lang="pt-BR">variac: erro do modelo de carga de pico, de 0 a 180 A</span></div>
+      <div><b>12 mF</b><span lang="en">bus capacitor \(C_{LV}\)</span><span lang="pt-BR">capacitor do barramento \(C_{LV}\)</span></div>
     </div>
   </div>
 </header>
 
-<nav><div class="wrap">
-  <a href="#run">Run</a><a href="#bench">Test bench</a><a href="#gendata">Generator data</a><a href="#generator">Generator model</a>
-  <a href="#power">Power capability</a><a href="#variac">Variac</a><a href="#casadi">CasADi plant</a><a href="#files">Files</a><a href="#notes">Notes</a>
-</div></nav>
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#circuit"><span lang="en">The circuit</span><span lang="pt-BR">O circuito</span></a>
+  <a href="#bridge"><span lang="en">1 · Six-pulse bridge</span><span lang="pt-BR">1 · Ponte de seis pulsos</span></a>
+  <a href="#overlap"><span lang="en">2 · Commutation overlap</span><span lang="pt-BR">2 · Sobreposição na comutação</span></a>
+  <a href="#dynamics"><span lang="en">3 · Dynamics and ripple</span><span lang="pt-BR">3 · Dinâmica e ondulação</span></a>
+  <a href="#peak"><span lang="en">4 · Peak charging</span><span lang="pt-BR">4 · Carga de pico</span></a>
+  <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
+  <a href="#generator" class="sub"><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></a>
+  <a href="#power" class="sub"><span lang="en">Power capability</span><span lang="pt-BR">Capacidade de potência</span></a>
+  <a href="#variac" class="sub"><span lang="en">Variac</span><span lang="pt-BR">Variac</span></a>
+  <a href="#casadi" class="sub"><span lang="en">CasADi plant</span><span lang="pt-BR">Planta CasADi</span></a>
+  <a href="#gendata"><span lang="en">Generator data</span><span lang="pt-BR">Dados do gerador</span></a>
+  <a href="#run"><span lang="en">Run the study</span><span lang="pt-BR">Rodar o estudo</span></a>
+  <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
+  <a href="#notes"><span lang="en">Notes</span><span lang="pt-BR">Notas</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
 
 <main>
 
-<section id="run">
-  <h2>Run</h2>
-  <div class="card">
-<pre><code>openProject("Matlab/Conversores.prj")
-run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Simscape runs
-% figures and metrics.csv: generation_system/results/rectifier_&lt;stamp&gt;/</code></pre>
-    <p style="margin:0">Settings at the top of the script: the generator speeds <code>rpms</code> (1800, 3464, 6000, 8400), the variac's
-      no-load bus voltage <code>V_variac</code> (43.9 V), the load-current staircase <code>I_levels</code> (0, then 9 to 180 A in 20
-      steps of 9 A; 180 A is the bench maximum) and the time at each level <code>T_hold</code> (50 ms).</p>
+<!-- ===================================================================== CIRCUIT -->
+<section id="circuit">
+  <h2><span lang="en">The circuit</span><span lang="pt-BR">O circuito</span></h2>
+  <div class="split">
+    <div class="card">
+      <svg class="loopsvg" viewBox="0 0 640 250" role="img" aria-label="Three-phase source with series L and R, diode bridge, bus capacitor and load current">
+        <g class="icon thin">
+          <!-- star-connected source -->
+          <path d="M44,100 H28 V160 H44 M28,130 H44"/>
+          <circle cx="60" cy="100" r="16"/><circle cx="60" cy="130" r="16"/><circle cx="60" cy="160" r="16"/>
+          <path d="M51,100 c3,-8 6,-8 9,0 c3,8 6,8 9,0 M51,130 c3,-8 6,-8 9,0 c3,8 6,8 9,0 M51,160 c3,-8 6,-8 9,0 c3,8 6,8 9,0"/>
+          <!-- series L and R per phase, then to the leg midpoints -->
+          <path d="M76,100 H110 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 H160 l4,-6 l8,12 l8,-12 l8,12 l4,-6 H270"/>
+          <path d="M76,130 H110 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 H160 l4,-6 l8,12 l8,-12 l8,12 l4,-6 H330"/>
+          <path d="M76,160 H110 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 a6,6 0 0 1 12,0 H160 l4,-6 l8,12 l8,-12 l8,12 l4,-6 H390"/>
+          <!-- bridge legs -->
+          <path d="M270,40 V220 M330,40 V220 M390,40 V220"/>
+          <path d="M261,60 H279 M321,60 H339 M381,60 H399 M261,184 H279 M321,184 H339 M381,184 H399"/>
+          <!-- rails, capacitor, load -->
+          <path d="M270,40 H580 M270,220 H580 M480,40 V122 M480,138 V220 M462,122 H498 M462,138 H498"/>
+          <path d="M580,40 V112 M580,148 V220"/><circle cx="580" cy="130" r="18"/>
+        </g>
+        <g class="fillacc">
+          <path d="M261,76 H279 L270,60 Z M321,76 H339 L330,60 Z M381,76 H399 L390,60 Z"/>
+          <path d="M261,200 H279 L270,184 Z M321,200 H339 L330,184 Z M381,200 H399 L390,184 Z"/>
+          <circle cx="270" cy="100" r="3"/><circle cx="330" cy="130" r="3"/><circle cx="390" cy="160" r="3"/>
+          <circle cx="330" cy="40" r="3"/><circle cx="390" cy="40" r="3"/><circle cx="480" cy="40" r="3"/>
+          <circle cx="330" cy="220" r="3"/><circle cx="390" cy="220" r="3"/><circle cx="480" cy="220" r="3"/>
+        </g>
+        <path d="M580,120 V142" class="wire" marker-end="url(#gah)"/>
+        <path d="M420,30 H450" class="wire" marker-end="url(#gah)"/>
+        <defs><marker id="gah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="fillacc"/></marker></defs>
+        <g class="lab">
+          <text x="60" y="76" text-anchor="middle"><tspan class="it">E</tspan>, <tspan class="it">ω</tspan></text>
+          <text x="128" y="84" text-anchor="middle"><tspan class="it">L</tspan><tspan class="sub" dy="6">s</tspan></text>
+          <text x="180" y="84" text-anchor="middle"><tspan class="it">R</tspan><tspan class="sub" dy="6">s</tspan></text>
+          <text x="330" y="242" text-anchor="middle"><tspan class="it">V</tspan><tspan class="sub" dy="6">f</tspan><tspan dy="-6">, </tspan><tspan class="it">R</tspan><tspan class="sub" dy="6">on</tspan></text>
+          <text x="435" y="22" text-anchor="middle"><tspan class="it">i</tspan></text>
+          <text x="508" y="135"><tspan class="it">C</tspan></text>
+          <text x="452" y="70"><tspan class="it">v</tspan> +</text>
+          <text x="606" y="135"><tspan class="it">I</tspan></text>
+        </g>
+      </svg>
+    </div>
+    <div class="card derive">
+      <p lang="en">Three sinusoidal EMFs \(E\) (line-line RMS, angular frequency \(\omega\)) behind the series \(L_s\), \(R_s\) of
+        each phase; six diodes (forward drop \(V_f\), resistance \(R_{on}\)); the bus capacitor \(C\); the converter seen as a load
+        current \(I\). For the generator \(E\) and \(\omega\) both grow with the speed; the variac is a stiff grid:
+        \(L_s = R_s = 0\), 60 Hz.</p>
+      <p lang="pt-BR">Três FEMs senoidais \(E\) (RMS de linha, frequência angular \(\omega\)) atrás de \(L_s\), \(R_s\) em série
+        em cada fase; seis diodos (queda direta \(V_f\), resistência \(R_{on}\)); o capacitor do barramento \(C\); o conversor visto
+        como uma corrente de carga \(I\). No gerador \(E\) e \(\omega\) crescem com a rotação; o variac é uma rede rígida:
+        \(L_s = R_s = 0\), 60 Hz.</p>
+      <p lang="en">Which of two regimes the bridge works in depends on \(L_s\):</p>
+      <p lang="pt-BR">O regime de trabalho da ponte depende de \(L_s\):</p>
+      <ul>
+        <li lang="en"><b>continuous conduction</b> (generator): \(L_s\) keeps the bridge current flowing; the bus sits at the
+          six-pulse average minus a drop proportional to \(I\) (steps 1–3);</li>
+        <li lang="pt-BR"><b>condução contínua</b> (gerador): \(L_s\) mantém a corrente da ponte; o barramento fica na média de
+          seis pulsos menos uma queda proporcional a \(I\) (passos 1–3);</li>
+        <li lang="en"><b>peak charging</b> (variac): without \(L_s\) the diodes conduct in short pulses near each peak and the
+          capacitor discharges in between (step 4).</li>
+        <li lang="pt-BR"><b>carga de pico</b> (variac): sem \(L_s\) os diodos conduzem em pulsos curtos perto de cada pico e o
+          capacitor descarrega entre eles (passo 4).</li>
+      </ul>
+      <p style="margin-bottom:0" lang="en">The switching reference is the converter's own source circuit
+        (<code>simulink/side_circuit.slx</code>) on \(C\) = 12 mF with an ideal current-source load following a staircase,
+        0 then 9 to 180 A in steps of 9 A, 50 ms each (<a href="#run">run</a>).</p>
+      <p style="margin-bottom:0" lang="pt-BR">A referência chaveada é o próprio circuito de fonte do conversor
+        (<code>simulink/side_circuit.slx</code>) sobre \(C\) = 12 mF, com uma carga de corrente ideal em escada, 0 e depois de 9 a
+        180 A em degraus de 9 A, 50 ms cada (<a href="#run">rodar</a>).</p>
+    </div>
   </div>
 </section>
 
-<section id="bench">
-  <h2>Test bench: source, bridge and capacitor, no converter</h2>
-  <div class="card">
-    <p><code>generation_system/models/rectifier_test.slx</code> reuses the converter's own source circuit,
-      <code>simulink/side_circuit.slx</code> (Simscape: 3-phase source with series R–L, diode bridge with
-      \(V_f\), \(R_{on}\), \(G_{off}\)), on the bus capacitor \(C_{LV}\) = 12 mF. The load is an ideal current source following
-      a staircase, so each level shows one point of the static curve \(V(I)\) and each step shows the transient. The generator
-      runs at four speeds (engine idle, the filter study's 43.9 V point, nominal, engine maximum); the variac at the filter study's
-      no-load bus voltage, 43.9 V.</p>
-    <table>
-      <tr><th>Source</th><th class="num">\(E\) (line-line RMS)</th><th class="num">\(f\)</th><th class="num">\(L_s\)</th><th class="num">\(R_s\)</th><th>Data</th></tr>
-      <tr><td>Generator, 1800 / 3464 / 6000 / 8400 rpm</td><td class="num">16.8 / 32.4 / 56.1 / 78.6 V</td><td class="num">150 / 289 / 500 / 700 Hz</td><td class="num">77 µH</td><td class="num">1.94 mΩ</td><td><code>generator.sldd</code> (test report, <a href="#gendata">below</a>)</td></tr>
-      <tr><td>Variac (220 V grid × position)</td><td class="num">32.4 V</td><td class="num">60 Hz</td><td class="num">0</td><td class="num">0</td><td><code>variac.sldd</code> (ideal, as decided)</td></tr>
-    </table>
-    <p style="margin-bottom:0">Diodes (<code>rectifier.sldd</code>): \(V_f\) = 0.965 V, \(R_{on}\) = 3.3 mΩ. Measured per level, over
-      the last whole \(6f\) periods: mean bus voltage, peak to peak, the \(6f\) harmonic and the minimum bridge current
-      (above zero: continuous conduction).</p>
+<!-- ===================================================================== 1 BRIDGE -->
+<section id="bridge">
+  <h2><span class="step">1</span><span lang="en">Six-pulse bridge: the no-load average</span><span lang="pt-BR">Ponte de seis pulsos: a média em vazio</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Which diodes conduct.</b> The top diode with the highest anode and the bottom diode with the lowest
+          cathode conduct, so the bridge output is always the largest of the six line-line voltages
+          \(\pm v_{ab}, \pm v_{bc}, \pm v_{ca}\).</p>
+        <p lang="pt-BR"><b>Quais diodos conduzem.</b> Conduzem o diodo de cima com o anodo mais alto e o de baixo com o catodo mais
+          baixo, então a saída da ponte é sempre a maior das seis tensões de linha \(\pm v_{ab}, \pm v_{bc}, \pm v_{ca}\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Six segments per period.</b> Each line-line voltage \(\sqrt2 E\cos\theta\) is the largest for
+          \(60°\), around its peak: \(\theta \in [-\pi/6, \pi/6]\). The output repeats every \(T_6 = 1/(6f)\).</p>
+        <p lang="pt-BR"><b>Seis trechos por período.</b> Cada tensão de linha \(\sqrt2 E\cos\theta\) é a maior durante \(60°\), em
+          torno do seu pico: \(\theta \in [-\pi/6, \pi/6]\). A saída se repete a cada \(T_6 = 1/(6f)\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Average</b> over one segment, minus the two diodes in the path <a href="#ref1">[1]</a>:</p>
+        <p lang="pt-BR"><b>Média</b> em um trecho, menos os dois diodos no caminho <a href="#ref1">[1]</a>:</p>
+        <div class="eq">\[ \begin{aligned} V_0 &= \frac{3}{\pi}\int_{-\pi/6}^{\pi/6} \sqrt2 E\cos\theta\,d\theta - 2V_f \\
+          &= \frac{3\sqrt2}{\pi}\,E - 2V_f \approx 1.35\,E - 2V_f \end{aligned} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Peak.</b> The output swings between \(\sqrt2 E\cos 30° \) and \(\sqrt2 E\); with nothing to discharge it
+          (\(I = 0\)) the capacitor charges to the peak \(V_{pk} = \sqrt2 E - 2V_f\), 4.7 % above \(V_0\). This is why the
+          simulated no-load bus (43.9 V at 3464 rpm) sits above the continuous-conduction line (41.8 V).</p>
+        <p lang="pt-BR"><b>Pico.</b> A saída oscila entre \(\sqrt2 E\cos 30°\) e \(\sqrt2 E\); sem nada que o descarregue
+          (\(I = 0\)) o capacitor carrega até o pico \(V_{pk} = \sqrt2 E - 2V_f\), 4,7 % acima de \(V_0\). Por isso o barramento em
+          vazio simulado (43,9 V a 3464 rpm) fica acima da reta de condução contínua (41,8 V).</p>
+      </div>
+    </div>
+    <div class="card widget" id="vi">
+      <div class="ctl">
+        <label><span lang="en">generator speed</span><span lang="pt-BR">rotação do gerador</span> <input type="range" id="vi-n" min="1800" max="8400" step="10" value="3464"> <b id="vi-nv"></b></label>
+      </div>
+      <canvas id="vi-canvas" style="height:330px" aria-label="Bus voltage and power against the load current"></canvas>
+      <div class="readout">
+        <div>\(E\) <span lang="en">(line-line)</span><span lang="pt-BR">(linha)</span><b id="vi-e"></b></div>
+        <div>\(f\)<b id="vi-f"></b></div>
+        <div>\(V_0\)<b id="vi-v0"></b></div>
+        <div>\(R_{eq}\)<b id="vi-r"></b></div>
+        <div>\(I_{sc}/2\)<b id="vi-isc"></b></div>
+      </div>
+      <p class="muted" style="margin:8px 0 0"><span lang="en">Continuous-conduction model (steps 1–2) for the generator:
+        bus voltage (blue) and power (orange) against the load current; solid while the overlap is below 60° (\(I < I_{sc}/2\)),
+        dashed past it. At 1800, 3464, 6000 and 8400 rpm the dots are the switching simulation.</span><span lang="pt-BR">Modelo
+        de condução contínua (passos 1–2) do gerador: tensão do barramento (azul) e potência (laranja) contra a corrente de carga;
+        cheio enquanto a sobreposição fica abaixo de 60° (\(I < I_{sc}/2\)), tracejado depois. Em 1800, 3464, 6000 e 8400 rpm os
+        pontos são a simulação chaveada.</span></p>
+    </div>
   </div>
 </section>
 
-<section id="gendata">
-  <h2>Generator data <span class="tag">test report, 20 Feb 2023</span></h2>
-  <div class="card">
-    <p>Source: <a href="../../../Documenta%C3%A7%C3%A3o/Gerador%20Thema/C%C3%B3pia%20de%20Relat%C3%B3rio%20dos%20ensaios%20do%20geradorVersaode20fev2023.docx.pdf">generator test report</a> (<code>Documentação/Gerador Thema/</code>, in Portuguese). The machine is a
-      Thema surface permanent-magnet motor, used as the vehicle's generator; its rotor was reinforced after the magnets came loose at high
-      speed in 2022. Tests in 2023: no-load, short-circuit and load tests at variable speed; heating at constant speed (EMF and
-      resistance against temperature). Model per phase, Y-connected, round rotor (Sebastian, Slemon and Rahman, 1986):</p>
-    <div class="math">\[ \vec E = \vec V + r\,\vec I + jX_s\vec I, \qquad X_s = \omega L_s, \qquad |\vec E| = k\,N \]</div>
-    <table>
-      <tr><th>Parameter</th><th>Report</th><th>Simulation (<code>generator.sldd</code>)</th></tr>
-      <tr><td>EMF constant \(k\)</td><td>5.4 ± 0.1 V/krpm, <b>phase</b> RMS: the line voltage measured at no load ÷ √3 (Fig. 1: 66.5 V line at
-        7100 rpm). The EMF fell 1.8 % in 15 min at no load (magnet heating); taken constant</td><td><code>K_e</code> = 5.4 mV/rpm phase;
-        line-line \(\sqrt3 K_e N\) = 9.35 mV/rpm</td></tr>
-      <tr><td>Resistance \(r\)</td><td>1.94 ± 0.02 mΩ per phase, cold (29.8 °C): half the mean line-line DC value (3.83, 3.93, 3.90 mΩ). The
-        winding reached 63 °C in the no-load heating test (≈ 2.2 mΩ hot, copper)</td><td><code>R</code> = 1.94 mΩ per phase</td></tr>
-      <tr><td>Synchronous inductance \(L_s\)</td><td>77 ± 13 µH per phase, from the load tests (the short-circuit test can only run at low speed:
-        currents above rated). It falls with the current: ≈ 220 µH at 6 A, ≈ 60 µH at 45–70 A; the value at high current was kept, as
-        a constant (the report corrects an earlier 7.7 µH)</td><td><code>L</code> = 77 µH per phase</td></tr>
-      <tr><td>Pole pairs</td><td>not given; its load tests reach ≈ 580 Hz, its speeds ≈ 7000 rpm</td><td>5 (from the earlier project data)</td></tr>
-      <tr><td>Nominal speed, rated current</td><td>6000 rpm, 100 A</td><td>–</td></tr>
-    </table>
-    <div class="callout warn" style="margin-bottom:0"><b>Fixed 2026-12-07: the EMF was √3 too low</b>
-      Until then the simulations took \(K_e\) as the line-line RMS EMF, so every generator run had √3 too little EMF for its speed:
-      the filter study's "generator at 6000 rpm" (43.9 V no load) was in fact the machine at 3464 rpm. The runs keep 43.9 V; the
-      speed (<code>converter_params</code>) is now 3464 rpm, 289 Hz. Results made before the fix (filter study, current control)
-      used 500 Hz with the same voltage: the ripple frequency and the reactance drop differ.</div>
+<!-- ===================================================================== 2 OVERLAP -->
+<section id="overlap">
+  <h2><span class="step">2</span><span lang="en">Commutation overlap: a lossless resistance</span><span lang="pt-BR">Sobreposição na comutação: uma resistência sem perdas</span></h2>
+  <p class="lead" lang="en">With \(L_s\) the current cannot jump from one phase to the next: for a while both conduct, and the
+    bus loses part of a segment. That loss is proportional to the current, so it acts as a resistance.</p>
+  <p class="lead" lang="pt-BR">Com \(L_s\) a corrente não salta de uma fase para a próxima: por um tempo as duas conduzem, e o
+    barramento perde parte de um trecho. Essa perda é proporcional à corrente, então age como uma resistência.</p>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>During the overlap</b> phases \(a\) (outgoing) and \(b\) (incoming) are both connected to the top rail through
+          their \(L_s\), and their currents add to \(I\): \(i_a + i_b = I\). The voltage \(v_{ba} = e_b - e_a\) drives the
+          transfer through both inductances:</p>
+        <p lang="pt-BR"><b>Durante a sobreposição</b> as fases \(a\) (saindo) e \(b\) (entrando) estão ligadas ao trilho de cima
+          pelas suas \(L_s\), e as correntes somam \(I\): \(i_a + i_b = I\). A tensão \(v_{ba} = e_b - e_a\) faz a transferência
+          pelas duas indutâncias:</p>
+        <div class="eq">\[ v_{ba} = 2L_s\,\frac{di_b}{dt} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The rail sits halfway</b> between \(e_a\) and \(e_b\) (the two \(L_s\) divide \(v_{ba}\) equally), so the
+          bus loses \(v_{ba}/2\) during the overlap. The lost volt-seconds per commutation, while \(i_b\) goes from 0 to \(I\):</p>
+        <p lang="pt-BR"><b>O trilho fica no meio</b> entre \(e_a\) e \(e_b\) (as duas \(L_s\) dividem \(v_{ba}\) igualmente), então
+          o barramento perde \(v_{ba}/2\) durante a sobreposição. Os volt-segundos perdidos por comutação, enquanto \(i_b\) vai de 0 a
+          \(I\):</p>
+        <div class="eq">\[ \int \frac{v_{ba}}{2}\,dt = L_s \int_0^{I} di_b = L_s I \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Six commutations per period</b> \(2\pi/\omega\): the mean drop is \(6 L_s I\,\omega/(2\pi)\). Add the
+          resistances of the path (two phases, two diodes) <a href="#ref1">[1]</a>:</p>
+        <p lang="pt-BR"><b>Seis comutações por período</b> \(2\pi/\omega\): a queda média é \(6 L_s I\,\omega/(2\pi)\). Some as
+          resistências do caminho (duas fases, dois diodos) <a href="#ref1">[1]</a>:</p>
+        <div class="eq">\[ V = V_0 - R_{eq}\,I, \qquad R_{eq} = \frac{3\omega L_s}{\pi} + 2R_s + 2R_{on} \]</div>
+        <p lang="en">The \(3\omega L_s/\pi\) term dissipates nothing: the voltage is lost, not the energy. At 3464 rpm it is 0.133 Ω of
+          the 0.144 Ω total.</p>
+        <p lang="pt-BR">O termo \(3\omega L_s/\pi\) não dissipa nada: perde-se tensão, não energia. A 3464 rpm ele é 0,133 Ω dos
+          0,144 Ω do total.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Where it stops.</b> The overlap angle \(\mu\) grows with the current,
+          \(\cos\mu = 1 - 2\omega L_s I/(\sqrt2 E)\). At \(\mu = 60°\) one commutation starts before the previous one ends (mode II):</p>
+        <p lang="pt-BR"><b>Onde para de valer.</b> O ângulo de sobreposição \(\mu\) cresce com a corrente,
+          \(\cos\mu = 1 - 2\omega L_s I/(\sqrt2 E)\). Em \(\mu = 60°\) uma comutação começa antes de a anterior terminar (modo II):</p>
+        <div class="eq">\[ I = \frac{I_{sc}}{2}, \qquad I_{sc} = \frac{\sqrt2 E}{2\omega L_s} \]</div>
+        <p lang="en">For a generator \(E \propto \omega\), so \(I_{sc}\) is the same at every speed: ≈ 164 A, and the linear law holds
+          up to ≈ 82 A. Past it (modes II and III, not modelled) the bus falls to zero near \(2I_{sc}/\sqrt3\).</p>
+        <p lang="pt-BR">Num gerador \(E \propto \omega\), então \(I_{sc}\) é o mesmo em qualquer rotação: ≈ 164 A, e a lei linear
+          vale até ≈ 82 A. Depois disso (modos II e III, não modelados) o barramento cai a zero perto de \(2I_{sc}/\sqrt3\).</p>
+      </div>
+    </div>
+    <div class="card derive" style="counter-reset: step 4">
+      <div class="st">
+        <p lang="en"><b>Low currents.</b> The bridge current carries a \(6f\) ripple (step 3). Below the current where that ripple
+          reaches the mean, the bridge conducts in pulses and the bus rises from the line toward the peak \(V_{pk}\):</p>
+        <p lang="pt-BR"><b>Correntes baixas.</b> A corrente da ponte tem uma ondulação em \(6f\) (passo 3). Abaixo da corrente em que
+          essa ondulação alcança a média, a ponte conduz em pulsos e o barramento sobe da reta em direção ao pico \(V_{pk}\):</p>
+        <div class="eq">\[ I_{crit} \approx \frac{(2/35)\,V_0}{6\omega L_{eq}\,\big|1 - 1/\big((6\omega)^2 L_{eq} C\big)\big|} \]</div>
+        <p lang="en">For the generator it is ≈ 1.4 A: the model covers the whole useful range between \(I_{crit}\) and \(I_{sc}/2\).</p>
+        <p lang="pt-BR">No gerador é ≈ 1,4 A: o modelo cobre toda a faixa útil entre \(I_{crit}\) e \(I_{sc}/2\).</p>
+      </div>
+      <div class="callout"><b><span lang="en">The same drop, seen from the machine</span><span lang="pt-BR">A mesma queda, vista da máquina</span></b>
+        <span lang="en">Per phase the generator is \(\vec E = \vec V + r\vec I + jX_s\vec I\) (<a href="#gendata">data</a>): the
+          reactive drop \(X_s I\) grows with both the speed and the current. The bridge turns it into the DC resistance
+          \(3\omega L_s/\pi\), which is why the bridge's best current does not grow with the speed (<a href="#power">power</a>).</span>
+        <span lang="pt-BR">Por fase o gerador é \(\vec E = \vec V + r\vec I + jX_s\vec I\) (<a href="#gendata">dados</a>): a queda
+          reativa \(X_s I\) cresce com a rotação e com a corrente. A ponte a transforma na resistência CC \(3\omega L_s/\pi\), e por
+          isso a melhor corrente da ponte não cresce com a rotação (<a href="#power">potência</a>).</span></div>
+    </div>
   </div>
+</section>
+
+<!-- ===================================================================== 3 DYNAMICS -->
+<section id="dynamics">
+  <h2><span class="step">3</span><span lang="en">Dynamics and the \(6f\) ripple</span><span lang="pt-BR">Dinâmica e a ondulação em \(6f\)</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Average dynamics.</b> Two phases are always in the path, so the bridge current sees \(L_{eq} = 2L_s\). The
+          diodes block a negative current:</p>
+        <p lang="pt-BR"><b>Dinâmica média.</b> Sempre há duas fases no caminho, então a corrente da ponte vê \(L_{eq} = 2L_s\). Os
+          diodos bloqueiam corrente negativa:</p>
+        <div class="eq">\[ L_{eq}\frac{di}{dt} = V_0 - R_{eq}\,i - v, \qquad C\frac{dv}{dt} = i - I, \qquad i \ge 0 \]</div>
+        <p lang="en">This is the CasADi plant's model of the generator (<a href="#casadi">below</a>).</p>
+        <p lang="pt-BR">Este é o modelo do gerador na planta CasADi (<a href="#casadi">abaixo</a>).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Harmonic of the six-pulse wave.</b> The segment \(\sqrt2E\cos\theta\), \(|\theta| \le \pi/6\), repeated
+          every \(60°\), has harmonics only at \(6k\) times the line frequency; the first one has the amplitude <a href="#ref1">[1]</a></p>
+        <p lang="pt-BR"><b>Harmônico da onda de seis pulsos.</b> O trecho \(\sqrt2E\cos\theta\), \(|\theta| \le \pi/6\), repetido a
+          cada \(60°\), só tem harmônicos em \(6k\) vezes a frequência da linha; o primeiro tem a amplitude <a href="#ref1">[1]</a></p>
+        <div class="eq">\[ V_6 = \frac{2}{6^2 - 1}\,V_0 = \frac{2}{35}\,V_0 \quad\text{(no overlap)} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Filtered by \(L_{eq}\)–\(C\)</b> (a voltage divider at \(6\omega\)), peak to peak:</p>
+        <p lang="pt-BR"><b>Filtrado por \(L_{eq}\)–\(C\)</b> (um divisor de tensão em \(6\omega\)), pico a pico:</p>
+        <div class="eq">\[ \Delta V_{pp} \approx \frac{2\cdot\frac{2}{35}\,V_0}{\big|1 - (6\omega)^2 L_{eq} C\big|} \]</div>
+        <p lang="en">It gives 22 mV at 3464 rpm; the simulation shows 37–130 mV at 1.7 kHz: the overlap notches, left out of
+          \(V_6\), add ripple as the current grows.</p>
+        <p lang="pt-BR">Dá 22 mV a 3464 rpm; a simulação mostra 37–130 mV em 1,7 kHz: os entalhes da sobreposição, fora de \(V_6\),
+          aumentam a ondulação com a corrente.</p>
+      </div>
+    </div>
+    <div class="card derive" style="counter-reset: step 3">
+      <div class="st">
+        <p lang="en"><b>Without inductance</b> the divider is gone, and the ripple is set by the capacitor alone: discharged by
+          \(I\) for at most a whole \(T_6\),</p>
+        <p lang="pt-BR"><b>Sem indutância</b> o divisor some, e só o capacitor define a ondulação: descarregado por \(I\) durante no
+          máximo um \(T_6\) inteiro,</p>
+        <div class="eq">\[ \Delta V_{pp} \le \frac{I}{6fC} \]</div>
+        <p lang="en">a bound, 7× too high for the variac: the next pulse catches the capacitor long before the end of \(T_6\).
+          Step 4 finds where.</p>
+        <p lang="pt-BR">um limite, 7× alto demais para o variac: o pulso seguinte alcança o capacitor muito antes do fim de \(T_6\).
+          O passo 4 encontra onde.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== 4 PEAK -->
+<section id="peak">
+  <h2><span class="step">4</span><span lang="en">Peak charging from an ideal source</span><span lang="pt-BR">Carga de pico a partir de uma fonte ideal</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Follow the envelope.</b> From a pulse peak \(V_{pk}\) the capacitor stays on the falling envelope
+          \(\sqrt2E\cos\omega\tau - 2V_f\) while the envelope falls slower than the load discharges it, \(I/C\):</p>
+        <p lang="pt-BR"><b>Seguir a envoltória.</b> A partir do pico \(V_{pk}\) de um pulso o capacitor fica na envoltória
+          descendente \(\sqrt2E\cos\omega\tau - 2V_f\) enquanto ela cai mais devagar do que a carga o descarrega, \(I/C\):</p>
+        <div class="eq">\[ \sqrt2 E\,\omega\sin\omega\tau \le \frac{I}{C} \;\Rightarrow\; \sin\omega\tau_1 = \frac{I}{C\sqrt2 E\omega},
+          \]
+          \[ v_1 = \sqrt2E\cos\omega\tau_1 - 2V_f \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Discharge linearly</b> from \(v_1\) until the next segment's rising envelope (shifted by \(T_6\)) catches it
+          up at \(t_d\):</p>
+        <p lang="pt-BR"><b>Descarregar linearmente</b> a partir de \(v_1\) até a envoltória subindo do trecho seguinte (deslocada de
+          \(T_6\)) alcançá-lo em \(t_d\):</p>
+        <div class="eq">\[ \sqrt2 E \cos\big(\omega (t_d - T_6)\big) - 2V_f = v_1 - \frac{I\,(t_d - \tau_1)}{C} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Mean and ripple.</b> The mean is the average of that waveform over \(T_6\), the ripple its peak to peak
+          (<code>common/rectifier_peak_ideal.m</code>). The conduction path's drop \(2R_{on}I\) is subtracted.</p>
+        <p lang="pt-BR"><b>Média e ondulação.</b> A média é a média dessa forma de onda em \(T_6\), a ondulação o seu pico a pico
+          (<code>common/rectifier_peak_ideal.m</code>). Subtrai-se a queda do caminho de condução \(2R_{on}I\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Continuous conduction.</b> The envelope falls fastest at the end of its segment, \(\omega\tau = \pi/6\),
+          with the slope \(\sqrt2E\omega/2\). If \(I/C\) exceeds it, the capacitor never leaves the envelope:</p>
+        <p lang="pt-BR"><b>Condução contínua.</b> A envoltória cai mais rápido no fim do seu trecho, \(\omega\tau = \pi/6\), com
+          inclinação \(\sqrt2E\omega/2\). Se \(I/C\) passa disso, o capacitor nunca sai da envoltória:</p>
+        <div class="eq">\[ I \ge \frac{C\sqrt2 E\omega}{2} \;\Rightarrow\; V = \frac{3\sqrt2}{\pi}E - 2V_f - 2R_{on} I \]</div>
+        <p lang="en">For the variac at 43.9 V: 104 A (the simulation changes between 90 and 99 A).</p>
+        <p lang="pt-BR">Para o variac em 43,9 V: 104 A (a simulação muda entre 90 e 99 A).</p>
+      </div>
+    </div>
+    <div class="card derive">
+      <p lang="en"><b>Two simpler forms</b>, shown in the results for comparison:</p>
+      <p lang="pt-BR"><b>Duas formas mais simples</b>, mostradas nos resultados para comparação:</p>
+      <ul style="margin-bottom:0">
+        <li lang="en">\(V_{pk} - \frac{I}{12fC}\): the capacitor discharges for the whole \(T_6\) (mean of the bound above);</li>
+        <li lang="pt-BR">\(V_{pk} - \frac{I}{12fC}\): o capacitor descarrega durante o \(T_6\) inteiro (média do limite acima);</li>
+        <li lang="en">resistive: the mean pulse current through \(2R_{on}\) at a constant bus voltage (the CasADi plant until 2026-12-07).</li>
+        <li lang="pt-BR">resistivo: a corrente média dos pulsos através de \(2R_{on}\) com tensão do barramento constante (a planta CasADi até 07/12/2026).</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== RESULTS -->
+<section id="results">
+  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/rectifier_20261207_205650</span></h2>
+  <table>
+    <tr><th><span lang="en">Source</span><span lang="pt-BR">Fonte</span></th><th><span lang="en">Model that fits</span><span lang="pt-BR">Modelo que se ajusta</span></th><th><span lang="en">Mean voltage error</span><span lang="pt-BR">Erro da tensão média</span></th><th><span lang="en">Ripple</span><span lang="pt-BR">Ondulação</span></th></tr>
+    <tr><td><span lang="en">Generator</span><span lang="pt-BR">Gerador</span> (\(L_s\) = 77 µH, 1800–8400 rpm, 150–700 Hz)</td>
+      <td><span lang="en">continuous conduction, from ≈ 1.4 A to \(I_{sc}/2\) ≈ 82 A</span><span lang="pt-BR">condução contínua, de ≈ 1,4 A a \(I_{sc}/2\) ≈ 82 A</span></td>
+      <td><span lang="en">≤ 0.23 / 0.31 / 0.45 / 0.64 V from 9 to 54 A (1800 / 3464 / 6000 / 8400 rpm); up to 0.9 / 1.5 / 2.3 / 3.1 V low in mode II (63–126 A)</span><span lang="pt-BR">≤ 0,23 / 0,31 / 0,45 / 0,64 V de 9 a 54 A (1800 / 3464 / 6000 / 8400 rpm); até 0,9 / 1,5 / 2,3 / 3,1 V abaixo no modo II (63–126 A)</span></td>
+      <td><span lang="en">37–130 mV pp at 1.7 kHz; the \(L\)–\(C\) formula gives 22 mV</span><span lang="pt-BR">37–130 mV pp em 1,7 kHz; a fórmula \(L\)–\(C\) dá 22 mV</span></td></tr>
+    <tr><td><span lang="en">Variac (ideal: \(L = R = 0\), 60 Hz)</span><span lang="pt-BR">Variac (ideal: \(L = R = 0\), 60 Hz)</span></td>
+      <td><span lang="en">peak charging, ideal source, minus \(2R_{on}I\)</span><span lang="pt-BR">carga de pico, fonte ideal, menos \(2R_{on}I\)</span></td>
+      <td><span lang="en">≤ 0.015 V from 0 to 180 A</span><span lang="pt-BR">≤ 0,015 V de 0 a 180 A</span></td>
+      <td><span lang="en">model 4–9 % high; \(I/(6fC)\) up to 7× too high</span><span lang="pt-BR">modelo 4–9 % acima; \(I/(6fC)\) até 7× alto demais</span></td></tr>
+  </table>
+  <p lang="en">The dynamic models follow the simulated \(1/(6f)\) mean through every step.</p>
+  <p lang="pt-BR">Os modelos dinâmicos seguem a média simulada em \(1/(6f)\) em todos os degraus.</p>
 </section>
 
 <section id="generator">
-  <h2>Generator: average model vs simulation, four speeds</h2>
-  <div class="grid g2">
-    <div class="card">
-      <h3 style="margin-top:0">Continuous conduction <span class="tag">needs \(L_s\)</span></h3>
-      <p>The classic 6-pulse bridge with commutation overlap: the overlap acts as a lossless resistance.</p>
-      <div class="math">\[ V = V_0 - R_{eq}\, I, \qquad V_0 = \frac{3\sqrt2}{\pi} E - 2V_f, \qquad
-        R_{eq} = \frac{3\omega L_s}{\pi} + 2R_s + 2R_{on} \]</div>
-      <p>Dynamics (\(L_{eq} = 2L_s\), the diodes block a negative current):</p>
-      <div class="math">\[ L_{eq}\frac{di}{dt} = V_0 - R_{eq}\, i - v, \qquad C\frac{dv}{dt} = i - I, \qquad i \ge 0 \]</div>
-      <p style="margin-bottom:0">Below the critical current, where the \(6f\) current ripple reaches the mean,
-        \(I_{crit} \approx \frac{(2/35)\,V_0}{6\omega L_{eq}\,|1 - 1/((6\omega)^2 L_{eq} C)|}\), the bridge conducts in pulses and
-        the voltage rises toward the peak \(\sqrt2 E - 2V_f\). The linear law holds while the commutation overlap stays below 60°,
-        up to \(I_{sc}/2\), with \(I_{sc} = \sqrt2 E/(2\omega L_s)\) the DC short-circuit current (independent of the speed for a
-        generator); past it (modes II, III, not modelled) the bus falls to zero near \(2I_{sc}/\sqrt3\).</p>
-    </div>
-    <div class="card">
-      <h3 style="margin-top:0">Ripple when \(L_s\) dominates</h3>
-      <p style="margin-bottom:0">The 6-pulse voltage carries a \(6f\) harmonic of \(\frac{2}{35}V_0\) (no overlap), filtered by
-        \(L_{eq}\)–\(C\): \(\;\Delta V_{pp} \approx \dfrac{2\cdot\frac{2}{35}\,V_0}{|1 - (6\omega)^2 L_{eq} C|}\).</p>
-    </div>
+  <h3><span lang="en">Generator: four speeds</span><span lang="pt-BR">Gerador: quatro rotações</span></h3>
+  <div class="split">
+    <figure style="margin:0"><img src="img/rectifier_generator_summary.png" alt="Generator: bus voltage and power against the load current at four speeds">
+      <figcaption><span lang="en">Mean bus voltage and power at each load level (markers: simulation; dashed: continuous
+        conduction). The maximum power sits at ≈ 126 A at every speed.</span><span lang="pt-BR">Tensão média do barramento e
+        potência em cada nível de carga (marcadores: simulação; tracejado: condução contínua). A potência máxima fica em ≈ 126 A
+        em qualquer rotação.</span></figcaption></figure>
+    <div class="callout ok"><b><span lang="en">Continuous conduction fits up to the 60° overlap (≈ 82 A) at every speed</span><span lang="pt-BR">A condução contínua se ajusta até a sobreposição de 60° (≈ 82 A) em qualquer rotação</span></b>
+      <span lang="en">Within 0.23 / 0.31 / 0.45 / 0.64 V (below 1 %) from 9 to 54 A. Past \(I_{sc}/2\) the simulation is up to
+        0.9 / 1.5 / 2.3 / 3.1 V above the linear model (63–126 A), then falls steeply toward \(I_{sc}\) ≈ 164 A, the same at every
+        speed. Below ≈ 1.4 A the bridge conducts in pulses and the bus rises to the peak \(\sqrt2 E - 2V_f\).</span>
+      <span lang="pt-BR">Dentro de 0,23 / 0,31 / 0,45 / 0,64 V (abaixo de 1 %) de 9 a 54 A. Depois de \(I_{sc}/2\) a simulação fica até
+        0,9 / 1,5 / 2,3 / 3,1 V acima do modelo linear (63–126 A), e depois cai rápido em direção a \(I_{sc}\) ≈ 164 A, o mesmo em
+        qualquer rotação. Abaixo de ≈ 1,4 A a ponte conduz em pulsos e o barramento sobe ao pico \(\sqrt2 E - 2V_f\).</span></div>
   </div>
-  <div class="callout ok"><b>Continuous conduction fits up to the 60° overlap (≈ 82 A) at every speed</b>
-    Within 0.23 / 0.31 / 0.45 / 0.64 V (1800 / 3464 / 6000 / 8400 rpm, below 1 %) from 9 to 54 A. Past \(I_{sc}/2\) ≈ 82 A the overlap
-    reaches 60° (mode II): the simulation is up to 0.9 / 1.5 / 2.3 / 3.1 V above the linear model (63–126 A), then falls steeply
-    toward the DC short-circuit current \(I_{sc} = \sqrt2 E/(2\omega L_s)\) ≈ 164 A, the same at every speed (modes II/III not
-    modelled). Below ≈ 1.4 A the bridge conducts in pulses and the bus rises to the peak \(\sqrt2 E - 2V_f\).</div>
-  <figure><img src="img/rectifier_generator_summary.png" alt="Generator: bus voltage and power against the load current at four speeds">
-    <figcaption>Mean bus voltage and power at each load level (markers: simulation; dashed: continuous conduction). The maximum power
-      sits at ≈ 126 A at every speed: 1.4 / 3.1 / 5.6 / 8.0 kW at 1800 / 3464 / 6000 / 8400 rpm.</figcaption></figure>
-  <h3>Each speed</h3>
+  <h4><span lang="en">Each speed</span><span lang="pt-BR">Cada rotação</span></h4>
   <div class="switch" data-key="rpm"><button data-value="1800">1800 rpm</button><button data-value="3464" class="on">3464 rpm</button><button data-value="6000">6000 rpm</button><button data-value="8400">8400 rpm</button></div>
-  <table data-show="rpm=1800" style="display:none">
-    <tr><th class="num">I [A]</th><th class="num">V simulation [V]</th><th class="num">V cont. conduction [V]</th><th class="num">P simulation [kW]</th><th class="num">P model [kW]</th><th class="num">pp simulation [mV]</th><th class="num">pp \(L\)–\(C\) formula [mV]</th><th class="num">min bridge current [A]</th></tr>
+  <div class="split r60">
+    <figure style="margin:0"><img src="img/rectifier_generator_3464rpm.png" data-src="img/rectifier_generator_{rpm}rpm.png" alt="Generator: bus voltage, power and currents through the load staircase">
+      <figcaption><span lang="en">Top: bus voltage (gray: simulation, black: its mean over \(1/(6f)\), dashed: the
+        continuous-conduction model); middle: power; bottom: bridge and load current.</span><span lang="pt-BR">Em cima: tensão do
+        barramento (cinza: simulação, preto: a sua média em \(1/(6f)\), tracejado: o modelo de condução contínua); meio: potência;
+        embaixo: corrente da ponte e da carga.</span></figcaption></figure>
+    <div>
+<table data-show="rpm=1800" style="display:none">
+    <tr><th class="num">I [A]</th><th class="num"><span lang="en">V simulation [V]</span><span lang="pt-BR">V simulação [V]</span></th><th class="num"><span lang="en">V cont. conduction [V]</span><span lang="pt-BR">V cond. contínua [V]</span></th><th class="num"><span lang="en">P simulation [kW]</span><span lang="pt-BR">P simulação [kW]</span></th><th class="num"><span lang="en">P model [kW]</span><span lang="pt-BR">P modelo [kW]</span></th><th class="num"><span lang="en">pp simulation [mV]</span><span lang="pt-BR">pp simulação [mV]</span></th><th class="num"><span lang="en">pp \(L\)–\(C\) formula [mV]</span><span lang="pt-BR">pp fórmula \(L\)–\(C\) [mV]</span></th><th class="num"><span lang="en">min bridge current [A]</span><span lang="pt-BR">corrente mín. da ponte [A]</span></th></tr>
     <tr><td class="num">0</td><td class="num">21.88</td><td class="num">20.81</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">2</td><td class="num">41</td><td class="num">0.0</td></tr>
     <tr><td class="num">9</td><td class="num">20.00</td><td class="num">20.09</td><td class="num">0.18</td><td class="num">0.18</td><td class="num">77</td><td class="num">41</td><td class="num">5.6</td></tr>
     <tr><td class="num">18</td><td class="num">19.26</td><td class="num">19.37</td><td class="num">0.35</td><td class="num">0.35</td><td class="num">75</td><td class="num">41</td><td class="num">14.1</td></tr>
@@ -151,8 +426,8 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
     <tr><td class="num">171</td><td class="num">3.32</td><td class="num">7.16</td><td class="num">0.57</td><td class="num">1.22</td><td class="num">331</td><td class="num">41</td><td class="num">155.3</td></tr>
     <tr><td class="num">180</td><td class="num">-0.69</td><td class="num">6.45</td><td class="num">-0.13</td><td class="num">1.16</td><td class="num">825</td><td class="num">41</td><td class="num">162.7</td></tr>
   </table>
-  <table data-show="rpm=3464">
-    <tr><th class="num">I [A]</th><th class="num">V simulation [V]</th><th class="num">V cont. conduction [V]</th><th class="num">P simulation [kW]</th><th class="num">P model [kW]</th><th class="num">pp simulation [mV]</th><th class="num">pp \(L\)–\(C\) formula [mV]</th><th class="num">min bridge current [A]</th></tr>
+<table data-show="rpm=3464">
+    <tr><th class="num">I [A]</th><th class="num"><span lang="en">V simulation [V]</span><span lang="pt-BR">V simulação [V]</span></th><th class="num"><span lang="en">V cont. conduction [V]</span><span lang="pt-BR">V cond. contínua [V]</span></th><th class="num"><span lang="en">P simulation [kW]</span><span lang="pt-BR">P simulação [kW]</span></th><th class="num"><span lang="en">P model [kW]</span><span lang="pt-BR">P modelo [kW]</span></th><th class="num"><span lang="en">pp simulation [mV]</span><span lang="pt-BR">pp simulação [mV]</span></th><th class="num"><span lang="en">pp \(L\)–\(C\) formula [mV]</span><span lang="pt-BR">pp fórmula \(L\)–\(C\) [mV]</span></th><th class="num"><span lang="en">min bridge current [A]</span><span lang="pt-BR">corrente mín. da ponte [A]</span></th></tr>
     <tr><td class="num">0</td><td class="num">43.89</td><td class="num">41.82</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">4</td><td class="num">22</td><td class="num">0.0</td></tr>
     <tr><td class="num">9</td><td class="num">40.35</td><td class="num">40.53</td><td class="num">0.36</td><td class="num">0.36</td><td class="num">37</td><td class="num">22</td><td class="num">5.7</td></tr>
     <tr><td class="num">18</td><td class="num">38.99</td><td class="num">39.23</td><td class="num">0.70</td><td class="num">0.71</td><td class="num">39</td><td class="num">22</td><td class="num">14.1</td></tr>
@@ -175,8 +450,8 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
     <tr><td class="num">171</td><td class="num">9.28</td><td class="num">17.23</td><td class="num">1.59</td><td class="num">2.95</td><td class="num">339</td><td class="num">22</td><td class="num">155.1</td></tr>
     <tr><td class="num">180</td><td class="num">1.98</td><td class="num">15.93</td><td class="num">0.36</td><td class="num">2.87</td><td class="num">1525</td><td class="num">22</td><td class="num">162.5</td></tr>
   </table>
-  <table data-show="rpm=6000" style="display:none">
-    <tr><th class="num">I [A]</th><th class="num">V simulation [V]</th><th class="num">V cont. conduction [V]</th><th class="num">P simulation [kW]</th><th class="num">P model [kW]</th><th class="num">pp simulation [mV]</th><th class="num">pp \(L\)–\(C\) formula [mV]</th><th class="num">min bridge current [A]</th></tr>
+<table data-show="rpm=6000" style="display:none">
+    <tr><th class="num">I [A]</th><th class="num"><span lang="en">V simulation [V]</span><span lang="pt-BR">V simulação [V]</span></th><th class="num"><span lang="en">V cont. conduction [V]</span><span lang="pt-BR">V cond. contínua [V]</span></th><th class="num"><span lang="en">P simulation [kW]</span><span lang="pt-BR">P simulação [kW]</span></th><th class="num"><span lang="en">P model [kW]</span><span lang="pt-BR">P modelo [kW]</span></th><th class="num"><span lang="en">pp simulation [mV]</span><span lang="pt-BR">pp simulação [mV]</span></th><th class="num"><span lang="en">pp \(L\)–\(C\) formula [mV]</span><span lang="pt-BR">pp fórmula \(L\)–\(C\) [mV]</span></th><th class="num"><span lang="en">min bridge current [A]</span><span lang="pt-BR">corrente mín. da ponte [A]</span></th></tr>
     <tr><td class="num">0</td><td class="num">77.43</td><td class="num">73.86</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0</td><td class="num">13</td><td class="num">0.0</td></tr>
     <tr><td class="num">9</td><td class="num">71.37</td><td class="num">71.68</td><td class="num">0.64</td><td class="num">0.65</td><td class="num">23</td><td class="num">13</td><td class="num">5.7</td></tr>
     <tr><td class="num">18</td><td class="num">69.06</td><td class="num">69.51</td><td class="num">1.24</td><td class="num">1.25</td><td class="num">22</td><td class="num">13</td><td class="num">14.1</td></tr>
@@ -199,8 +474,8 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
     <tr><td class="num">171</td><td class="num">18.70</td><td class="num">32.56</td><td class="num">3.20</td><td class="num">5.57</td><td class="num">963</td><td class="num">13</td><td class="num">154.7</td></tr>
     <tr><td class="num">180</td><td class="num">7.45</td><td class="num">30.39</td><td class="num">1.34</td><td class="num">5.47</td><td class="num">3082</td><td class="num">13</td><td class="num">161.3</td></tr>
   </table>
-  <table data-show="rpm=8400" style="display:none">
-    <tr><th class="num">I [A]</th><th class="num">V simulation [V]</th><th class="num">V cont. conduction [V]</th><th class="num">P simulation [kW]</th><th class="num">P model [kW]</th><th class="num">pp simulation [mV]</th><th class="num">pp \(L\)–\(C\) formula [mV]</th><th class="num">min bridge current [A]</th></tr>
+<table data-show="rpm=8400" style="display:none">
+    <tr><th class="num">I [A]</th><th class="num"><span lang="en">V simulation [V]</span><span lang="pt-BR">V simulação [V]</span></th><th class="num"><span lang="en">V cont. conduction [V]</span><span lang="pt-BR">V cond. contínua [V]</span></th><th class="num"><span lang="en">P simulation [kW]</span><span lang="pt-BR">P simulação [kW]</span></th><th class="num"><span lang="en">P model [kW]</span><span lang="pt-BR">P modelo [kW]</span></th><th class="num"><span lang="en">pp simulation [mV]</span><span lang="pt-BR">pp simulação [mV]</span></th><th class="num"><span lang="en">pp \(L\)–\(C\) formula [mV]</span><span lang="pt-BR">pp fórmula \(L\)–\(C\) [mV]</span></th><th class="num"><span lang="en">min bridge current [A]</span><span lang="pt-BR">corrente mín. da ponte [A]</span></th></tr>
     <tr><td class="num">0</td><td class="num">109.18</td><td class="num">104.17</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0</td><td class="num">9</td><td class="num">0.0</td></tr>
     <tr><td class="num">9</td><td class="num">100.73</td><td class="num">101.17</td><td class="num">0.91</td><td class="num">0.91</td><td class="num">63</td><td class="num">9</td><td class="num">5.6</td></tr>
     <tr><td class="num">18</td><td class="num">97.52</td><td class="num">98.16</td><td class="num">1.76</td><td class="num">1.77</td><td class="num">20</td><td class="num">9</td><td class="num">14.0</td></tr>
@@ -223,70 +498,83 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
     <tr><td class="num">171</td><td class="num">28.10</td><td class="num">47.08</td><td class="num">4.80</td><td class="num">8.05</td><td class="num">1896</td><td class="num">9</td><td class="num">153.9</td></tr>
     <tr><td class="num">180</td><td class="num">13.70</td><td class="num">44.07</td><td class="num">2.47</td><td class="num">7.93</td><td class="num">4549</td><td class="num">9</td><td class="num">160.6</td></tr>
   </table>
-  <figure style="margin-top:14px"><img src="img/rectifier_generator_3464rpm.png" data-src="img/rectifier_generator_{rpm}rpm.png" alt="Generator: bus voltage, power and currents through the load staircase">
-    <figcaption>Top: bus voltage (gray: simulation, black: its mean over \(1/(6f)\), dashed: the continuous-conduction model);
-      middle: power (mean bus voltage × load current); bottom: bridge and load current.</figcaption></figure>
+    </div>
+  </div>
 </section>
 
 <section id="power">
-  <h2>Power capability: can it reach 11 kW?</h2>
-  <div class="grid g2">
+  <h3><span lang="en">Power capability: can it reach 11 kW?</span><span lang="pt-BR">Capacidade de potência: chega a 11 kW?</span></h3>
+  <div class="split">
     <div class="card">
-      <h3 style="margin-top:0">Diode bridge (this circuit): no, ≈ 8 kW at 8400 rpm</h3>
-      <p>The reactance and the EMF both grow with the speed, so the bridge's best current stays at ≈ 126 A DC (≈ 98 A RMS per phase,
-        the rated current) and the power grows only with the speed (simulation, same bench):</p>
+      <h4 style="margin-top:0"><span lang="en">Diode bridge (this circuit): no, ≈ 8 kW at 8400 rpm</span><span lang="pt-BR">Ponte de diodos (este circuito): não, ≈ 8 kW a 8400 rpm</span></h4>
+      <p lang="en">The reactance and the EMF both grow with the speed, so the bridge's best current stays at ≈ 126 A DC (≈ 98 A RMS
+        per phase, the rated current) and the power grows only with the speed:</p>
+      <p lang="pt-BR">A reatância e a FEM crescem com a rotação, então a melhor corrente da ponte fica em ≈ 126 A CC (≈ 98 A RMS por
+        fase, a corrente nominal) e a potência só cresce com a rotação:</p>
       <table>
-        <tr><th class="num">rpm</th><th class="num">no-load bus [V]</th><th class="num">max power [kW]</th><th class="num">at [A], [V]</th></tr>
+        <tr><th class="num">rpm</th><th class="num"><span lang="en">no-load bus [V]</span><span lang="pt-BR">barramento em vazio [V]</span></th><th class="num"><span lang="en">max power [kW]</span><span lang="pt-BR">potência máx. [kW]</span></th><th class="num"><span lang="en">at [A], [V]</span><span lang="pt-BR">em [A], [V]</span></th></tr>
         <tr><td class="num">1800</td><td class="num">21.9</td><td class="num">1.4</td><td class="num">117, 12.3</td></tr>
         <tr><td class="num">3464</td><td class="num">43.9</td><td class="num">3.1</td><td class="num">126, 24.4</td></tr>
         <tr><td class="num">6000</td><td class="num">77.4</td><td class="num">5.6</td><td class="num">126, 44.3</td></tr>
         <tr><td class="num">8400</td><td class="num">109.2</td><td class="num">8.0</td><td class="num">126, 63.1</td></tr>
       </table>
-      <p style="margin-bottom:0">11 kW would need ≈ 11 600 rpm (the engine stops at 8400), or \(L_s\) ≈ 55 µH at 8400 rpm (the report's
-        lower bound is 64 µH: ≈ 9.6 kW; with the ≈ 60 µH the report measured at 45–70 A: ≈ 10 kW).</p>
+      <p style="margin-bottom:0" lang="en">11 kW would need ≈ 11 600 rpm (the engine stops at 8400), or \(L_s\) ≈ 55 µH at 8400 rpm
+        (the report's lower bound is 64 µH: ≈ 9.6 kW; with the ≈ 60 µH measured at 45–70 A: ≈ 10 kW).</p>
+      <p style="margin-bottom:0" lang="pt-BR">11 kW exigiria ≈ 11 600 rpm (o motor para em 8400), ou \(L_s\) ≈ 55 µH a 8400 rpm
+        (o limite inferior do relatório é 64 µH: ≈ 9,6 kW; com os ≈ 60 µH medidos a 45–70 A: ≈ 10 kW).</p>
     </div>
-    <div class="card">
-      <h3 style="margin-top:0">Active rectifier: yes, from ≈ 6800 rpm at rated current</h3>
-      <p>With a controlled rectifier (the planned AC-DC converter) the current can be put in phase with the EMF (\(I_d = 0\)):</p>
-      <div class="math">\[ P = 3\,k N\, I - 3 r I^2 \]</div>
-      <p>At the rated 100 A: 9.7 kW at 6000 rpm, <b>11 kW at ≈ 6800 rpm</b>, 13.6 kW at 8400 rpm. The engine model gives 15.1 kW
-        at 6600 rpm and 15.6 kW at 7200 rpm, so it can drive it. Conditions:</p>
-      <ul style="margin-bottom:0">
-        <li>terminal voltage \(|E + jX_s I|\): at 6800 rpm, 100 A, ≈ 46 V phase, so a DC bus ≥ ≈ 112 V for the converter;</li>
-        <li>100 A RMS continuously: the report's rated current (the thermal limit was not tested at full load);</li>
-        <li>losses left out: copper 58 W at 100 A, iron and magnet losses (the no-load test heated the machine by 33 °C).</li>
-      </ul>
+    <div class="card derive">
+      <h4 style="margin-top:0"><span lang="en">Active rectifier: yes, from ≈ 6800 rpm at rated current</span><span lang="pt-BR">Retificador ativo: sim, a partir de ≈ 6800 rpm na corrente nominal</span></h4>
+      <div class="st">
+        <p lang="en"><b>Current in phase with the EMF.</b> A controlled rectifier (the planned AC-DC converter) can set
+          \(I_d = 0\): each phase delivers \(E_{ph} I\) with \(E_{ph} = kN\), minus its copper loss:</p>
+        <p lang="pt-BR"><b>Corrente em fase com a FEM.</b> Um retificador controlado (o conversor CA-CC planejado) pode impor
+          \(I_d = 0\): cada fase entrega \(E_{ph} I\), com \(E_{ph} = kN\), menos a sua perda no cobre:</p>
+        <div class="eq">\[ P = 3\,k N\, I - 3 r I^2 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>At the rated 100 A:</b> 9.7 kW at 6000 rpm, <b>11 kW at ≈ 6800 rpm</b>, 13.6 kW at 8400 rpm. The engine model
+          gives 15.1 kW at 6600 rpm and 15.6 kW at 7200 rpm, so it can drive it.</p>
+        <p lang="pt-BR"><b>Na corrente nominal de 100 A:</b> 9,7 kW a 6000 rpm, <b>11 kW a ≈ 6800 rpm</b>, 13,6 kW a 8400 rpm. O
+          modelo do motor dá 15,1 kW a 6600 rpm e 15,6 kW a 7200 rpm, então ele consegue acionar.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Conditions:</b> terminal voltage \(|E + jX_s I|\) ≈ 46 V phase at 6800 rpm, 100 A, so a DC bus ≥ ≈ 112 V;
+          100 A RMS continuously (the report's rated current; the thermal limit was not tested at full load); losses left out:
+          copper 58 W at 100 A, iron and magnet losses (the no-load test heated the machine by 33 °C).</p>
+        <p lang="pt-BR"><b>Condições:</b> tensão nos terminais \(|E + jX_s I|\) ≈ 46 V de fase a 6800 rpm, 100 A, logo um barramento CC
+          ≥ ≈ 112 V; 100 A RMS contínuos (a corrente nominal do relatório; o limite térmico não foi testado a plena carga); perdas
+          deixadas de fora: cobre 58 W a 100 A, ferro e ímãs (o ensaio em vazio aqueceu a máquina em 33 °C).</p>
+      </div>
     </div>
   </div>
 </section>
 
 <section id="variac">
-  <h2>Variac: ideal source, 43.9 V</h2>
-  <p>The grid through the variac, as the simulations model it: no source impedance (<code>variac.sldd</code>), so only the capacitor
-    shapes the bus voltage. 32.4 V line-line, 60 Hz, \(C\) = 12 mF.</p>
-  <div class="card">
-      <h3 style="margin-top:0">Peak charging, ideal source <span class="tag">\(L_s = R_s = 0\)</span></h3>
-      <p>From each pulse peak \(V_{pk} = \sqrt2 E - 2V_f\) the capacitor follows the falling envelope \(\sqrt2 E\cos\omega\tau - 2V_f\)
-        while it falls slower than \(I/C\), up to \(\sin\omega\tau_1 = I/(C\sqrt2 E\omega)\); then it discharges linearly until the
-        next pulse's rising envelope catches it up at \(t_d\) (\(T_6 = 1/(6f)\)):</p>
-      <div class="math">\[ \sqrt2 E \cos\big(\omega (t_d - T_6)\big) - 2V_f = v_1 - \frac{I\,(t_d - \tau_1)}{C} \]
-        \[ v_1 = \sqrt2 E\cos\omega\tau_1 - 2V_f \]</div>
-      <p>From \(I = C\sqrt2 E\omega/2\) the capacitor never leaves the envelope (continuous conduction): \(V = \frac{3\sqrt2}{\pi}E - 2V_f\).
-        The conduction path's drop \(2R_{on} I\) is subtracted in both regimes.</p>
-      <p>The mean is the average of that waveform over \(T_6\) (<code>common/rectifier_peak_ideal.m</code>). Two simpler forms,
-        shown for comparison:</p>
-      <ul style="margin-bottom:0">
-        <li>\(V_{pk} - \frac{I}{12 f C}\), with the ripple bound \(\Delta V_{pp} = \frac{I}{6fC}\) (discharge over the whole \(T_6\));</li>
-        <li>resistive: the mean pulse current through \(2R_{on}\) at a constant bus voltage (the CasADi plant until 2026-12-07).</li>
-      </ul>
-    </div>
-    <div class="callout ok"><b>Peak charging with the ideal source fits from 0 to 180 A</b>
-      With the conduction drop \(2R_{on}I\) it is within 0.015 V of the simulation at every level, through the change to
-      continuous conduction (simulation: between 90 and 99 A; model: \(C A\omega/2\) = 104 A); its ripple is 4–9 % high. The
-      resistive model reads up to 1 V high and \(V_{pk} - I/(12fC)\) up to 18 V low. The results depend on the ideal variac
-      (\(L_s = 0\)): a real variac's leakage inductance moves it toward the generator's behaviour.</div>
-  <table>
-    <tr><th class="num">I [A]</th><th class="num">simulation [V]</th><th class="num">ideal source [V]</th><th class="num">ideal − \(2R_{on}I\) [V]</th><th class="num">resistive [V]</th><th class="num">\(V_{pk} - I/(12fC)\) [V]</th><th class="num">P simulation [kW]</th><th class="num">pp simulation [V]</th><th class="num">pp ideal [V]</th><th class="num">pp \(I/(6fC)\) [V]</th><th class="num">min bridge current [A]</th></tr>
+  <h3><span lang="en">Variac: ideal source, 43.9 V</span><span lang="pt-BR">Variac: fonte ideal, 43,9 V</span></h3>
+  <p lang="en">The grid through the variac as the simulations model it: no source impedance (<code>variac.sldd</code>), so only the
+    capacitor shapes the bus voltage. 32.4 V line-line, 60 Hz, \(C\) = 12 mF.</p>
+  <p lang="pt-BR">A rede através do variac como as simulações a modelam: sem impedância de fonte (<code>variac.sldd</code>), então só
+    o capacitor molda a tensão do barramento. 32,4 V de linha, 60 Hz, \(C\) = 12 mF.</p>
+  <div class="split l60">
+    <figure style="margin:0"><img src="img/rectifier_variac.png" alt="Variac: bus voltage, power and currents through the load staircase">
+      <figcaption><span lang="en">As a dynamic model (\(C\,dV/dt = I_g(V) - I\), \(I_g\) the inverse of the static curve) the
+        ideal-source model follows the simulated mean through the steps; the resistive one stays high. Middle: power.</span><span lang="pt-BR">Como
+        modelo dinâmico (\(C\,dV/dt = I_g(V) - I\), \(I_g\) a inversa da curva estática) o modelo de fonte ideal segue a média
+        simulada nos degraus; o resistivo fica acima. Meio: potência.</span></figcaption></figure>
+    <div class="callout ok"><b><span lang="en">Peak charging with the ideal source fits from 0 to 180 A</span><span lang="pt-BR">A carga de pico com fonte ideal se ajusta de 0 a 180 A</span></b>
+      <span lang="en">With the conduction drop \(2R_{on}I\) it is within 0.015 V of the simulation at every level, through the change to
+        continuous conduction (simulation: between 90 and 99 A; model: 104 A); its ripple is 4–9 % high. The resistive model reads
+        up to 1 V high and \(V_{pk} - I/(12fC)\) up to 18 V low. The results depend on the ideal variac (\(L_s = 0\)): a real
+        variac's leakage inductance moves it toward the generator's behaviour.</span>
+      <span lang="pt-BR">Com a queda de condução \(2R_{on}I\) fica a 0,015 V da simulação em todos os níveis, inclusive na passagem
+        para condução contínua (simulação: entre 90 e 99 A; modelo: 104 A); a ondulação fica 4–9 % acima. O modelo resistivo lê
+        até 1 V acima e \(V_{pk} - I/(12fC)\) até 18 V abaixo. Os resultados dependem do variac ideal (\(L_s = 0\)): a indutância de
+        dispersão de um variac real o aproxima do comportamento do gerador.</span></div>
+  </div>
+  <details class="fold"><summary><span lang="en">Table: every load level</span><span lang="pt-BR">Tabela: todos os níveis de carga</span></summary><div class="body">
+<table>
+    <tr><th class="num">I [A]</th><th class="num"><span lang="en">simulation [V]</span><span lang="pt-BR">simulação [V]</span></th><th class="num"><span lang="en">ideal source [V]</span><span lang="pt-BR">fonte ideal [V]</span></th><th class="num">ideal − \(2R_{on}I\) [V]</th><th class="num"><span lang="en">resistive [V]</span><span lang="pt-BR">resistivo [V]</span></th><th class="num">\(V_{pk} - I/(12fC)\) [V]</th><th class="num"><span lang="en">P simulation [kW]</span><span lang="pt-BR">P simulação [kW]</span></th><th class="num"><span lang="en">pp simulation [V]</span><span lang="pt-BR">pp simulação [V]</span></th><th class="num">pp ideal [V]</th><th class="num">pp \(I/(6fC)\) [V]</th><th class="num"><span lang="en">min bridge current [A]</span><span lang="pt-BR">corrente mín. da ponte [A]</span></th></tr>
     <tr><td class="num">0</td><td class="num">43.90</td><td class="num">43.90</td><td class="num">43.90</td><td class="num">43.90</td><td class="num">43.90</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0.0</td></tr>
     <tr><td class="num">9</td><td class="num">43.14</td><td class="num">43.22</td><td class="num">43.16</td><td class="num">43.53</td><td class="num">42.86</td><td class="num">0.39</td><td class="num">1.46</td><td class="num">1.53</td><td class="num">2.08</td><td class="num">0.0</td></tr>
     <tr><td class="num">18</td><td class="num">42.65</td><td class="num">42.78</td><td class="num">42.66</td><td class="num">43.32</td><td class="num">41.82</td><td class="num">0.77</td><td class="num">2.53</td><td class="num">2.64</td><td class="num">4.17</td><td class="num">0.0</td></tr>
@@ -309,59 +597,260 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
     <tr><td class="num">171</td><td class="num">40.71</td><td class="num">41.83</td><td class="num">40.71</td><td class="num">41.28</td><td class="num">24.11</td><td class="num">6.96</td><td class="num">5.64</td><td class="num">6.14</td><td class="num">39.58</td><td class="num">76.6</td></tr>
     <tr><td class="num">180</td><td class="num">40.65</td><td class="num">41.83</td><td class="num">40.65</td><td class="num">41.19</td><td class="num">23.07</td><td class="num">7.32</td><td class="num">5.64</td><td class="num">6.14</td><td class="num">41.67</td><td class="num">85.6</td></tr>
   </table>
-  <figure style="margin-top:14px"><img src="img/rectifier_variac.png" alt="Variac: bus voltage, power and currents through the load staircase">
-    <figcaption>As a dynamic model (\(C\,dV/dt = I_g(V) - I\), \(I_g\) the inverse of the static curve) the ideal-source model
-      follows the simulated mean through the steps; the resistive one stays high. Middle: power.</figcaption></figure>
+  </div></details>
 </section>
 
 <section id="casadi">
-  <h2>CasADi plant: variac model fixed <span class="tag green">2026-12-07</span></h2>
-  <div class="card">
-    <p>The CasADi averaged plant (<code>simulate_converter(..., Plant="CasADi")</code>) now models a source without inductance with the
-      ideal-source curve with the \(2R_{on}I\) drop: \(I_g(V_{src})\) is the inverse of \(V(I)\), piecewise linear through 40 points
-      from 0 A to past the start of continuous conduction, extended with the slope \(1/(2R_{on})\). The generator keeps the continuous-conduction model.</p>
-    <table>
-      <tr><th>Boost, variac at 43.9 V, R_load 5 Ω, mean 100–150 ms</th><th class="num">V_LV [V]</th><th class="num">V_HV [V]</th><th class="num">ΣIL [A]</th></tr>
-      <tr><td>GSSAM_expint + Simscape side circuit (reference)</td><td class="num">42.44</td><td class="num">66.13</td><td class="num">22.10</td></tr>
-      <tr><td>CasADi, resistive model (before)</td><td class="num">43.22</td><td class="num">68.06</td><td class="num">22.06</td></tr>
-      <tr class="best"><td>CasADi, ideal-source model (now)</td><td class="num">42.49</td><td class="num">66.89</td><td class="num">21.68</td></tr>
+  <h3><span lang="en">CasADi plant: variac model fixed</span><span lang="pt-BR">Planta CasADi: modelo do variac corrigido</span> <span class="tag green">2026-12-07</span></h3>
+  <div class="split">
+    <div class="card">
+      <p lang="en">The CasADi averaged plant (<code>simulate_converter(..., Plant="CasADi")</code>) models a source without
+        inductance with the ideal-source curve and the \(2R_{on}I\) drop: \(I_g(V_{src})\) is the inverse of \(V(I)\), piecewise
+        linear through 40 points from 0 A to past the start of continuous conduction, extended with the slope \(1/(2R_{on})\).
+        The generator keeps the continuous-conduction model (step 3).</p>
+      <p lang="pt-BR">A planta média CasADi (<code>simulate_converter(..., Plant="CasADi")</code>) modela uma fonte sem indutância
+        pela curva de fonte ideal com a queda \(2R_{on}I\): \(I_g(V_{src})\) é a inversa de \(V(I)\), linear por partes em 40
+        pontos de 0 A até depois do início da condução contínua, estendida com a inclinação \(1/(2R_{on})\). O gerador mantém o
+        modelo de condução contínua (passo 3).</p>
+      <p style="margin-bottom:0" lang="en">V_LV now agrees within 0.05 V. The 0.7 V left on V_HV comes from the converter part of
+        the averaged plant, not from the source.</p>
+      <p style="margin-bottom:0" lang="pt-BR">V_LV agora concorda dentro de 0,05 V. Os 0,7 V que restam em V_HV vêm da parte do
+        conversor da planta média, não da fonte.</p>
+    </div>
+    <div>
+<table>
+      <tr><th><span lang="en">Boost, variac at 43.9 V, R_load 5 Ω, mean 100–150 ms</span><span lang="pt-BR">Boost, variac em 43,9 V, R_load 5 Ω, média 100–150 ms</span></th><th class="num">V_LV [V]</th><th class="num">V_HV [V]</th><th class="num">ΣIL [A]</th></tr>
+      <tr><td><span lang="en">GSSAM_expint + Simscape side circuit (reference)</span><span lang="pt-BR">GSSAM_expint + circuito lateral Simscape (referência)</span></td><td class="num">42.44</td><td class="num">66.13</td><td class="num">22.10</td></tr>
+      <tr><td><span lang="en">CasADi, resistive model (before)</span><span lang="pt-BR">CasADi, modelo resistivo (antes)</span></td><td class="num">43.22</td><td class="num">68.06</td><td class="num">22.06</td></tr>
+      <tr class="best"><td><span lang="en">CasADi, ideal-source model (now)</span><span lang="pt-BR">CasADi, modelo de fonte ideal (agora)</span></td><td class="num">42.49</td><td class="num">66.89</td><td class="num">21.68</td></tr>
     </table>
-    <p style="margin-bottom:0">V_LV now agrees within 0.05 V. The 0.7 V left on V_HV comes from the converter part of the averaged plant,
-      not from the source.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== GENERATOR DATA -->
+<section id="gendata">
+  <h2><span lang="en">Generator data</span><span lang="pt-BR">Dados do gerador</span> <span class="tag"><span lang="en">test report, 20 Feb 2023</span><span lang="pt-BR">relatório de ensaios, 20 fev 2023</span></span></h2>
+  <div class="split l60">
+    <div class="card">
+      <table>
+        <tr><th><span lang="en">Parameter</span><span lang="pt-BR">Parâmetro</span></th><th><span lang="en">Report</span><span lang="pt-BR">Relatório</span></th><th><span lang="en">Simulation</span><span lang="pt-BR">Simulação</span> (<code>generator.sldd</code>)</th></tr>
+        <tr><td><span lang="en">EMF constant</span><span lang="pt-BR">Constante de FEM</span> \(k\)</td>
+          <td><span lang="en">5.4 ± 0.1 V/krpm, <b>phase</b> RMS: the line voltage measured at no load ÷ √3 (Fig. 1: 66.5 V line at
+            7100 rpm). The EMF fell 1.8 % in 15 min at no load (magnet heating); taken constant</span><span lang="pt-BR">5,4 ± 0,1 V/krpm,
+            RMS de <b>fase</b>: a tensão de linha medida em vazio ÷ √3 (Fig. 1: 66,5 V de linha a 7100 rpm). A FEM caiu 1,8 % em 15 min
+            em vazio (aquecimento dos ímãs); tomada constante</span></td>
+          <td><code>K_e</code> = 5.4 mV/rpm <span lang="en">phase; line-line</span><span lang="pt-BR">de fase; de linha</span> \(\sqrt3 K_e N\) = 9.35 mV/rpm</td></tr>
+        <tr><td><span lang="en">Resistance</span><span lang="pt-BR">Resistência</span> \(r\)</td>
+          <td><span lang="en">1.94 ± 0.02 mΩ per phase, cold (29.8 °C): half the mean line-line DC value (3.83, 3.93, 3.90 mΩ). The
+            winding reached 63 °C in the no-load heating test (≈ 2.2 mΩ hot, copper)</span><span lang="pt-BR">1,94 ± 0,02 mΩ por fase, a
+            frio (29,8 °C): metade do valor CC médio de linha (3,83, 3,93, 3,90 mΩ). O enrolamento chegou a 63 °C no ensaio de
+            aquecimento em vazio (≈ 2,2 mΩ a quente, cobre)</span></td>
+          <td><code>R</code> = 1.94 mΩ <span lang="en">per phase</span><span lang="pt-BR">por fase</span></td></tr>
+        <tr><td><span lang="en">Synchronous inductance</span><span lang="pt-BR">Indutância síncrona</span> \(L_s\)</td>
+          <td><span lang="en">77 ± 13 µH per phase, from the load tests (the short-circuit test can only run at low speed: currents
+            above rated). It falls with the current: ≈ 220 µH at 6 A, ≈ 60 µH at 45–70 A; the value at high current was kept, as a
+            constant (the report corrects an earlier 7.7 µH)</span><span lang="pt-BR">77 ± 13 µH por fase, dos ensaios com carga (o de
+            curto-circuito só roda em baixa rotação: correntes acima da nominal). Cai com a corrente: ≈ 220 µH a 6 A, ≈ 60 µH a 45–70 A;
+            ficou o valor de corrente alta, constante (o relatório corrige um valor anterior de 7,7 µH)</span></td>
+          <td><code>L</code> = 77 µH <span lang="en">per phase</span><span lang="pt-BR">por fase</span></td></tr>
+        <tr><td><span lang="en">Pole pairs</span><span lang="pt-BR">Pares de polos</span></td>
+          <td><span lang="en">not given; its load tests reach ≈ 580 Hz, its speeds ≈ 7000 rpm</span><span lang="pt-BR">não informado;
+            os ensaios com carga chegam a ≈ 580 Hz, as rotações a ≈ 7000 rpm</span></td>
+          <td>5 <span lang="en">(from the earlier project data)</span><span lang="pt-BR">(dos dados anteriores do projeto)</span></td></tr>
+        <tr><td><span lang="en">Nominal speed, rated current</span><span lang="pt-BR">Rotação e corrente nominais</span></td><td>6000 rpm, 100 A</td><td>–</td></tr>
+      </table>
+    </div>
+    <div>
+      <p lang="en">Source: the <a href="../../../Documenta%C3%A7%C3%A3o/Gerador%20Thema/C%C3%B3pia%20de%20Relat%C3%B3rio%20dos%20ensaios%20do%20geradorVersaode20fev2023.docx.pdf">generator
+        test report</a> <a href="#ref3">[3]</a> (<code>Documentação/Gerador Thema/</code>, in Portuguese). The machine is a Thema surface permanent-magnet
+        motor used as the vehicle's generator; its rotor was reinforced after the magnets came loose at high speed in 2022. Model per
+        phase, Y-connected, round rotor <a href="#ref2">[2]</a>:</p>
+      <p lang="pt-BR">Fonte: o <a href="../../../Documenta%C3%A7%C3%A3o/Gerador%20Thema/C%C3%B3pia%20de%20Relat%C3%B3rio%20dos%20ensaios%20do%20geradorVersaode20fev2023.docx.pdf">relatório
+        de ensaios do gerador</a> <a href="#ref3">[3]</a> (<code>Documentação/Gerador Thema/</code>). A máquina é um motor Thema de ímãs permanentes de
+        superfície usado como gerador do veículo; o rotor foi reforçado depois que os ímãs se soltaram em alta rotação em 2022.
+        Modelo por fase, ligação Y, rotor liso <a href="#ref2">[2]</a>:</p>
+      <div class="eq">\[ \vec E = \vec V + r\,\vec I + jX_s\vec I, \qquad X_s = \omega L_s, \qquad |\vec E| = k\,N \]</div>
+      <p lang="en">The test bench runs the generator at four speeds: 1800 rpm (engine idle), 3464 rpm (43.9 V no load, the filter
+        study's point), 6000 rpm (nominal), 8400 rpm (engine maximum): \(E\) = 16.8 / 32.4 / 56.1 / 78.6 V line-line,
+        150 / 289 / 500 / 700 Hz. Diodes (<code>rectifier.sldd</code>, IXYS VUO110-12NO7): \(V_f\) = 0.965 V, \(R_{on}\) = 3.3 mΩ
+        (<a href="#diodedata">below</a>).</p>
+      <p lang="pt-BR">A bancada de teste roda o gerador em quatro rotações: 1800 rpm (marcha lenta do motor), 3464 rpm (43,9 V em
+        vazio, o ponto do estudo de filtros), 6000 rpm (nominal), 8400 rpm (máximo do motor): \(E\) = 16,8 / 32,4 / 56,1 / 78,6 V de
+        linha, 150 / 289 / 500 / 700 Hz. Diodos (<code>rectifier.sldd</code>, IXYS VUO110-12NO7): \(V_f\) = 0,965 V, \(R_{on}\) = 3,3 mΩ
+        (<a href="#diodedata">abaixo</a>).</p>
+      <details class="fold" id="diodedata" open><summary><span lang="en">Diode model: the datasheet's threshold voltage and slope resistance are not used yet</span><span lang="pt-BR">Modelo do diodo: a tensão de limiar e a resistência incremental do datasheet ainda não são usadas</span></summary><div class="body">
+        <table>
+          <tr><th><span lang="en">Source</span><span lang="pt-BR">Origem</span></th><th class="num"><span lang="en">threshold</span><span lang="pt-BR">limiar</span></th><th class="num"><span lang="en">slope</span><span lang="pt-BR">inclinação</span></th><th><span lang="en">Conditions</span><span lang="pt-BR">Condições</span></th></tr>
+          <tr class="best"><td><span lang="en">Simulation now: line through the max. forward drops (p. 2)</span><span lang="pt-BR">Simulação hoje: reta pelas quedas diretas máx. (p. 2)</span></td><td class="num">0.965 V</td><td class="num">3.3 mΩ</td><td>1.13 V @ 50 A, 1.46 V @ 150 A, 25 °C</td></tr>
+          <tr><td><span lang="en">Threshold voltage and slope resistance (p. 2, for power loss calculation)</span><span lang="pt-BR">Tensão de limiar e resistência incremental (p. 2, para cálculo de perdas)</span></td><td class="num">0.79 V</td><td class="num">4.5 mΩ</td><td>150 °C</td></tr>
+          <tr><td><span lang="en">Equivalent circuit for simulation (p. 3, max., slope on die level)</span><span lang="pt-BR">Circuito equivalente para simulação (p. 3, máx., resistência no nível do chip)</span></td><td class="num">0.79 V</td><td class="num">3.3 mΩ</td><td>150 °C</td></tr>
+        </table>
+        <p lang="en">The simulation's \(R_{on}\) matches the page-3 slope resistance only by coincidence; its threshold is 0.175 V higher than
+          \(V_0\) = 0.79 V. With two diodes in the path, the page-3 values would raise the bus by \(2 \times 0.175\) = 0.35 V at every
+          current (\(V_0\) in step 1 and the peak \(V_{pk}\) in step 4). The page-3 values are the datasheet's own model for simulation,
+          but hot (150 °C); the bench's junction temperature is not known. Pending: change <code>rectifier.sldd</code>
+          (<code>components/build_component_dictionaries.m</code>) and rerun the study (<code>task_plan.md</code> #24); the numbers on
+          this page still use 0.965 V and 3.3 mΩ.</p>
+        <p lang="pt-BR">O \(R_{on}\) da simulação coincide com a resistência incremental da p. 3 só por acaso; o seu limiar está 0,175 V
+          acima de \(V_0\) = 0,79 V. Com dois diodos no caminho, os valores da p. 3 subiriam o barramento em \(2 \times 0{,}175\) = 0,35 V
+          em qualquer corrente (\(V_0\) no passo 1 e o pico \(V_{pk}\) no passo 4). Os valores da p. 3 são o modelo do próprio datasheet
+          para simulação, mas a quente (150 °C); a temperatura de junção na bancada não é conhecida. Pendente: mudar
+          <code>rectifier.sldd</code> (<code>components/build_component_dictionaries.m</code>) e rodar o estudo de novo
+          (<code>task_plan.md</code> #24); os números desta página ainda usam 0,965 V e 3,3 mΩ.</p>
+      </div></details>
+      <details class="fold"><summary><span lang="en">Fixed 2026-12-07: the EMF was √3 too low</span><span lang="pt-BR">Corrigido em 07/12/2026: a FEM estava √3 abaixo</span></summary><div class="body">
+        <p lang="en">Until then the simulations took \(K_e\) as the line-line RMS EMF, so every generator run had √3 too little EMF
+          for its speed: the filter study's "generator at 6000 rpm" (43.9 V no load) was in fact the machine at 3464 rpm. The runs
+          keep 43.9 V; the speed (<code>converter_params</code>) is now 3464 rpm, 289 Hz. Results made before the fix (filter study,
+          current control) used 500 Hz with the same voltage: the ripple frequency and the reactance drop differ.</p>
+        <p lang="pt-BR">Até então as simulações tomavam \(K_e\) como a FEM RMS de linha, então toda simulação do gerador tinha √3 menos
+          FEM do que a sua rotação: o "gerador a 6000 rpm" do estudo de filtros (43,9 V em vazio) era na verdade a máquina a 3464 rpm.
+          As simulações mantêm 43,9 V; a rotação (<code>converter_params</code>) agora é 3464 rpm, 289 Hz. Resultados anteriores à
+          correção (estudo de filtros, controle de corrente) usaram 500 Hz com a mesma tensão: a frequência da ondulação e a queda
+          na reatância diferem.</p>
+      </div></details>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== RUN / FILES / NOTES -->
+<section id="run">
+  <h2><span lang="en">Run the study</span><span lang="pt-BR">Rodar o estudo</span></h2>
+  <div class="card">
+<pre><code>openProject("Matlab/Conversores.prj")
+run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Simscape runs
+% figures and metrics.csv: generation_system/results/rectifier_&lt;stamp&gt;/</code></pre>
+      <p lang="en">Settings at the top of the script: the generator speeds <code>rpms</code>, the variac's no-load bus voltage
+        <code>V_variac</code> (43.9 V), the load-current staircase <code>I_levels</code> (0, then 9 to 180 A in 20 steps of 9 A;
+        180 A is the bench maximum) and the time at each level <code>T_hold</code> (50 ms). Measured per level, over the last whole
+        \(6f\) periods: mean bus voltage, peak to peak, the \(6f\) harmonic and the minimum bridge current (above zero: continuous
+        conduction).</p>
+      <p lang="pt-BR">Ajustes no topo do script: as rotações do gerador <code>rpms</code>, a tensão em vazio do variac
+        <code>V_variac</code> (43,9 V), a escada de corrente de carga <code>I_levels</code> (0, depois de 9 a 180 A em 20 degraus de
+        9 A; 180 A é o máximo da bancada) e o tempo em cada nível <code>T_hold</code> (50 ms). Medidos em cada nível, nos últimos
+        períodos inteiros de \(6f\): tensão média do barramento, pico a pico, o harmônico em \(6f\) e a corrente mínima da ponte
+        (acima de zero: condução contínua).</p>
   </div>
 </section>
 
 <section id="files">
-  <h2>Files</h2>
-  <div class="card">
-    <table>
-      <tr><th>File</th><th>Content</th></tr>
-      <tr><td><code>scripts/rectifier_average_model.m</code></td><td>the study on this page</td></tr>
-      <tr><td><code>models/rectifier_test.slx</code></td><td>test bench: <code>side_circuit</code> + capacitor + current-source load</td></tr>
-      <tr><td><code>../common/rectifier_peak_ideal.m</code></td><td>peak charging, ideal source (used by the study and the CasADi plant)</td></tr>
-      <tr><td><code>../common/ac_source_values.m</code></td><td>the 3-phase source behind the rectifier (generator or variac), shared with <code>simulate_converter</code></td></tr>
-      <tr><td><code>ice/</code></td><td>internal combustion engine model: torque / power vs rpm and throttle, efficiency maps</td></tr>
-      <tr><td><code>scripts/script_motor_gerador_tensao.m</code>, <code>models/simulacao_gerador.slx</code></td><td>engine + generator sweep and simulation</td></tr>
-    </table>
-  </div>
+  <h2><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></h2>
+  <table>
+    <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+    <tr><td><code>scripts/rectifier_average_model.m</code></td><td><span lang="en">the study on this page</span><span lang="pt-BR">o estudo desta página</span></td></tr>
+    <tr><td><code>models/rectifier_test.slx</code></td><td><span lang="en">test bench: <code>side_circuit</code> + capacitor + current-source load</span><span lang="pt-BR">bancada de teste: <code>side_circuit</code> + capacitor + carga de corrente</span></td></tr>
+    <tr><td><code>../common/rectifier_peak_ideal.m</code></td><td><span lang="en">peak charging, ideal source (used by the study and the CasADi plant)</span><span lang="pt-BR">carga de pico, fonte ideal (usado pelo estudo e pela planta CasADi)</span></td></tr>
+    <tr><td><code>../common/ac_source_values.m</code></td><td><span lang="en">the 3-phase source behind the rectifier (generator or variac), shared with <code>simulate_converter</code></span><span lang="pt-BR">a fonte trifásica atrás do retificador (gerador ou variac), compartilhada com <code>simulate_converter</code></span></td></tr>
+    <tr><td><code>ice/</code></td><td><span lang="en">internal combustion engine model: torque / power vs rpm and throttle, efficiency maps</span><span lang="pt-BR">modelo do motor a combustão: torque / potência por rotação e acelerador, mapas de eficiência</span></td></tr>
+    <tr><td><code>scripts/script_motor_gerador_tensao.m</code>, <code>models/simulacao_gerador.slx</code></td><td><span lang="en">engine + generator sweep and simulation</span><span lang="pt-BR">varredura e simulação motor + gerador</span></td></tr>
+  </table>
 </section>
 
 <section id="notes">
-  <h2>Notes</h2>
-  <div class="callout warn"><b>Placeholder source data</b>
-    The generator's values come from its 2023 test report, \(L_s\) with ±17 % (and falling with the current); the pole-pair count is
-    inferred; the variac's (zero) impedance is not measured. Every term of the models depends on \(L_s\): the regime (continuous
-    conduction or peak charging), the voltage drop, the ripple and the maximum power.</div>
-  <div class="callout"><b>Possible use in the controller</b>
-    For the model-based Kalman filter: \(V_{LV} = V_0 - R_{eq} I_{LV}\) for the generator in place of a random walk, and \(6f\)
-    ripple states for the variac (not decided).</div>
+  <h2><span lang="en">Notes</span><span lang="pt-BR">Notas</span></h2>
+  <div class="split">
+    <div class="callout warn"><b><span lang="en">Placeholder source data</span><span lang="pt-BR">Dados de fonte provisórios</span></b>
+      <span lang="en">The generator's values come from its 2023 test report, \(L_s\) with ±17 % (and falling with the current); the
+        pole-pair count is inferred; the variac's (zero) impedance is not measured. Every term of the models depends on \(L_s\): the
+        regime, the voltage drop, the ripple and the maximum power.</span>
+      <span lang="pt-BR">Os valores do gerador vêm do relatório de ensaios de 2023, \(L_s\) com ±17 % (e caindo com a corrente); o
+        número de pares de polos é inferido; a impedância (zero) do variac não foi medida. Todo termo dos modelos depende de \(L_s\):
+        o regime, a queda de tensão, a ondulação e a potência máxima.</span></div>
+    <div class="callout"><b><span lang="en">Possible use in the controller</span><span lang="pt-BR">Uso possível no controlador</span></b>
+      <span lang="en">For the model-based Kalman filter: \(V_{LV} = V_0 - R_{eq} I_{LV}\) for the generator in place of a random walk,
+        and \(6f\) ripple states for the variac (not decided).</span>
+      <span lang="pt-BR">Para o filtro de Kalman baseado no modelo: \(V_{LV} = V_0 - R_{eq} I_{LV}\) para o gerador no lugar de um
+        passeio aleatório, e estados de ondulação em \(6f\) para o variac (não decidido).</span></div>
+  </div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">N. Mohan, T. M. Undeland, W. P. Robbins, <i>Power Electronics: Converters, Applications, and Design</i>,
+        3rd ed., Wiley, 2003, ch. 5 (line-frequency diode rectifiers) ·
+        <span lang="en">six-pulse average, commutation overlap, harmonics (steps 1–3)</span><span lang="pt-BR">média de seis pulsos, sobreposição na comutação, harmônicos (passos 1–3)</span></li>
+      <li id="ref2">T. Sebastian, G. R. Slemon, M. A. Rahman, <i>Modelling of permanent magnet synchronous
+        motors</i>, IEEE Trans. Magnetics 22(5), 1069–1071, 1986. ·
+        <span lang="en">per-phase machine model</span><span lang="pt-BR">modelo da máquina por fase</span></li>
+      <li id="ref3"><span lang="en">Generator test report</span><span lang="pt-BR">Relatório de ensaios do gerador</span>, 2023
+        (<code>Documentação/Gerador Thema/</code>) · <span lang="en">\(k\), \(r\), \(L_s\)</span><span lang="pt-BR">\(k\), \(r\), \(L_s\)</span></li>
+    </ol>
+  </div>
 </section>
 
 </main>
+</div>
 
-<footer>Generation system · figures from <code>generation_system/results/rectifier_20261207_205650</code></footer>
+<footer><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span> · <span lang="en">figures from</span><span lang="pt-BR">figuras de</span> <code>generation_system/results/rectifier_20261207_205650</code></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
-<script src="../../../docs/site.js"></script>
+
+<script>
+// V(I), P(I) of the continuous-conduction model (steps 1-2) at the slider's speed; dots: the switching simulation
+// at the four simulated speeds (from the tables above)
+(() => {
+  const SIM = {"1800":[[0.0,21.88,0.0],[9.0,20.0,0.18],[18.0,19.26,0.35],[27.0,18.57,0.5],[36.0,17.93,0.65],[45.0,17.32,0.78],[54.0,16.73,0.9],[63.0,16.17,1.02],[72.0,15.63,1.13],[81.0,15.1,1.22],[90.0,14.51,1.31],[99.0,13.84,1.37],[108.0,13.1,1.41],[117.0,12.25,1.43],[126.0,11.3,1.42],[135.0,10.22,1.38],[144.0,8.97,1.29],[153.0,7.5,1.15],[162.0,5.7,0.92],[171.0,3.32,0.57],[180.0,-0.69,-0.13]],"3464":[[0.0,43.89,0.0],[9.0,40.35,0.36],[18.0,38.99,0.7],[27.0,37.73,1.02],[36.0,36.55,1.32],[45.0,35.43,1.59],[54.0,34.36,1.86],[63.0,33.33,2.1],[72.0,32.34,2.33],[81.0,31.37,2.54],[90.0,30.29,2.73],[99.0,29.07,2.88],[108.0,27.69,2.99],[117.0,26.13,3.06],[126.0,24.35,3.07],[135.0,22.32,3.01],[144.0,19.97,2.88],[153.0,17.19,2.63],[162.0,13.78,2.23],[171.0,9.28,1.59],[180.0,1.98,0.36]],"6000":[[0.0,77.43,0.0],[9.0,71.37,0.64],[18.0,69.06,1.24],[27.0,66.94,1.81],[36.0,64.94,2.34],[45.0,63.04,2.84],[54.0,61.23,3.31],[63.0,59.49,3.75],[72.0,57.81,4.16],[81.0,56.17,4.55],[90.0,54.35,4.89],[99.0,52.29,5.18],[108.0,49.94,5.39],[117.0,47.28,5.53],[126.0,44.25,5.58],[135.0,40.79,5.51],[144.0,36.77,5.29],[153.0,32.02,4.9],[162.0,26.22,4.25],[171.0,18.7,3.2],[180.0,7.45,1.34]],"8400":[[0.0,109.18,0.0],[9.0,100.73,0.91],[18.0,97.52,1.76],[27.0,94.57,2.55],[36.0,91.8,3.3],[45.0,89.17,4.01],[54.0,86.66,4.68],[63.0,84.24,5.31],[72.0,81.92,5.9],[81.0,79.64,6.45],[90.0,77.12,6.94],[99.0,74.26,7.35],[108.0,71.0,7.67],[117.0,67.31,7.87],[126.0,63.1,7.95],[135.0,58.28,7.87],[144.0,52.71,7.59],[153.0,46.16,7.06],[162.0,38.22,6.19],[171.0,28.1,4.8],[180.0,13.7,2.47]]};
+  const Ke = 5.4e-3, pp = 5, Ls = 77e-6, Rs = 1.94e-3, Ron = 3.3e-3, Vf = 0.965;   // generator.sldd, rectifier.sldd
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmt = (v, n) => { const s = v.toFixed(n); return document.documentElement.dataset.lang === 'pt' ? s.replace('.', ',') : s; };
+
+  function draw() {
+    let N = +$('vi-n').value;
+    const snap = Object.keys(SIM).map(Number).find(s => Math.abs(s - N) <= 60);
+    if (snap) N = snap;
+    const E = Math.sqrt(3) * Ke * N, f = pp * N / 60, w = 2 * Math.PI * f;
+    const V0 = 3 * Math.SQRT2 / Math.PI * E - 2 * Vf, Req = 3 * w * Ls / Math.PI + 2 * Rs + 2 * Ron;
+    const Isc = Math.SQRT2 * E / (2 * w * Ls);
+    $('vi-nv').textContent = N + ' rpm';
+    $('vi-e').textContent = fmt(E, 1) + ' V'; $('vi-f').textContent = fmt(f, 0) + ' Hz';
+    $('vi-v0').textContent = fmt(V0, 1) + ' V'; $('vi-r').textContent = fmt(1000 * Req, 0) + ' mΩ';
+    $('vi-isc').textContent = fmt(Isc / 2, 0) + ' A';
+
+    const cv = $('vi-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const muted = css('--muted'), line = css('--line'), blue = css('--accent'), orange = '#e8590c';
+    const L = 46, R = 50, T = 24, B = 30, Imax = 180, Vmax = 115, Pmax = 9;
+    const x = i => L + (W - L - R) * i / Imax, yv = v => T + (H - T - B) * (1 - v / Vmax), yp = p => T + (H - T - B) * (1 - p / Pmax);
+    ctx.font = '12px system-ui, sans-serif'; ctx.lineWidth = 1;
+    for (let v = 0; v <= 100; v += 20) {
+      ctx.strokeStyle = line; ctx.beginPath(); ctx.moveTo(L, yv(v)); ctx.lineTo(W - R, yv(v)); ctx.stroke();
+      ctx.fillStyle = blue; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillText(v, L - 6, yv(v));
+    }
+    ctx.fillStyle = orange; ctx.textAlign = 'left';
+    for (let p = 0; p <= 8; p += 2) ctx.fillText(p, W - R + 6, yp(p));
+    ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let i = 0; i <= Imax; i += 30) ctx.fillText(i, x(i), H - B + 6);
+    ctx.textBaseline = 'bottom'; ctx.textAlign = 'left'; ctx.font = '600 12px system-ui, sans-serif';
+    ctx.fillStyle = blue; ctx.fillText('V [V]', L - 30, T - 8);
+    ctx.fillStyle = orange; ctx.textAlign = 'right'; ctx.fillText('P [kW]', W - 6, T - 8);
+    ctx.fillStyle = muted; ctx.textAlign = 'center'; ctx.fillText('I [A]', (L + W - R) / 2, T - 8);
+    // I_sc/2 marker
+    ctx.strokeStyle = muted; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.moveTo(x(Isc / 2), T); ctx.lineTo(x(Isc / 2), H - B); ctx.stroke();
+    const curve = (fy, col, i0, i1, dash) => {
+      ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash); ctx.beginPath();
+      for (let i = i0; i <= i1 + 1e-9; i += (i1 - i0) / 60) { const X = x(i), Y = fy(i); i === i0 ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); }
+      ctx.stroke(); ctx.setLineDash([]);
+    };
+    const V = i => yv(Math.max(V0 - Req * i, 0)), P = i => yp(Math.max(V0 - Req * i, 0) * i / 1000);
+    curve(V, blue, 0, Isc / 2, []); curve(V, blue, Isc / 2, Imax, [6, 5]);
+    curve(P, orange, 0, Isc / 2, []); curve(P, orange, Isc / 2, Imax, [6, 5]);
+    if (snap) SIM[snap].forEach(([i, v, p]) => {
+      ctx.fillStyle = blue; ctx.beginPath(); ctx.arc(x(i), yv(Math.max(v, 0)), 3.5, 0, 7); ctx.fill();
+      ctx.fillStyle = orange; ctx.beginPath(); ctx.arc(x(i), yp(Math.max(p, 0)), 3.5, 0, 7); ctx.fill();
+    });
+  }
+  ready(() => {
+    $('vi-n').addEventListener('input', draw);
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
 </body>
 </html>

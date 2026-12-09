@@ -263,8 +263,8 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
 
 - `interleaved_3ph_converter.slx` – one model for every plant and mode: duty / current reference →
   *Controller* → *Plant* → bus `meas` → *Logging*, and *Plant* → bus `meas_sensor` → *Sensors*
-  feeding the bus `adc` back to the Controller (`meas_sensor` = `meas` in the switching plants; in
-  the GSSAM plants `meas` of the averaged outputs, see *GSSAM meas* below). *Plant* is a variant subsystem chosen by the workspace string `plant` (at update
+  feeding the bus `adc` back to the Controller (`meas_sensor` = `meas` in every plant since
+  2026-12-08; see *GSSAM meas* below). *Plant* is a variant subsystem chosen by the workspace string `plant` (at update
   diagram); its input is the `duty` bus (`D_bot`, `D_top`), its output the `meas` bus (`LV`, `HV`,
   `IL`, `I_LV`, `I_HV`, conventions of `half_bridge_3ph`):
   - `"Simscape"` (`simulate_converter(p, Plant="Simscape")`): MCPWM + LV / HV side + `half_bridge_3ph` (below).
@@ -294,8 +294,9 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   - *ode45*: *GSSAM matrices* calls `gssam_matrices` (as MATLAB code, any order) when the
     latched duty changes; *GSSAM dynamics* + Integrator.
   - *Exact step*: exact discrete step (exponential integrator), fixed step `h = T/p.expint_spp`
-    = T/3 (a multiple of 3, so each phase's duty latch falls on a step, and of
-    `p.sensor_spp_gssam`, for the discrete solver; 3 is the least): `x[k+1] = Phi x[k] + G0 u[k] + G1 (u[k] - u[k-1])`, with `Phi = expm(A h)` and
+    = T/3 (a multiple of 3, so each phase's duty latch falls on a step; 3 is the least). The
+    solver's base step is the sensors' `p.T_sensor` = T/30 (a multiple of h: `p.sensor_spp` a
+    multiple of `p.expint_spp`); the state update keeps its own step h: `x[k+1] = Phi x[k] + G0 u[k] + G1 (u[k] - u[k-1])`, with `Phi = expm(A h)` and
     `G0`, `G1` (input held / ramping over the step) from one `expm` of an augmented matrix (Van
     Loan), recomputed only when the latched duty changes. With `u` constant it is exact (1e-11
     against the closed-form solution), whatever `h`; `h` only sets how often outputs are produced
@@ -317,15 +318,13 @@ Simscape plant uses: `half_bridge_3ph.slx` (power stage), `PWM_Shifter.slx` (pha
   took ~1 GB and crashed MATLAB. *GSSAM meas* turns `y` into the `meas` bus: source side its
   constant voltage, load side `V_load`; `IL` with the sign of `half_bridge_3ph` (buck states
   flipped); load-side current `I_load + V_load/R_load`; source-side current `-sum(IL)` in the boost
-  (exact) and `-sum(d_top·IL)` in the buck / Bidirectional (source on HV) (its PWM-period average). It has two
-  identical rows: `meas` from `y` (logged) and `meas_sensor` from `y_dc`, what the *Sensors* filter.
-  The Sensors' discrete RC filter only holds its input between its steps, so it must see a signal
-  that changes little over a step: the switching plants give it the instantaneous `meas` at
-  `p.T_sensor` = T/30; the GSSAM plants give it the averaged signals (no switching ripple) at
-  `T/p.sensor_spp_gssam` = T/3, which the exact step needs (fixed-step solver at the GSSAM step).
-  Sampling the instantaneous ripple at T/3 instead would alias it into a constant offset that the
-  filter cannot remove (~0.1 A of IL, from the 3rd, 6th, 9th harmonics of the triangle), which a
-  current loop would regulate on. The residual ripple that leaks through the real filter is left
+  (exact) and `-sum(d_top·IL)` in the buck / Bidirectional (source on HV) (its PWM-period average).
+  `meas_sensor` is the same bus (since 2026-12-08; before, a second row built it from `y_dc`, the
+  averaged outputs, filtered at T/3): the Sensors' RC filter sees the ripple of `y` at `p.T_sensor`
+  = T/30, as with the switching plants (`y = C(t)x` is evaluated at every base step, with x held
+  between the state updates). At T/3 the instantaneous ripple would alias into a constant offset
+  (~0.1 A of IL, from the 3rd, 6th, 9th harmonics of the triangle); at T/30 the filter averages it
+  as the analog RC does. The residual ripple that leaks through the real filter is left
   out of the GSSAM plants (it is much smaller). With a GSSAM plant the sensor filters start from the
   DC states (`simulate_converter`).
   Each run has a wall-time limit `p.max_run_time` (execution time: 120 s at order 1 to 1500 s at

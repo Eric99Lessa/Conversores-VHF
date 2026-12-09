@@ -11,9 +11,9 @@ controller) that matches the bench, ready to move control laws to the firmware.
 
 ## Next Step
 
-Filter chosen (user, 2026-12-08): model-based Kalman + Kalman load identification; with the variac also the rectifier
-source model (removes the 360 Hz ripple). Next: check it closed loop and in the Simulink Controller block (findings,
-Untested), the ~7 % low load current of the load identification, then the firmware port.
+Observer study remake (user, 2026-12-08, Phase 11): run, scorecard and observers page done
+(results/filters_20261208_231744). Chosen (user): KF + source model + load ID for every AC source (the default now); burst
+or DMA mean after the bench's ADC noise measurement. 11.15 closed-loop rerun done (2026-12-09). Next: the AC-source start not at rest, the ~7 % low load current of the load identification, the firmware port.
 
 ## Current Phase
 
@@ -54,6 +54,9 @@ will rewrite it later (#20).
 - [ ] #8 `gate_driver.t_delay` (50 ns block default) -> driver datasheet
 - [ ] #9 `p.adc_noise_counts` = 12 -> bench data
 - [ ] #10 `diode.Vf`, IGBT `R_on`, component tolerances
+- [ ] #24 Rectifier diodes (`rectifier.sldd`, VUO110-12NO7): the code fits Vf = 0.965 V, R_on = 3.3 mOhm through the
+  25 degC max. forward drops; the datasheet's simulation model (p. 3, 150 degC) is V0 = 0.79 V, R0 = 3.3 mOhm (p. 2 loss
+  model: 0.79 V, 4.5 mOhm). Change the code (user, 2026-12-08), rerun `rectifier_average_model`, update the generation page
 - [ ] Generator K_e / R / L; variac / grid impedance
 - **Status:** pending
 
@@ -69,6 +72,8 @@ will rewrite it later (#20).
   Bidirectional (source LV) study: the low IGBT goes 0.383 -> 0.617 (that was d_top)
 - [ ] #23 `converter_control/results/plant_id_casadi_20261201/plant_id_long.m` (git-ignored) still uses `p.d1`
 - [ ] Better averaged rectifier in the CasADi plant (light-load peak charging), if used with the generator
+- [ ] #25 Feedback linearization with burst sampling does not start bumpless: pre-step error 2.3 - 5.9 A
+  (DMA 0.02 A on DC; the PI 0.02 A either way); cause not checked (findings: Control page tests 2026-12-09)
 - **Status:** pending
 
 ### Phase 6: converter_control folder cleanup (asked 2026-12-05)
@@ -108,13 +113,21 @@ will rewrite it later (#20).
 - [x] ADC sampling: firmware burst vs DMA (20 / 100 kHz per channel; mean, SG, algebraic per control period), offline from one waveform run per source (user, 2026-12-06; simulation only, no firmware change): results/filters_20261206_121040, observers page "ADC sampling"
 - [x] DMA reduction: only the block mean kept (user, 2026-12-07; SG / algebraic dropped); figures: each filter on burst and DMA 40 kHz mean: results/filters_20261207_150544
 - [x] Filter study at f_ctrl = 2 kHz (user, 2026-12-07): results/filters_20261207_152234_2kHz (findings); 4 and 5 kHz: _154620_4kHz, _155158_5kHz
-- [ ] Load identification with the variac at 2 kHz converges to a constant-current load (G ~ 0): evaluate the load ID on its own
+- [ ] Load identification with the variac at 2 kHz converges to a constant-current load (G ~ 0): evaluate the load ID on its own (the Phase 11 runs show it again: variac, 2 kHz, KF + load ID)
 - [ ] Model-based Kalman with the block average as its measurement (the DMA mean's 0.5 ms lag modelled), if DMA is pursued
 - [x] ADC sampling with V_LV in the DMA scan, rates 20 / 40 / 60 / 100 kHz (user, 2026-12-06): results/filters_20261206_124433
 - [ ] Firmware DMA (ESP32 continuous ADC mode, ADC1; rate a multiple of f_PWM, >= 2 readings per period: 40 kHz x 5 channels) once a sampling is chosen
 - [x] Choose the filter (user, 2026-12-08): model-based Kalman + Kalman load ID; + rectifier model with the variac
 - [x] Defaults switched to it (controller_settings: ObserverMethod "ModelKalman", LoadIdMethod "Kalman", ModelKalmanSource "Auto"); block compiles (5 ms)
-- [ ] Closed-loop check of the chosen filter (current_control_test, Observer=true) per source
+- [x] Closed-loop check of the chosen filter, generator and variac, 1 kHz, every law (user, 2026-12-08): results/boost_LV-{generator,variac}_HV-resistor_20261208_*, control page Tests
+- [x] DMA sampling in the model (p.adc_mode) + block algebraic estimator (ObserverMethod "BlockAlgebraic"), GSSAM sensors on y, model-free on raw samples (user, 2026-12-08)
+- [x] Rerun the closed-loop tests (generator, variac) after the 2026-12-08 sensor / model-free changes, burst and DMA + block algebraic (user, 2026-12-08): results/boost_LV-{generator,variac}_HV-resistor_20261208_{085354,104831,111445,113240}, control page
+- [ ] Variac + DMA + model Kalman: final current 0.25-0.31 A low (estimate bias with the block mean and the rectifier model), cause not checked
+- [ ] Decide the sampling (burst / DMA mean) for the firmware DMA item: output of Phase 11 (block algebraic left out of the remake, user 2026-12-08)
+- [ ] Layout of sensor_noise "ADC sampling" and GSSAM meas / outputs (crossings), then run_model_audit
+- [x] ~~Closed-loop check of the chosen filter with the DC source~~ dropped (user, 2026-12-08): what works with the generator works with DC (the 1 kHz sensor RC)
+- [ ] AC-source runs do not start at rest (initial state from the ideal source voltage): ask before changing simulate_converter's start
+- [ ] Model-free at 1 kHz: window of 50 periods too slow (50 ms); rerun with 6-10 periods
 - [x] Average model of the rectified AC source checked against the switching circuit (user, 2026-12-07): generation_system/scripts/rectifier_average_model.m, models/rectifier_test.slx (findings)
 - [x] CasADi plant: variac (no source L) with the ideal-source peak-charging curve (user, 2026-12-07)
 - [x] Generation system page (Matlab/generation_system/docs/index.html, linked from every page) and night-mode button on every page (user, 2026-12-07)
@@ -128,8 +141,69 @@ will rewrite it later (#20).
 - [ ] Variac model: current bias from the load identification at 1-2 kHz (Adam); tune process noise (both sources); closed-loop / Simulink-block check (findings, Untested)
 - [x] Generator EMF per phase (report): sqrt(3) fix, generator runs at 3464 rpm for 43.9 V (user, 2026-12-07)
 - [x] Rerun the filter study's generator cases after the EMF fix (2026-12-07: results/filters_gen_20261207_*, 1 / 2 / 4 / 5 kHz)
-- [ ] Rerun the current-control generator tests after the EMF fix (on hold: user)
+- [x] Rerun the current-control generator tests after the EMF fix (2026-12-08, with the default observer)
 - [ ] rectifier_test.slx layout / audit once the method is accepted (validate first, prettify after)
+- **Status:** in_progress
+
+### Phase 10: Pages remake: bilingual, didactic, wide (user, 2026-12-08)
+
+- [x] Shared: language switch EN | PT-BR (both texts in each file, `lang="en"` / `lang="pt-BR"`; browser's language until
+  chosen), wide layout `body.wide` with a side table of contents (`.page`, `.toc`), derivation steps (`.derive`), photo pins
+  (`.annot`), loop map (`.loop`), interactive plot styles (`.widget`)
+- [x] Home page `docs/index.html`: platform photo (U V W = boost, L1 L2 L3 = bidirectional, user), IGBT module, one-leg
+  derivation (switch node -> volt-second balance -> ratio per converter, ripple, DCM limit), interleaving derivation
+  (ripple of the sum (1-3d)/(1-d)) with an interactive plot, control loop map, studies, simulation, status 2026-12-08
+- [x] Load identification page `Matlab/observers/docs/load_id.html` (2026-12-08)
+- [ ] Signal conditioning page `docs/signal_conditioning.html`: empty skeleton (user, 2026-12-08); to cover the sensors,
+  the resistor / op-amp / RC conditioning circuit, the microcontroller and the PWM generation circuit
+- [ ] Photo labels to confirm with the user: capacitor (6) = LV bus at the rectifier output, blue parts = current sensors
+- [x] GSSAM page (2026-12-08): bilingual, idea section with an interactive truncation plot (the triangle's Fourier
+  truncation reproduces the study's I_L error column exactly), steps 1-6 derived (PWM coefficients and |U_k|, the three
+  harmonic-balance rules, exact step by variation of constants + Van Loan, flop count), history notes in folds
+- [x] Current control page (2026-12-08)
+- [x] Estimation page (2026-12-08)
+- [x] Observer experiments page (2026-12-08; not linked from the other pages for now, user)
+- [x] Generation system page (2026-12-08)
+- **Status:** in_progress
+
+### Phase 11: Observer study remake (user, 2026-12-08)
+
+Cases and reasons: findings.md "Observer study remake: cases (2026-12-08)". Open loop, offline filters, as before.
+2 sources x 2 samplings x 2 rates x 4 algorithms = 32 cases, from 2 simulations (one waveform run per source; the
+sampling and the rate are applied offline to the same waveforms).
+
+- [x] 11.1 "KF without load ID" (user: option 2, 2026-12-08): controller_settings `ModelKalmanLoad "RandomWalk"`, the load
+  current one more KF state (random walk, `ModelKalmanLoadQ` 3 A/sqrt(s)), no load ID in the filter. Fifth algorithm
+  (user: option 1) `ModelKalmanLoad "Balance"`: I_load = sum(a IL) - C dV_HV/dt of the measurements, a known input.
+  Default stays `"LoadId"`. Simulink Controller compiles with both (10 ms generator runs)
+- [x] 11.1c Option 2 process noise tuned on the generator (user): q = 3 A/sqrt(s) kept (minimum ramp RMS at both rates and
+  samplings); the remaining ramp error is a duty-rate model mismatch, not lag (findings)
+- [ ] 11.1d Cause of the KF's duty-rate error on the ramps (I_load jumps at ramp start / end), if it matters for the choice
+- [x] 11.1b Figure: load current, option 1 (balance) vs option 2 (state), both sources, default colors: results/filters_20261208_174842/load_current_r1kHz_burst.png (option 1 noise 4.4 / 12.3 A vs 0.07 / 1.15 A, generator / variac)
+- [x] 11.2 compare_filters: sources ["Generator", "Variac"]; filters ADC / KF / KF + load ID / KF + source model + load ID / KF + balance
+  (Kalman load ID; source model = `ModelKalmanSource "Rectifier"`, KF rows `"RandomWalk"`); per-signal Kalman removed
+- [x] 11.3 compare_filters: rates [1 2] kHz in one script and one results folder; one simulation per rate and source (the
+  duty ramp is a staircase of one step per control update, duty_profiles: 4 runs, not 2)
+- [x] 11.4 Derivatives: keep control_task's x_dot_est (dropped now: `[~, ~, x_est]`); true reference = derivative of the
+  PWM-period average, exactly (x(t + T/2) - x(t - T/2))/T from the instantaneous waveform (variac: the same over 1/360 s
+  for the ripple-averaged reference); signals dIL1/dt, dV_LV/dt, dV_HV/dt
+- [x] 11.5 Derivative metrics: bias / noise_std / step_rmse as for the values; delay against the ramp's plateau (the true
+  derivative goes 0 -> plateau -> 0 over each 20 ms ramp, the values' "level before the next change" is 0 again)
+- [x] 11.6 DMA scan of adc_sample aligned with the model's (controller_settings adc_block_coeffs / sensor_noise: control
+  instant = a tick of channel 1); today the offline scan starts at the period start
+- [x] 11.7 Check: generator, burst, 1 kHz, KF + load ID against filters_gen_20261207_* / filters_loadkfr_20261207_* (same
+  value metrics expected); done on the full run's numbers
+- [x] 11.8 Full run (2 simulations + 32 offline cases); metrics.csv with a value / derivative column
+- [x] 11.9 filter_scorecard: value and derivative rows; best per source (generator, variac separately: the variac's observer
+  may differ, user)
+- [x] 11.10 Observers page: filter study remade (case matrix, the moving-average derivative identity derived, value and
+  derivative tables per source / rate / sampling, figures); old study in a dated fold; READMEs, progress, findings
+- [x] 11.12 DMA lag hypothesis (user): block fits tested, then dropped (user: 2 readings per PWM period at fixed phases); only the DMA mean kept (findings)
+- [x] 11.13 Burst vs DMA mean vs ADC noise, 5 seeds x 3 / 12 / 24 counts (compare_dma_noise, results/dma_noise_20261208_231241): burst wins the current up to 12 counts, DMA mean at 24; the choice waits on the bench's measured ADC noise
+- [x] 11.14 Observers page (user): noise comparison added, KF + balance out of the scorecard, study rerun with sqrt(ISE/T), winner-criterion switch (results/filters_20261208_231744)
+- [x] 11.11 Choice (user, 2026-12-08): KF + source model + load ID for every AC source (controller_settings ModelKalmanSource "Auto" now picks the rectifier model with a generator too); burst or DMA mean decided after the bench's ADC noise measurement
+- [x] 11.15 Closed-loop check of the chosen observer (generator and variac, KF + source model + load ID) in current_control_test
+  (2026-12-09: generator burst / DMA and variac burst / DMA rerun, control page updated; findings)
 - **Status:** in_progress
 
 ## Key Questions
@@ -143,7 +217,8 @@ will rewrite it later (#20).
 |----------|-----------|
 | Backlog kept in planning-with-files files at the repo root (legacy mode) | user, 2026-12-05: replaces TODO.md |
 | AC sources allowed on HV too | user, 2026-12-05: no reason to limit the project; tests use LV |
-| Filter: model-based Kalman + Kalman load identification; + rectifier source model with the variac | user, 2026-12-08: lowest current step error at every source and rate (observers page "Best options"); the rectifier model removes the variac's 360 Hz ripple |
+| Filter: model-based Kalman + Kalman load identification; + rectifier source model with the variac | user, 2026-12-08: lowest current step error at every source and rate (observers page "Best options"); the rectifier model removes the variac's 360 Hz ripple. Reopened by Phase 11 (remains the default meanwhile) |
+| Observer study remake: generator + variac only, 1 / 2 kHz, burst / DMA mean, ADC / KF / KF + load ID / KF + source model + load ID, values and derivatives; per-signal Kalman and block algebraic out | user, 2026-12-08: what works with the generator works with DC (1 kHz sensor RC); the variac is bench-only and may get its own observer; 4 / 5 kHz gained nothing before |
 
 ## Errors Encountered
 

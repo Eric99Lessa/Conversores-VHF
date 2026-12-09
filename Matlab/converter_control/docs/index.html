@@ -3,491 +3,867 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Converter current control</title>
+<title data-en="Current Control Laws" data-pt="Leis de Controle de Corrente">Current Control Laws</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
 <script>
   window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
                      chtml: { scale: 0.98 } };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<link rel="stylesheet" href="../../../docs/style.css">
 </head>
-<body>
-<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="index.html" class="on">Current control</a><a href="../../observers/docs/index.html">Estimation in the controller</a><a href="../../observers/docs/experiments.html">Observer experiments</a><a href="../../generation_system/docs/index.html">Generation system</a></div></div>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="../../gssam/docs/index.html">GSSAM</a>
+  <a href="../../observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="index.html" class="on"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../../observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
 
-<header>
+<header class="hero">
   <div class="wrap">
-    <h1>Converter current control</h1>
-    <p>The current-control laws of the 3-phase interleaved converter, as the firmware control task runs them
-       (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>):
-       the PI and the feedback linearization, their equations, how their gains are chosen, and the closed-loop tests.</p>
-    <div class="pills">
-      <span class="pill">PI</span><span class="pill">Feedback linearization</span><span class="pill">FBLIN discrete (simulation)</span><span class="pill">Model-free (simulation)</span>
-      <span class="pill">Firmware control task</span><span class="pill">Simulink model</span><span class="pill">Variac + rectifier tests</span>
+    <h1><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></h1>
+    <p lang="en">The current-control laws of the interleaved converter, as the firmware's control task runs them
+      (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>). This page
+      derives each law from the averaged model of one leg, shows how the gains are chosen, and compares the laws in closed loop
+      with three sources.</p>
+    <p lang="pt-BR">As leis de controle de corrente do conversor intercalado, como a tarefa de controle do firmware as executa
+      (<code>Firmware/main/control.c</code>) e como a simulação a reproduz (<code>controller/control_task.m</code>). Esta página
+      deduz cada lei a partir do modelo médio de um braço, mostra como os ganhos são escolhidos e compara as leis em malha fechada
+      com três fontes.</p>
+    <div class="stats">
+      <div><b>1 kHz</b><span lang="en">control rate: one new duty per phase every 1 ms</span><span lang="pt-BR">taxa de controle: uma nova razão cíclica por fase a cada 1 ms</span></div>
+      <div><b>4</b><span lang="en">laws: PI and feedback linearization (firmware), discrete inversion and model-free (simulation)</span><span lang="pt-BR">leis: PI e linearização por realimentação (firmware), inversão discreta e livre de modelo (simulação)</span></div>
+      <div><b>30 ms</b><span lang="en">designed 2 % settling, \(\zeta = \sqrt2/2\): 4.3 % overshoot</span><span lang="pt-BR">acomodação de 2 % projetada, \(\zeta = \sqrt2/2\): 4,3 % de sobressinal</span></div>
+      <div><b>6 %</b><span lang="en">overshoot, settled in 32 ms: discrete inversion + model Kalman, variac</span><span lang="pt-BR">sobressinal, acomodado em 32 ms: inversão discreta + Kalman do modelo, variac</span></div>
     </div>
   </div>
 </header>
 
-<nav><div class="wrap">
-  <a href="#loop">Control loop</a><a href="#simulink">Simulink model</a><a href="#model">Plant model</a><a href="#pi">PI</a><a href="#fblin">Feedback linearization</a><a href="#fblin_disc">FBLIN discrete</a><a href="#modelfree">Model-free</a>
-  <a href="#common">Integral, limits, start</a><a href="#gains">Gains</a><a href="#tests">Tests</a><a href="#files">Files</a>
-</div></nav>
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#loop"><span lang="en">The loop</span><span lang="pt-BR">A malha</span></a>
+  <a href="#model"><span lang="en">1 · Plant model</span><span lang="pt-BR">1 · Modelo da planta</span></a>
+  <a href="#pi"><span lang="en">2 · PI</span><span lang="pt-BR">2 · PI</span></a>
+  <a href="#fblin"><span lang="en">3 · Feedback linearization</span><span lang="pt-BR">3 · Linearização por realimentação</span></a>
+  <a href="#fblin_disc"><span lang="en">4 · Discrete inversion</span><span lang="pt-BR">4 · Inversão discreta</span></a>
+  <a href="#modelfree"><span lang="en">5 · Model-free</span><span lang="pt-BR">5 · Livre de modelo</span></a>
+  <a href="#common"><span lang="en">6 · Integral, limits, start</span><span lang="pt-BR">6 · Integral, limites, partida</span></a>
+  <a href="#gains"><span lang="en">7 · Gains</span><span lang="pt-BR">7 · Ganhos</span></a>
+  <a href="#tests"><span lang="en">Tests</span><span lang="pt-BR">Testes</span></a>
+  <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=dc]').click()"><span lang="en">DC source</span><span lang="pt-BR">Fonte CC</span></a>
+  <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=generator]').click()"><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></a>
+  <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=variac]').click()"><span lang="en">Variac</span><span lang="pt-BR">Variac</span></a>
+  <a href="#simulink"><span lang="en">Simulink model</span><span lang="pt-BR">Modelo Simulink</span></a>
+  <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
 
 <main>
 
 <!-- ===================================================================== LOOP -->
 <section id="loop">
-  <h2>Control loop</h2>
-  <div class="card">
-    <p>Every control period \(T_s = 1/f_{ctrl}\) (<code>p.f_ctrl</code>, 2 kHz in the tests below; it must divide
-      f<sub>sw</sub> = 20 kHz) the controller reads the ADC and writes a new duty for each phase, held until the next update:</p>
-    <p style="text-align:center"><code>converter → sensor RC filter (f<sub>sensor</sub> = 1 kHz) → ADC (mean of 4 readings) →
-      control task → duty (clamped) → MCPWM → converter</code></p>
-    <p>One current loop per phase U, V, W, with the same gains and the same reference \(I_{L,ref}\) (current per phase).
-      There is no voltage loop: the reference is an input (an outer loop or the user sets it).</p>
-    <p style="margin:0">Mode selection (firmware <code>config.h</code> / simulation <code>pwm_mode</code>):</p>
-    <table>
-      <tr><th>PWM mode</th><th>Gates</th><th>Duty written, d</th><th>Current in the law, \(i_k\)</th></tr>
-      <tr><td>0, boost</td><td>low IGBTs</td><td>\(d = D_{bot}\)</td><td>as measured (LV → switch node)</td></tr>
-      <tr><td>1, buck</td><td>high IGBTs</td><td>\(d = D_{top}\)</td><td>switch node → LV (the measured current with its sign flipped)</td></tr>
-      <tr><td>2, complementary</td><td>both, dead time 2 µs</td><td>\(d = D_{top}\), \(D_{bot} = 1 - D_{top}\)</td><td>as measured, either sign</td></tr>
-    </table>
-    <p style="margin:12px 0 0">Control modes: <code>ctrl.mode</code> 0 open loop (the duty command), 1 PI, 2 feedback linearization
-      (firmware <code>CTRL_OPEN</code>, <code>CTRL_CASCADE</code>, <code>CTRL_FBLIN</code>). An observer and online identification of
-      the plant (R<sub>L</sub>, V<sub>D</sub>) and of the load can feed the laws; they are not described here and were off in the tests.</p>
+  <h2><span lang="en">The loop</span><span lang="pt-BR">A malha</span></h2>
+  <div class="split">
+    <div>
+      <p lang="en">Every control period \(T_s = 1/f_{ctrl}\) (<code>p.f_ctrl</code>; it must divide \(f_{sw}\) = 20 kHz) the controller
+        reads the ADC and writes a new duty for each phase, held until the next update:</p>
+      <p lang="pt-BR">A cada período de controle \(T_s = 1/f_{ctrl}\) (<code>p.f_ctrl</code>; precisa dividir \(f_{sw}\) = 20 kHz) o
+        controlador lê o ADC e escreve uma nova razão cíclica para cada fase, mantida até a próxima atualização:</p>
+      <div class="loop" style="grid-template-columns:repeat(5,1fr)">
+        <div class="bx"><b><span lang="en">Converter</span><span lang="pt-BR">Conversor</span></b><span lang="en">phase currents, buses</span><span lang="pt-BR">correntes de fase, barramentos</span></div>
+        <div class="bx"><b><span lang="en">Sensors</span><span lang="pt-BR">Sensores</span></b><span lang="en">RC filter, 1 kHz</span><span lang="pt-BR">filtro RC, 1 kHz</span></div>
+        <div class="bx"><b>ADC</b><span lang="en">burst: mean of 4</span><span lang="pt-BR">burst: média de 4</span></div>
+        <div class="bx"><b><span lang="en">Control task</span><span lang="pt-BR">Tarefa de controle</span></b><span lang="en">estimate, law, limits</span><span lang="pt-BR">estimação, lei, limites</span></div>
+        <div class="bx"><b>MCPWM</b><span lang="en">duty, 3 phases</span><span lang="pt-BR">razão cíclica, 3 fases</span></div>
+      </div>
+      <p lang="en">One current loop per phase U, V, W, with the same gains and the same reference \(I_{L,ref}\) (current per phase).
+        There is no voltage loop: the reference is an input (an outer loop or the user sets it). The duty can also be commanded
+        directly (open loop, <code>ctrl.mode</code> 0).</p>
+      <p lang="pt-BR">Uma malha de corrente por fase U, V, W, com os mesmos ganhos e a mesma referência \(I_{L,ref}\) (corrente por
+        fase). Não há malha de tensão: a referência é uma entrada (uma malha externa ou o usuário a define). A razão cíclica também
+        pode ser comandada diretamente (malha aberta, <code>ctrl.mode</code> 0).</p>
+    </div>
+    <div>
+      <table>
+        <tr><th><span lang="en">PWM mode</span><span lang="pt-BR">Modo PWM</span></th><th><span lang="en">Gates</span><span lang="pt-BR">Gatilhos</span></th><th><span lang="en">Duty written, \(d\)</span><span lang="pt-BR">Razão escrita, \(d\)</span></th><th><span lang="en">Current in the law, \(i_k\)</span><span lang="pt-BR">Corrente na lei, \(i_k\)</span></th></tr>
+        <tr><td>0, boost</td><td><span lang="en">low IGBTs</span><span lang="pt-BR">IGBTs de baixo</span></td><td>\(d = D_{bot}\)</td><td><span lang="en">as measured (LV → switch node)</span><span lang="pt-BR">como medida (LV → nó de chaveamento)</span></td></tr>
+        <tr><td>1, buck</td><td><span lang="en">high IGBTs</span><span lang="pt-BR">IGBTs de cima</span></td><td>\(d = D_{top}\)</td><td><span lang="en">switch node → LV (sign flipped)</span><span lang="pt-BR">nó de chaveamento → LV (sinal trocado)</span></td></tr>
+        <tr><td><span lang="en">2, complementary</span><span lang="pt-BR">2, complementar</span></td><td><span lang="en">both, dead time 2 µs</span><span lang="pt-BR">ambos, tempo morto 2 µs</span></td><td>\(d = D_{top}\), \(D_{bot} = 1 - D_{top}\)</td><td><span lang="en">as measured, either sign</span><span lang="pt-BR">como medida, qualquer sinal</span></td></tr>
+      </table>
+      <p lang="en">Control modes: <code>ctrl.mode</code> 0 open loop, 1 PI, 2 feedback linearization (firmware <code>CTRL_OPEN</code>,
+        <code>CTRL_CASCADE</code>, <code>CTRL_FBLIN</code>), 3 model-free (simulation only). The laws can use the raw ADC samples or an
+        estimate (<a href="../../observers/docs/index.html">estimation page</a>).</p>
+      <p lang="pt-BR">Modos de controle: <code>ctrl.mode</code> 0 malha aberta, 1 PI, 2 linearização por realimentação (firmware
+        <code>CTRL_OPEN</code>, <code>CTRL_CASCADE</code>, <code>CTRL_FBLIN</code>), 3 livre de modelo (só na simulação). As leis podem
+        usar as amostras do ADC ou uma estimativa (<a href="../../observers/docs/index.html">página de estimação</a>).</p>
+    </div>
   </div>
 </section>
 
-<!-- ===================================================================== MODEL -->
-<section id="simulink">
-  <h2>Simulink model</h2>
-  <div class="card">
-    <p style="margin-top:0">The loop runs in <code>simulink/interleaved_3ph_converter.slx</code>, through
-      <code>simulate_converter(p, Plant=..., Controller=ctrl)</code>: the duty command and the current reference (both updated
-      every \(T_s\)) enter the <b>Controller</b>, which writes the <code>duty</code> bus (<code>D_bot</code>, <code>D_top</code> per phase)
-      to the <b>Plant</b> (Simscape, SPS, GSSAM or exact-step GSSAM variant, selected by <code>plant</code>). The plant's
-      <code>meas_sensor</code> goes back through <b>Sensors</b> (RC filter, ADC noise, ZOH) as the <code>adc</code> bus;
-      <b>Logging</b> saves <code>meas</code> (the true signals) and <code>adc</code>.</p>
-  </div>
-  <div class="single" style="margin-top:14px">
-    <figure><img src="img/simulink_top.png" alt="interleaved_3ph_converter top level"><figcaption>Top level of
-      <code>interleaved_3ph_converter</code> (exact-step GSSAM plant active).</figcaption></figure>
-  </div>
-  <div class="single stack-figs" style="margin-top:14px">
-    <figure><img src="img/simulink_controller.png" alt="Controller subsystem"><figcaption><b>Controller</b>: the MATLAB Function
-      <code>control_logic</code> calls <code>controller/control_task.m</code> (the firmware control task) once per \(T_s\).
-      Besides the duties it logs <code>duty</code> and <code>x_est</code> (what the laws used: ADC samples, or the observer's
-      estimate), which <code>simulate_converter</code> returns as <code>res.est</code>.</figcaption></figure>
-    <figure><img src="img/simulink_plant_gssam.png" alt="GSSAM plant"><figcaption><b>Plant</b>, GSSAM variant: the duty of the
-      modelled switch, per-phase PWM latch, the GSSAM state update (exact step or ode45), the outputs \(y = C(t)\,x\)
-      (ripple) and \(y_{dc}\) (averages), and the <code>meas</code> / <code>meas_sensor</code> buses.</figcaption></figure>
-  </div>
-</section>
-
+<!-- ===================================================================== 1 MODEL -->
 <section id="model">
-  <h2>Plant model</h2>
-  <div class="card">
-    <p>Both laws come from the averaged model of one leg (<code>gssam/symbolic/interleavedConverterModel.m</code>, order 0), inductance
-      \(L\), its resistance \(R_L\), diode drop \(V_D\). Phase \(k\), averaged over a PWM period:</p>
-    <h4>Boost (source on LV, load on HV; d = low IGBT)</h4>
-    \[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D), \qquad
-       C_{HV}\,\frac{dV_{HV}}{dt} = \sum_k (1 - d_k)\, i_k - I_{load} \]
-    <h4>Buck (source on HV, load on LV; d = high IGBT)</h4>
-    \[ L\,\frac{di_k}{dt} = d_k\, V_{HV} - (1 - d_k)\, V_D - R_L\, i_k - V_{LV}, \qquad
-       C_{LV}\,\frac{dV_{LV}}{dt} = \sum_k i_k - I_{load} \]
-    <h4>Complementary (synchronous bridge, either power direction; d = high IGBT, V<sub>D</sub> neglected)</h4>
-    \[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - d_k\, V_{HV} \]
-    <p style="margin:0">Each phase current is affine in its own duty, \(\dot i_k = a_k + b_k\, d_k\): that is what both laws use. The model is
-      continuous conduction (CCM) only: the currents must not reach zero, see the <a href="#tests">tests</a>.</p>
+  <h2><span class="step">1</span><span lang="en">Plant model: one leg, averaged</span><span lang="pt-BR">Modelo da planta: um braço, em média</span></h2>
+  <p class="lead" lang="en">Every law starts from the same fact: averaged over a PWM period, the phase current's derivative is
+    affine in its own duty. The <a href="../../../docs/index.html#leg">project page</a> derives the leg's switch node; here it gets
+    the losses the laws use: the inductor's resistance \(R_L\) and the diode drop \(V_D\).</p>
+  <p class="lead" lang="pt-BR">Toda lei parte do mesmo fato: em média sobre um período de PWM, a derivada da corrente de fase é afim
+    na sua própria razão cíclica. A <a href="../../../docs/index.html#leg">página do projeto</a> deduz o nó de chaveamento do braço;
+    aqui ele ganha as perdas que as leis usam: a resistência do indutor \(R_L\) e a queda do diodo \(V_D\).</p>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>The inductor</b> of phase \(k\) sits between the LV bus and the switch node \(v_{sw,k}\):</p>
+        <p lang="pt-BR"><b>O indutor</b> da fase \(k\) fica entre o barramento LV e o nó de chaveamento \(v_{sw,k}\):</p>
+        <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - \bar v_{sw,k} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Boost</b> (low IGBT switched, \(d\) its duty): on, \(v_{sw} = 0\); off, the high diode conducts to HV,
+          \(v_{sw} = V_{HV} + V_D\). Averaged: \(\bar v_{sw} = (1-d)(V_{HV} + V_D)\), so</p>
+        <p lang="pt-BR"><b>Boost</b> (IGBT de baixo chaveado, \(d\) a sua razão): ligado, \(v_{sw} = 0\); desligado, o diodo de cima
+          conduz para HV, \(v_{sw} = V_{HV} + V_D\). Em média: \(\bar v_{sw} = (1-d)(V_{HV} + V_D)\), então</p>
+        <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Buck</b> (high IGBT switched; current counted switch node → LV): on, \(v_{sw} = V_{HV}\); off, the low diode
+          conducts, \(v_{sw} = -V_D\):</p>
+        <p lang="pt-BR"><b>Buck</b> (IGBT de cima chaveado; corrente contada do nó de chaveamento para LV): ligado,
+          \(v_{sw} = V_{HV}\); desligado, o diodo de baixo conduz, \(v_{sw} = -V_D\):</p>
+        <div class="eq">\[ L\,\frac{di_k}{dt} = d_k\, V_{HV} - (1 - d_k)\, V_D - R_L\, i_k - V_{LV} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Complementary</b> (synchronous, either power direction; \(d\) = high IGBT, \(V_D\) neglected):
+          \(\bar v_{sw} = d\,V_{HV}\):</p>
+        <p lang="pt-BR"><b>Complementar</b> (síncrono, qualquer sentido de potência; \(d\) = IGBT de cima, \(V_D\) desprezado):
+          \(\bar v_{sw} = d\,V_{HV}\):</p>
+        <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - d_k\, V_{HV} \]</div>
+      </div>
+    </div>
+    <div class="card derive" style="counter-reset: step 4">
+      <div class="st">
+        <p lang="en"><b>The common form.</b> In all three, the phase current's derivative is affine in its own duty:</p>
+        <p lang="pt-BR"><b>A forma comum.</b> Nos três, a derivada da corrente de fase é afim na sua própria razão cíclica:</p>
+        <div class="eq">\[ \frac{di_k}{dt} = a_k + b_k\, d_k \]</div>
+        <table>
+          <tr><th></th><th>\(a_k\)</th><th>\(b_k\)</th></tr>
+          <tr><td>boost</td><td>\(\big(V_{LV} - R_L i_k - V_{HV} - V_D\big)/L\)</td><td>\((V_{HV} + V_D)/L\)</td></tr>
+          <tr><td>buck</td><td>\(-\big(V_D + R_L i_k + V_{LV}\big)/L\)</td><td>\((V_{HV} + V_D)/L\)</td></tr>
+          <tr><td><span lang="en">complementary</span><span lang="pt-BR">complementar</span></td><td>\(\big(V_{LV} - R_L i_k\big)/L\)</td><td>\(-V_{HV}/L\)</td></tr>
+        </table>
+        <p lang="en">The gain \(b_k\) moves with \(V_{HV}\): on the DC boost test \(V_{HV}\) goes 25.8 → 34.9 V, so \(b_k\) rises by a third. The drift \(a_k\) holds the
+          voltages, the losses and the current itself.</p>
+        <p lang="pt-BR">O ganho \(b_k\) muda com \(V_{HV}\): no teste do boost em CC \(V_{HV}\) vai de 25,8 a 34,9 V, então \(b_k\) sobe um terço. O termo \(a_k\) carrega as
+          tensões, as perdas e a própria corrente.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The buses close the loop.</b> The load-side capacitor collects the phases' currents, e.g. in the boost</p>
+        <p lang="pt-BR"><b>Os barramentos fecham a malha.</b> O capacitor do lado da carga recebe as correntes das fases, por exemplo no boost</p>
+        <div class="eq">\[ C_{HV}\,\frac{dV_{HV}}{dt} = \sum_k (1 - d_k)\, i_k - I_{load} \]</div>
+        <p lang="en">so a change of duty moves the current and, through \(C_{HV}\), the voltage that sets \(b_k\): an LC resonance in
+          the duty → current response. The model is continuous conduction only (<code>gssam/symbolic/interleavedConverterModel.m</code>,
+          order 0): the currents must not reach zero.</p>
+        <p lang="pt-BR">então uma mudança de razão cíclica move a corrente e, através de \(C_{HV}\), a tensão que define \(b_k\): uma
+          ressonância LC na resposta razão → corrente. O modelo vale só em condução contínua
+          (<code>gssam/symbolic/interleavedConverterModel.m</code>, ordem 0): as correntes não podem chegar a zero.</p>
+      </div>
+    </div>
   </div>
 </section>
 
-<!-- ===================================================================== PI -->
+<!-- ===================================================================== 2 PI -->
 <section id="pi">
-  <h2>PI</h2>
-  <div class="card">
-    <p>One PI per phase on the current error, no feedforward: the integral holds the steady-state duty.</p>
-    \[ e_k = I_{L,ref} - i_k, \qquad u_k = K_p\, e_k + K_i \int e_k\, dt \]
-    <table>
-      <tr><th>Mode</th><th>Duty</th></tr>
-      <tr><td>boost, buck</td><td>\( d_k = u_k \)</td></tr>
-      <tr><td>complementary</td><td>\( d_k = D_{top,k} = 1 - u_k \) &nbsp;(the PI drives the low IGBT, \(u = D_{bot}\))</td></tr>
-    </table>
-    <p style="margin:12px 0 0">The gain from duty to current depends on the operating point (\(\partial \dot i_k/\partial d_k = (V_{HV} + V_D)/L\)) and
-      on the load-side capacitor, which gives the duty → current transfer an LC resonance. The PI does not know either:
-      its gains must be small enough for every point it runs at. Derivation: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</p>
+  <h2><span class="step">2</span><span lang="en">PI: no model in the law</span><span lang="pt-BR">PI: nenhum modelo na lei</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>The law.</b> One PI per phase on the current error, no feedforward: the integral holds the steady-state duty.</p>
+        <p lang="pt-BR"><b>A lei.</b> Um PI por fase sobre o erro de corrente, sem alimentação direta: a integral guarda a razão cíclica de regime.</p>
+        <div class="eq">\[ e_k = I_{L,ref} - i_k, \qquad u_k = K_p\, e_k + K_i \int e_k\, dt \]</div>
+        <p lang="en">Boost and buck: \(d_k = u_k\). Complementary: the PI drives the low IGBT, \(d_k = D_{top,k} = 1 - u_k\).</p>
+        <p lang="pt-BR">Boost e buck: \(d_k = u_k\). Complementar: o PI comanda o IGBT de baixo, \(d_k = D_{top,k} = 1 - u_k\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>What it controls.</b> Linearize step 1 around an operating point: a duty change \(\tilde d\) changes the current
+          slope by \(b_k \tilde d\), so the PI sees roughly</p>
+        <p lang="pt-BR"><b>O que ele controla.</b> Linearize o passo 1 em torno de um ponto de operação: uma mudança de razão
+          \(\tilde d\) muda a inclinação da corrente de \(b_k \tilde d\), então o PI vê aproximadamente</p>
+        <div class="eq">\[ \frac{\tilde i_k(s)}{\tilde d_k(s)} \approx \frac{b_k}{s} \]</div>
+        <p lang="en">times the bus's LC resonance (step 1).</p>
+        <p lang="pt-BR">vezes a ressonância LC do barramento (passo 1).</p>
+      </div>
+    </div>
+    <div class="callout"><b><span lang="en">Why the PI is slow</span><span lang="pt-BR">Por que o PI é lento</span></b>
+      <span lang="en">Neither \(b_k\) (it moves with \(V_{HV}\)) nor the LC resonance is in the law, so its gains must be small enough for
+        every point it runs at. The design ends up almost a pure integral (<a href="#gains">gains</a>): more proportional action
+        destabilizes the resonance. Derivation: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span>
+      <span lang="pt-BR">Nem \(b_k\) (que muda com \(V_{HV}\)) nem a ressonância LC estão na lei, então os ganhos precisam ser pequenos o
+        bastante para todo ponto em que ele roda. O projeto acaba quase uma integral pura (<a href="#gains">ganhos</a>): mais ação
+        proporcional desestabiliza a ressonância. Dedução: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span></div>
   </div>
 </section>
 
-<!-- ===================================================================== FBLIN -->
+<!-- ===================================================================== 3 FBLIN -->
 <section id="fblin">
-  <h2>Feedback linearization</h2>
-  <div class="card">
-    <p>The law solves the phase model for the duty that makes the current derivative equal to a chosen value \(v_k\), so the loop
-      seen by the PI is a pure integrator, \(\dot i_k = v_k\), at every operating point:</p>
-    \[ \dot i_k = a_k + b_k\, d_k = v_k \;\Rightarrow\; d_k = \frac{v_k - a_k}{b_k}, \qquad
-       v_k = K_p\, e_k + K_i \int e_k\, dt \]
-    <table>
-      <tr><th>Mode</th><th>Duty</th></tr>
-      <tr><td>boost</td><td>\( d_k = 1 - \dfrac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV} + V_D} \)</td></tr>
-      <tr><td>buck</td><td>\( d_k = \dfrac{V_D + V_{LV} + R_L\, i_k + L\, v_k}{V_{HV} + V_D} \)</td></tr>
-      <tr><td>complementary</td><td>\( d_k = D_{top,k} = \dfrac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV}} \)</td></tr>
-    </table>
-    <p style="margin:12px 0 0">The law uses the measured bus voltages \(V_{LV}, V_{HV}\) every period, and \(L\), \(R_L\), \(V_D\) (nominal, or
-      identified online). The integral term removes the error the cancellation leaves when these are off. Closed loop per phase:
-      \(\ddot i_k + K_p\,\dot i_k + K_i\, i_k = K_i\, I_{L,ref}\). Derivation:
-      <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</p>
+  <h2><span class="step">3</span><span lang="en">Feedback linearization: invert the model</span><span lang="pt-BR">Linearização por realimentação: inverter o modelo</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Choose the slope.</b> Ask for a current derivative \(v_k\) and solve step 1 for the duty that gives it <a href="#ref1">[1]</a>:</p>
+        <p lang="pt-BR"><b>Escolha a inclinação.</b> Peça uma derivada de corrente \(v_k\) e resolva o passo 1 para a razão cíclica que a produz <a href="#ref1">[1]</a>:</p>
+        <div class="eq">\[ a_k + b_k\, d_k = v_k \;\Rightarrow\; d_k = \frac{v_k - a_k}{b_k} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Per converter</b>, with \(a_k\), \(b_k\) of step 1:</p>
+        <p lang="pt-BR"><b>Por conversor</b>, com \(a_k\), \(b_k\) do passo 1:</p>
+        <div class="eq">\[ \begin{aligned}
+          \text{boost:}\;& d_k = 1 - \frac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV} + V_D} \\
+          \text{buck:}\;& d_k = \frac{V_D + V_{LV} + R_L\, i_k + L\, v_k}{V_{HV} + V_D} \\
+          \text{compl.:}\;& d_k = \frac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV}} \end{aligned} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>A PI on the integrator.</b> With the model exact, every phase is \(\dot i_k = v_k\) at every operating point.
+          A PI on the error closes it:</p>
+        <p lang="pt-BR"><b>Um PI sobre o integrador.</b> Com o modelo exato, toda fase é \(\dot i_k = v_k\) em qualquer ponto de
+          operação. Um PI sobre o erro fecha a malha:</p>
+        <div class="eq">\[ v_k = K_p\, e_k + K_i \int e_k\, dt \]
+          \[ \Rightarrow\; \ddot i_k + K_p\,\dot i_k + K_i\, i_k = K_p\,\dot I_{L,ref} + K_i\, I_{L,ref} \]</div>
+        <p lang="en">A second-order loop whose poles are the gains themselves (<a href="#gains">step 7</a>).</p>
+        <p lang="pt-BR">Uma malha de segunda ordem cujos polos são os próprios ganhos (<a href="#gains">passo 7</a>).</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><b><span lang="en">What the law needs</span><span lang="pt-BR">Do que a lei precisa</span></b>
+        <span lang="en">The measured bus voltages \(V_{LV}\), \(V_{HV}\) and the current, every period, and \(L\), \(R_L\), \(V_D\) (nominal, or
+          identified online). The integral removes the error the cancellation leaves when these are off. Derivation:
+          <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span>
+        <span lang="pt-BR">As tensões medidas dos barramentos \(V_{LV}\), \(V_{HV}\) e a corrente, a cada período, e \(L\), \(R_L\), \(V_D\)
+          (nominais, ou identificados online). A integral remove o erro que o cancelamento deixa quando estes estão errados.
+          Dedução: <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span></div>
+      <div class="callout warn"><b><span lang="en">The price: noise goes straight to the duty</span><span lang="pt-BR">O preço: o ruído vai direto para a razão cíclica</span></b>
+        <span lang="en">Every measured voltage and current enters \(d_k\) without filtering. The net voltage the law works on is small
+          (1 A/ms is 80 mV across \(L\) = 80 µH, against 12 V and 35 V terms), so measurement noise and ripple of a few hundred mV
+          move the current: the <a href="#tests">tests</a> run it on the model Kalman estimate (on the raw samples it did not beat the PI, 2026-12-08).</span>
+        <span lang="pt-BR">Toda tensão e corrente medida entra em \(d_k\) sem filtragem. A tensão líquida em que a lei trabalha é pequena
+          (1 A/ms são 80 mV sobre \(L\) = 80 µH, contra termos de 12 V e 35 V), então ruído de medição e ondulação de algumas centenas de
+          mV movem a corrente: os <a href="#tests">testes</a> a rodam sobre a estimativa do Kalman do modelo (sobre as amostras cruas ela não superou o PI, 08/12/2026).</span></div>
+    </div>
   </div>
 </section>
 
-<!-- ===================================================================== FBLIN DISCRETE -->
+<!-- ===================================================================== 4 DISCRETE -->
 <section id="fblin_disc">
-  <h2>Feedback linearization, discrete-time inversion (simulation only, 2026-12-05)</h2>
-  <div class="card">
-    <p>The law above inverts the continuous model at the sample instant, but its duty is held for a whole control period
-      \(T_s\) = 1 ms while \(i_k\), \(V_{LV}\) and \(V_{HV}\) move. The net voltage it works on is small (1 A/ms is 80 mV across
-      \(L\) = 80 µH, against 12 V and 27 V terms), so a few tens of mV of change over the hold matter: on the noiseless plant with
-      the controller's exact model, the plant gave about half of the commanded \(\Delta i\) over each hold during a step, and the
-      integral caught up late (18 % overshoot where the discrete loop predicts 4.4 %).</p>
-    <p>The discrete variant chooses the duties for which the averaged model, held over the period, reaches the commanded change:</p>
-    \[ i_k[n+1] = i_k[n] + T_s\, v_k[n], \qquad x[n+1] = e^{A(d)\,T_s}\, x[n] + \int_0^{T_s} e^{A(d)\tau} d\tau\; b(d), \quad
-       x = [\,i_1 \dots i_n,\; V_{LV},\; V_{HV}\,] \]
-    <p>\(A(d)\), \(b(d)\): the averaged model of the model-based Kalman filter (<code>mkf_model</code>: \(R_L\), \(V_D\), the load
-      \(G\,V_{load} + I_{DC}\) from the load identification), started at the controller's estimates. Two Newton steps from the
-      continuous law's duty, Jacobian by finite differences (the phases couple through the load-side voltage); the correction is
-      applied to \(f_{0,k}\), so the law stays affine in the integral (anti-windup and bumpless start unchanged). Same gains as the
-      feedback linearization. Settings: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code> (control mode
-      2 with <code>ctrl.discrete_inv</code>; switches the load identification on); <code>fblin_discrete_duty</code> /
-      <code>fblin_predict</code> in <code>control_task.m</code>. Not in the firmware: it would cost about 8 small matrix exponentials
-      per update.</p>
-    <table>
-      <tr><th>Boost DC, 8.2 → 16 A, Model Kalman</th><th class="num">Rise [ms]</th><th class="num">Settling [ms]</th><th class="num">Overshoot [%]</th></tr>
-      <tr><td>Noiseless, exact model: feedback linearization</td><td class="num">14.9</td><td class="num">87</td><td class="num">18</td></tr>
-      <tr><td>Noiseless, exact model: discrete inversion</td><td class="num">10.2</td><td class="num">41</td><td class="num">8.5</td></tr>
-      <tr><td>Noiseless, exact model: discrete inversion, ADC samples</td><td class="num">11.6</td><td class="num">35</td><td class="num">5.3</td></tr>
-      <tr><td>Exact discrete loop (prediction)</td><td class="num">10</td><td class="num">28</td><td class="num">4.4</td></tr>
-      <tr><td>ADC noise, nominal plant: feedback linearization</td><td class="num">15.9</td><td class="num">150</td><td class="num">22</td></tr>
-      <tr><td>ADC noise, nominal plant: discrete inversion (load ID on)</td><td class="num">9.3</td><td class="num">149</td><td class="num">9.4</td></tr>
-    </table>
-    <p style="margin:12px 0 0">With the discrete inversion the plant gives the commanded change (true / seen slope 1.01–1.02). The slow tail on the nominal
-      plant (switch on-resistances the model does not have) and a larger start error (3.6 A, load identification starting up) remain.
-      Results: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>, <code>_173052</code>,
-      <code>_165718</code>, <code>_180126</code>.</p>
+  <h2><span class="step">4</span><span lang="en">Discrete-time inversion</span><span lang="pt-BR">Inversão em tempo discreto</span> <span class="tag"><span lang="en">simulation only, 2026-12-05</span><span lang="pt-BR">só na simulação, 05/12/2026</span></span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>The hold.</b> Step 3 inverts the model at the sample instant, but the duty is held for a whole \(T_s\) = 1 ms
+          while \(i_k\), \(V_{LV}\) and \(V_{HV}\) move. On the noiseless plant with the exact model the plant gave about half of the
+          commanded change over each hold during a step, and the integral caught up late (18 % overshoot where the discrete loop
+          predicts 4.4 %).</p>
+        <p lang="pt-BR"><b>A retenção.</b> O passo 3 inverte o modelo no instante da amostra, mas a razão cíclica fica retida por um
+          \(T_s\) = 1 ms inteiro enquanto \(i_k\), \(V_{LV}\) e \(V_{HV}\) se movem. Na planta sem ruído e com o modelo exato, a planta
+          deu cerca de metade da variação comandada em cada retenção durante um degrau, e a integral compensou tarde (18 % de
+          sobressinal onde a malha discreta prevê 4,4 %).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Ask for the change over the period.</b> Choose the duties for which the averaged model, held over \(T_s\),
+          reaches the commanded change:</p>
+        <p lang="pt-BR"><b>Pedir a variação no período.</b> Escolher as razões cíclicas para as quais o modelo médio, retido por
+          \(T_s\), atinge a variação comandada:</p>
+        <div class="eq">\[ i_k[n+1] = i_k[n] + T_s\, v_k[n] \]
+          \[ x[n+1] = e^{A(d)\,T_s}\, x[n] + \int_0^{T_s} e^{A(d)\tau} d\tau\; b(d) \]
+          \[ x = [\,i_1 \dots i_n,\; V_{LV},\; V_{HV}\,] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Solve.</b> \(A(d)\), \(b(d)\): the averaged model of the model-based Kalman filter (<code>mkf_model</code>: \(R_L\),
+          \(V_D\), the load \(G\,V_{load} + I_{DC}\) from the load identification), started at the controller's estimates. Two Newton
+          steps from step 3's duty, Jacobian by finite differences (the phases couple through the load-side voltage); the correction
+          goes into \(f_{0,k}\), so the law stays affine in the integral (step 6 unchanged).</p>
+        <p lang="pt-BR"><b>Resolver.</b> \(A(d)\), \(b(d)\): o modelo médio do filtro de Kalman baseado no modelo (<code>mkf_model</code>:
+          \(R_L\), \(V_D\), a carga \(G\,V_{load} + I_{DC}\) da identificação da carga), partindo das estimativas do controlador. Dois
+          passos de Newton a partir da razão do passo 3, jacobiano por diferenças finitas (as fases se acoplam pela tensão do lado
+          da carga); a correção entra em \(f_{0,k}\), então a lei continua afim na integral (passo 6 inalterado).</p>
+      </div>
+    </div>
+    <div>
+      <table>
+        <tr><th><span lang="en">Boost DC, 8.2 → 16 A, model Kalman</span><span lang="pt-BR">Boost CC, 8,2 → 16 A, Kalman do modelo</span></th><th class="num"><span lang="en">Rise [ms]</span><span lang="pt-BR">Subida [ms]</span></th><th class="num"><span lang="en">Settling [ms]</span><span lang="pt-BR">Acomodação [ms]</span></th><th class="num"><span lang="en">Overshoot [%]</span><span lang="pt-BR">Sobressinal [%]</span></th></tr>
+        <tr><td><span lang="en">Noiseless, exact model: feedback linearization</span><span lang="pt-BR">Sem ruído, modelo exato: linearização</span></td><td class="num">14.9</td><td class="num">87</td><td class="num">18</td></tr>
+        <tr><td><span lang="en">Noiseless, exact model: discrete inversion</span><span lang="pt-BR">Sem ruído, modelo exato: inversão discreta</span></td><td class="num">10.2</td><td class="num">41</td><td class="num">8.5</td></tr>
+        <tr><td><span lang="en">Noiseless, exact model: discrete inversion, ADC samples</span><span lang="pt-BR">Sem ruído, modelo exato: inversão discreta, amostras do ADC</span></td><td class="num">11.6</td><td class="num">35</td><td class="num">5.3</td></tr>
+        <tr><td><span lang="en">Exact discrete loop (prediction)</span><span lang="pt-BR">Malha discreta exata (previsão)</span></td><td class="num">10</td><td class="num">28</td><td class="num">4.4</td></tr>
+        <tr><td><span lang="en">ADC noise, nominal plant: feedback linearization</span><span lang="pt-BR">Ruído do ADC, planta nominal: linearização</span></td><td class="num">15.9</td><td class="num">150</td><td class="num">22</td></tr>
+        <tr><td><span lang="en">ADC noise, nominal plant: discrete inversion (load ID on)</span><span lang="pt-BR">Ruído do ADC, planta nominal: inversão discreta (ident. da carga ligada)</span></td><td class="num">9.3</td><td class="num">149</td><td class="num">9.4</td></tr>
+      </table>
+      <p lang="en">With the discrete inversion the plant gives the commanded change (true / seen slope 1.01–1.02). The slow tail on the
+        nominal plant (switch on-resistances the model does not have) and a larger start error (3.6 A, load identification starting
+        up) remain. Settings: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code> (control mode 2 with
+        <code>ctrl.discrete_inv</code>; switches the load identification on); <code>fblin_discrete_duty</code> /
+        <code>fblin_predict</code> in <code>control_task.m</code>. Not in the firmware: about 8 small matrix exponentials per update.
+        Results: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>, <code>_173052</code>,
+        <code>_165718</code>, <code>_180126</code>.</p>
+      <p lang="pt-BR">Com a inversão discreta a planta dá a variação comandada (inclinação verdadeira / vista 1,01–1,02). Continuam a
+        cauda lenta na planta nominal (resistências de condução das chaves que o modelo não tem) e um erro de partida maior (3,6 A,
+        identificação da carga começando). Ajustes: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code>
+        (modo de controle 2 com <code>ctrl.discrete_inv</code>; liga a identificação da carga); <code>fblin_discrete_duty</code> /
+        <code>fblin_predict</code> em <code>control_task.m</code>. Não está no firmware: cerca de 8 exponenciais de matriz pequenas por
+        atualização. Resultados: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>,
+        <code>_173052</code>, <code>_165718</code>, <code>_180126</code>.</p>
+    </div>
   </div>
 </section>
 
-<!-- ===================================================================== MODEL-FREE -->
+<!-- ===================================================================== 5 MODEL-FREE -->
 <section id="modelfree">
-  <h2>Model-free feedback linearization (simulation only, 2026-12-03)</h2>
-  <div class="card">
-    <p>The feedback linearization with the model's drift replaced by an online estimate. Each phase follows the ultra-local model
-      \(\dot i_k = F_k + \alpha\, u_k\), where \(u_k\) is the model's duty (the switched IGBT; the low one in the complementary mode,
-      \(D_{top} = 1 - u\)) and \(F_k\) lumps everything else (voltages, \(R_L\), \(V_D\), load, model errors):</p>
-    \[ u_k = \frac{-\hat F_k + K_p\, e_k + K_i \int e_k\, dt}{\alpha}, \qquad
-       \hat F_k = c_y \cdot i_{k,\text{window}} - \alpha\; c_d \cdot u_{k,\text{window}} \]
-    <p>With \(\hat F = F\) the closed loop is the feedback linearization's, so it uses its gains (checked symbolically in
-      <code>control_design/lib/controlLawModelFreeExpr.m</code>). \(\alpha = \partial \dot i_k/\partial u_k\) of the model:
-      \((V_{HV} + V_D)/L\) in the boost and the buck, \(V_{HV}/L\) in the complementary mode; either with the measured \(V_{HV}\)
-      every period, or fixed at a nominal \(V_{HV}\) (the classic model-free choice).</p>
-    <p style="margin:12px 0 0">\(\hat F\) comes from the last \(2m + 1\) current samples and the \(2m\) duties applied between them
-      (<code>control_design/lib/modelFreeEstimatorCoeffs.m</code>): \(c_y\) is a derivative kernel, the algebraic (integral) estimator or
-      a degree-1 Savitzky-Golay fit (<code>observers/derivative_filters</code>), and \(c_d(j) = T_s \sum_{i > j} c_y(i)\) the matching duty
-      kernel, which makes \(\hat F\) exact for any held duty while \(F\) is constant over the window. Settings:
-      <code>controller_settings(p, Mode="ModelFree", ModelFreeEstimator=, ModelFreeWindow=m, ModelFreeAlpha="Measured" | "Fixed",
-      ModelFreeVHV=)</code>; control mode 3 of <code>control_task</code>, not in the firmware.</p>
+  <h2><span class="step">5</span><span lang="en">Model-free feedback linearization</span><span lang="pt-BR">Linearização por realimentação livre de modelo</span> <span class="tag"><span lang="en">simulation only, DMA, 2026-12-09</span><span lang="pt-BR">só na simulação, DMA, 09/12/2026</span></span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Lump the drift.</b> Keep only the duty's gain from the model and call everything else \(F_k\) (voltages,
+          \(R_L\), \(V_D\), load, model errors): the ultra-local model <a href="#ref2">[2]</a></p>
+        <p lang="pt-BR"><b>Agrupar o termo de deriva.</b> Guardar do modelo só o ganho da razão cíclica e chamar todo o resto de \(F_k\)
+          (tensões, \(R_L\), \(V_D\), carga, erros de modelo): o modelo ultra-local <a href="#ref2">[2]</a></p>
+        <div class="eq">\[ \dot i_k = F_k + \alpha\, u_k \]</div>
+        <p lang="en">\(u_k\) is the model's duty (the switched IGBT; the low one in the complementary mode, \(D_{top} = 1 - u\)).
+          \(\alpha = \partial \dot i_k/\partial u_k\): \((V_{HV} + V_D)/L\) in the boost and the buck, \(V_{HV}/L\) in the
+          complementary mode, with the observer's \(V_{HV}\) every period (default) or fixed at a nominal one (the classic choice).</p>
+        <p lang="pt-BR">\(u_k\) é a razão cíclica do modelo (o IGBT chaveado; o de baixo no modo complementar, \(D_{top} = 1 - u\)).
+          \(\alpha = \partial \dot i_k/\partial u_k\): \((V_{HV} + V_D)/L\) no boost e no buck, \(V_{HV}/L\) no modo complementar, com o
+          \(V_{HV}\) do observador a cada período (padrão) ou fixo num valor nominal (a escolha clássica).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Estimate \(F_k\) from one DMA block.</b> With DMA sampling every control period brings a block of \(M\) raw
+          current readings \(i_k(t_j)\) of each phase, all taken under the one duty \(u_{k,\text{prev}}\) held since the last
+          update. Over the block \(\dot i_k = F_k + \alpha\, u_{k,\text{prev}}\), so the block's slope gives \(F_k\):</p>
+        <p lang="pt-BR"><b>Estimar \(F_k\) de um bloco do DMA.</b> Com a amostragem DMA cada período de controle traz um bloco de \(M\)
+          leituras cruas de corrente \(i_k(t_j)\) de cada fase, todas sob a mesma razão \(u_{k,\text{prev}}\) retida desde a última
+          atualização. No bloco \(\dot i_k = F_k + \alpha\, u_{k,\text{prev}}\), então a inclinação do bloco dá \(F_k\):</p>
+        <div class="eq">\[ \hat F_k = c_{der} \cdot i_{k,\text{block}} - \alpha\, u_{k,\text{prev}} \]</div>
+        <p lang="en">\(c_{der}\) is the algebraic derivative estimator over the block (each phase's kernel accounts for the age of its
+          newest reading in the channel scan). <b>F constant</b> (degree 1, the ultra-local model): the mean slope of the block.
+          <b>F linear</b> (degree 2, \(F = a + b\,t\)): \(F\) predicted to the middle of the next hold, where the new duty acts.
+          The block is the raw readings, not the observer's estimate: a model-based estimate would make the law model-based.</p>
+        <p lang="pt-BR">\(c_{der}\) é o estimador algébrico de derivada sobre o bloco (o núcleo de cada fase considera a idade da sua
+          leitura mais recente na varredura dos canais). <b>F constante</b> (grau 1, o modelo ultra-local): a inclinação média do bloco.
+          <b>F linear</b> (grau 2, \(F = a + b\,t\)): \(F\) previsto para o meio da próxima retenção, onde a nova razão atua. O bloco
+          são as leituras cruas, não a estimativa do observador: uma estimativa baseada em modelo tornaria a lei baseada em modelo.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Invert, as in step 3:</b></p>
+        <p lang="pt-BR"><b>Inverter, como no passo 3:</b></p>
+        <div class="eq">\[ u_k = \frac{-\hat F_k + K_p\, e_k + K_i \int e_k\, dt}{\alpha} \]</div>
+        <p lang="en">With \(\hat F = F\) the closed loop is the feedback linearization's, so it uses its gains (checked symbolically in
+          <code>control_design/lib/controlLawModelFreeExpr.m</code>).</p>
+        <p lang="pt-BR">Com \(\hat F = F\) a malha fechada é a da linearização por realimentação, então usa os mesmos ganhos (verificado
+          simbolicamente em <code>control_design/lib/controlLawModelFreeExpr.m</code>).</p>
+      </div>
+    </div>
+    <div class="callout"><b><span lang="en">Why DMA only</span><span lang="pt-BR">Por que só DMA</span></b>
+      <span lang="en">The DMA block is one control period under one duty, so \(\hat F\) is no older than that period. Burst sampling
+        gives one reading per period: \(F\) would need a window of several periods, a derivative that lags by about half of it,
+        so the law follows the reference slower than the design (dropped 2026-12-09). Settings: <code>controller_settings(p,
+        Mode="ModelFree", ModelFreeF="Constant" | "Linear", ModelFreeAlpha="Measured" | "Fixed", ModelFreeVHV=)</code> with
+        <code>p.adc_mode = "DMA"</code>; control mode 3, not in the firmware.</span>
+      <span lang="pt-BR">O bloco do DMA é um período de controle sob uma só razão, então \(\hat F\) não é mais velho que esse período. A
+        amostragem burst dá uma leitura por período: \(F\) precisaria de uma janela de vários períodos, uma derivada que atrasa cerca
+        de metade dela, e a lei segue a referência mais devagar que o projeto (abandonada em 09/12/2026). Ajustes:
+        <code>controller_settings(p, Mode="ModelFree", ModelFreeF="Constant" | "Linear", ModelFreeAlpha="Measured" | "Fixed",
+        ModelFreeVHV=)</code> com <code>p.adc_mode = "DMA"</code>; modo de controle 3, fora do firmware.</span></div>
   </div>
 </section>
 
-<!-- ===================================================================== COMMON -->
+<!-- ===================================================================== 6 COMMON -->
 <section id="common">
-  <h2>Integral, limits and start</h2>
-  <div class="stack">
+  <h2><span class="step">6</span><span lang="en">Integral, limits and start</span><span lang="pt-BR">Integral, limites e partida</span></h2>
+  <div class="grid g2" style="grid-template-columns:1fr 1fr">
     <div class="card">
-      <h3 style="margin-top:0">Integral (Tustin) with anti-windup</h3>
-      \[ I_k[n] = I_k[n-1] + \frac{T_s}{2}\,\big(e_k[n] + e_k[n-1]\big) \quad \text{only if } D_{MIN} < d_k[n-1] < D_{MAX} \]
-      <p style="margin:0">Both laws are affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>, <code>duty_fb_lin</code> in <code>control_task.m</code>): the error is
-        not integrated while the previous duty sat on a limit.</p>
+      <h4 style="margin-top:0"><span lang="en">Integral (Tustin) with anti-windup</span><span lang="pt-BR">Integral (Tustin) com anti-windup</span></h4>
+      <div lang="en" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{only if } D_{MIN} < d_k[n-1] < D_{MAX} \]</div>
+      <div lang="pt-BR" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{só se } D_{MIN} < d_k[n-1] < D_{MAX} \]</div>
+      <p style="margin:0" lang="en">Every law is affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
+        <code>duty_fb_lin</code> in <code>control_task.m</code>): the error is not integrated while the previous duty sat on a limit.</p>
+      <p style="margin:0" lang="pt-BR">Toda lei é afim na integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
+        <code>duty_fb_lin</code> em <code>control_task.m</code>): o erro não é integrado enquanto a razão anterior estava num limite.</p>
     </div>
     <div class="card">
-      <h3 style="margin-top:0">Limits</h3>
-      \[ d_k \leftarrow \min\big(\max(d_k, D_{MIN}), D_{MAX}\big), \qquad D_{MIN} = 0,\; D_{MAX} = 0.9 \]
-      <p style="margin:0"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> and <code>control_task.m</code> (raised from 0.7 to 0.9 on
-        2026-12-03). Complementary mode, simulation only: dead-time compensation
-        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), then clamped again.</p>
+      <h4 style="margin-top:0"><span lang="en">Limits</span><span lang="pt-BR">Limites</span></h4>
+      <div class="eq">\[ d_k \leftarrow \min\big(\max(d_k, D_{MIN}), D_{MAX}\big) \] \[ D_{MIN} = 0,\; D_{MAX} = 0.9 \]</div>
+      <p style="margin:0" lang="en"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> and <code>control_task.m</code>
+        (0.7 → 0.9 on 2026-12-03). Complementary mode, simulation only: dead-time compensation
+        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), clamped again.</p>
+      <p style="margin:0" lang="pt-BR"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> e <code>control_task.m</code>
+        (0,7 → 0,9 em 03/12/2026). Modo complementar, só na simulação: compensação do tempo morto
+        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), limitada de novo.</p>
     </div>
     <div class="card">
-      <h3 style="margin-top:0">Bumpless start</h3>
-      \[ I_k[0] = \frac{d_{cmd,k} - f_{0,k}}{g_k} \]
-      <p style="margin:0">At the first closed-loop update the integral is preloaded so that the duty equals the open-loop command:
-        switching from open to closed loop does not kick the duty.</p>
+      <h4 style="margin-top:0"><span lang="en">Bumpless start</span><span lang="pt-BR">Partida sem solavanco</span></h4>
+      <div class="eq">\[ I_k[0] = \frac{d_{cmd,k} - f_{0,k}}{g_k} \]</div>
+      <p style="margin:0" lang="en">At the first closed-loop update the integral is preloaded so that the duty equals the open-loop
+        command: switching from open to closed loop does not kick the duty.</p>
+      <p style="margin:0" lang="pt-BR">Na primeira atualização em malha fechada a integral é pré-carregada para que a razão cíclica seja
+        igual ao comando de malha aberta: passar de malha aberta para fechada não dá um salto na razão.</p>
     </div>
     <div class="card">
-      <h3 style="margin-top:0">What the controller sees</h3>
-      <p style="margin:0">Currents and voltages through the sensor RC filter (cutoff 1 kHz, no direct feedthrough) and the ADC (one sample per control
-        period, mean of 4 readings, noise). The filter averages most of the 60 kHz switching ripple, but slower ripple (the
+      <h4 style="margin-top:0"><span lang="en">What the controller sees</span><span lang="pt-BR">O que o controlador vê</span></h4>
+      <p style="margin:0" lang="en">Currents and voltages through the sensor RC filter (cutoff 1 kHz) and the ADC (burst: one sample per
+        control period, mean of 4 readings, noise). The filter averages most of the 60 kHz switching ripple, but slower ripple (the
         360 Hz of a rectifier source) passes and the laws react to it.</p>
+      <p style="margin:0" lang="pt-BR">Correntes e tensões através do filtro RC dos sensores (corte em 1 kHz) e do ADC (burst: uma amostra
+        por período de controle, média de 4 leituras, ruído). O filtro tira a maior parte da ondulação de chaveamento de 60 kHz, mas
+        ondulações mais lentas (os 360 Hz de uma fonte retificada) passam e as leis reagem a elas.</p>
     </div>
   </div>
 </section>
 
-<!-- ===================================================================== GAINS -->
+<!-- ===================================================================== 7 GAINS -->
 <section id="gains">
-  <h2>Gains</h2>
-  <div class="card">
-    <p>Chosen by <code>current_control_gains.m</code> (settings <code>design</code> of <code>current_control_test.m</code>). The PI by a crossover
-      frequency \(f_c\) and phase, the feedback linearization (all its variants, and the model-free law) by pole placement since 2026-12-05:</p>
-    <table>
-      <tr><th>Law</th><th>Loop the PI sees</th><th>Design</th></tr>
-      <tr><td>Feedback linearization (continuous, discrete), model-free</td><td>\(1/s\) (the linearized phase)</td><td>pole placement:
-        \(s^2 + K_p s + K_i\) with \(\zeta = \sqrt2/2\), 2 % settling \(t_s\) = 30 ms (\(K_p = 8/t_s\), \(K_i = 16/(\zeta t_s)^2\)), and the
-        reference through \(K_i/(K_p s + K_i)\) (<code>RefPrefilter</code>, a pole on the PI's zero, discrete with a matched pole), so the
-        step follows the poles alone: 4.3 % overshoot in the linear loop. Until 2026-12-05: \(f_c\) = 100 Hz, 60° margin, no prefilter</td></tr>
-      <tr><td>PI</td><td>the small-signal duty → phase current of the averaged model, with the load-side capacitor and load
-        (<code>currentPlantSmallSignal.m</code>), discretized at \(T_s\), Tustin integral</td><td>\(f_c\) = 100 Hz, PI phase −88°
-        (almost a pure integral: more proportional action destabilizes the LC resonance); the discrete closed-loop poles are checked</td></tr>
-    </table>
-    <p style="margin:12px 0 0">The PI's gains depend on the operating point (load, current); the feedback linearization's do not.
-      Gains of the 2.5 Ω test of the tests below (16 A per phase, 2 kHz, 2026-12-03 design):
-      PI \(K_p = 1.01\times10^{-4}\), \(K_i = 1.83\) (duty per A, per A·s);
-      feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).
-      Current design (1 kHz): feedback linearization \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3.56\times10^{4}\ \mathrm{s^{-2}}\).</p>
+  <h2><span class="step">7</span><span lang="en">Gains</span><span lang="pt-BR">Ganhos</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Match a standard second order.</b> Step 3's loop has the characteristic polynomial
+          \(s^2 + K_p s + K_i\). Write it as \(s^2 + 2\zeta\omega_n s + \omega_n^2\):</p>
+        <p lang="pt-BR"><b>Casar com uma segunda ordem padrão.</b> A malha do passo 3 tem o polinômio característico
+          \(s^2 + K_p s + K_i\). Escreva-o como \(s^2 + 2\zeta\omega_n s + \omega_n^2\):</p>
+        <div class="eq">\[ K_p = 2\zeta\omega_n, \qquad K_i = \omega_n^2 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>From the settling time.</b> The envelope \(e^{-\zeta\omega_n t}\) falls to 2 % at
+          \(t_s \approx 4/(\zeta\omega_n)\), so \(\zeta\omega_n = 4/t_s\):</p>
+        <p lang="pt-BR"><b>A partir do tempo de acomodação.</b> A envoltória \(e^{-\zeta\omega_n t}\) cai a 2 % em
+          \(t_s \approx 4/(\zeta\omega_n)\), então \(\zeta\omega_n = 4/t_s\):</p>
+        <div class="eq">\[ K_p = \frac{8}{t_s}, \qquad K_i = \frac{16}{(\zeta\, t_s)^2} \]</div>
+        <p lang="en">\(\zeta = \sqrt2/2\), \(t_s\) = 30 ms: \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3.56\times10^{4}\ \mathrm{s^{-2}}\)
+          (the 1 kHz design).</p>
+        <p lang="pt-BR">\(\zeta = \sqrt2/2\), \(t_s\) = 30 ms: \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3{,}56\times10^{4}\ \mathrm{s^{-2}}\)
+          (o projeto em 1 kHz).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Remove the zero.</b> From the reference the loop is \((K_p s + K_i)/(s^2 + K_p s + K_i)\): the zero at
+          \(-K_i/K_p\) adds overshoot. The prefilter \(K_i/(K_p s + K_i)\) on the reference (<code>RefPrefilter</code>, discrete with a
+          matched pole) cancels it, and the step follows the poles alone:</p>
+        <p lang="pt-BR"><b>Tirar o zero.</b> Da referência a malha é \((K_p s + K_i)/(s^2 + K_p s + K_i)\): o zero em \(-K_i/K_p\)
+          acrescenta sobressinal. O pré-filtro \(K_i/(K_p s + K_i)\) na referência (<code>RefPrefilter</code>, discreto com polo casado)
+          o cancela, e o degrau segue só os polos:</p>
+        <div class="eq">\[ M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}} = 4.3\,\% \quad (\zeta = \sqrt2/2) \]</div>
+        <p lang="en">Both are tested (<a href="#tests">Tests</a>): with the prefilter, and <b>no prefilter</b>, the same gains with the zero
+          left in, \((K_p s + K_i)/(s^2 + K_p s + K_i)\): 20.7 % overshoot at \(\zeta = \sqrt2/2\), \(t_s\) = 30 ms (the widget's
+          checkbox).</p>
+        <p lang="pt-BR">As duas são testadas (<a href="#tests">Testes</a>): com o pré-filtro e <b>no prefilter</b>, os mesmos ganhos com o zero
+          mantido, \((K_p s + K_i)/(s^2 + K_p s + K_i)\): 20,7 % de sobressinal com \(\zeta = \sqrt2/2\), \(t_s\) = 30 ms (a caixa
+          de seleção do widget).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The PI</b> has no integrator to match: its gains come from the small-signal duty → current response of the
+          averaged model with the load-side capacitor and load (<code>currentPlantSmallSignal.m</code>), discretized at \(T_s\):
+          crossover \(f_c\) = 100 Hz, PI phase −88° (almost a pure integral), the discrete closed-loop poles checked. Its gains
+          depend on the operating point; the feedback linearization's do not. Both: <code>tools/current_control_gains.m</code>.</p>
+        <p lang="pt-BR"><b>O PI</b> não tem um integrador com que casar: os ganhos vêm da resposta de pequenos sinais razão → corrente do
+          modelo médio com o capacitor e a carga do lado da carga (<code>currentPlantSmallSignal.m</code>), discretizada em \(T_s\):
+          cruzamento \(f_c\) = 100 Hz, fase do PI −88° (quase uma integral pura), os polos discretos de malha fechada verificados. Os
+          ganhos dependem do ponto de operação; os da linearização não. Ambos: <code>tools/current_control_gains.m</code>.</p>
+      </div>
+    </div>
+    <div>
+      <div class="card widget" id="pp">
+        <div class="ctl">
+          <label><span lang="en">settling</span><span lang="pt-BR">acomodação</span> \(t_s\) <input type="range" id="pp-ts" min="5" max="100" step="1" value="30"> <b id="pp-tsv"></b></label>
+          <label>\(\zeta\) <input type="range" id="pp-z" min="0.3" max="1.5" step="0.001" value="0.707"> <b id="pp-zv"></b></label>
+          <label><input type="checkbox" id="pp-pf" checked> <span lang="en">reference prefilter</span><span lang="pt-BR">pré-filtro da referência</span></label>
+        </div>
+        <canvas id="pp-canvas" style="height:300px" aria-label="Closed-loop step response of the linearized phase"></canvas>
+        <div class="readout">
+          <div>\(K_p\)<b id="pp-kp"></b></div>
+          <div>\(K_i\)<b id="pp-ki"></b></div>
+          <div><span lang="en">overshoot</span><span lang="pt-BR">sobressinal</span><b id="pp-os"></b></div>
+          <div><span lang="en">2 % settling</span><span lang="pt-BR">acomodação 2 %</span><b id="pp-st"></b></div>
+        </div>
+        <p class="muted" style="margin:8px 0 0"><span lang="en">Step response of the linearized phase \(\dot i = v\) with the PI of step 3
+          (continuous time, exact model): with the prefilter (blue) and without it (gray, dashed). The tests run this design at 1 kHz
+          on the real plant, where the hold (step 4), the noise and the model errors add overshoot.</span><span lang="pt-BR">Resposta ao
+          degrau da fase linearizada \(\dot i = v\) com o PI do passo 3 (tempo contínuo, modelo exato): com o pré-filtro (azul) e sem ele
+          (cinza, tracejado). Os testes rodam este projeto em 1 kHz na planta real, onde a retenção (passo 4), o ruído e os erros de
+          modelo acrescentam sobressinal.</span></p>
+      </div>
+      <details class="fold"><summary><span lang="en">Earlier gains</span><span lang="pt-BR">Ganhos anteriores</span></summary><div class="body">
+        <p lang="en">Until 2026-12-05 the feedback linearization used \(f_c\) = 100 Hz, 60° margin, no prefilter. Gains of the DC 2.5 Ω
+          test below (16 A per phase, 2 kHz, 2026-12-03 design): PI \(K_p = 1.01\times10^{-4}\), \(K_i = 1.83\) (duty per A, per A·s);
+          feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+        <p lang="pt-BR">Até 05/12/2026 a linearização usava \(f_c\) = 100 Hz, margem de 60°, sem pré-filtro. Ganhos do teste CC de 2,5 Ω
+          abaixo (16 A por fase, 2 kHz, projeto de 03/12/2026): PI \(K_p = 1{,}01\times10^{-4}\), \(K_i = 1{,}83\) (razão por A, por A·s);
+          linearização \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1{,}05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+      </div></details>
+    </div>
   </div>
 </section>
 
-<!-- ===================================================================== TESTS -->
 <section id="tests">
-  <h2>Tests (2026-12-03)</h2>
+  <h2><span lang="en">Tests</span><span lang="pt-BR">Testes</span> <span class="tag" id="ct-date"></span></h2>
   <div class="card">
-    <p style="margin:0">Boost, 2.5 Ω, ≈ 8.2 → 16 A per phase at 20 ms, on the exact-step GSSAM plant (<code>current_control_test.m</code> with <code>docs = true</code>, settings
-      <code>sides.LV</code> and <code>test</code>). Choose the source, then the controller.</p>
+    <p lang="en" style="margin:0">Boost, 12 V on LV, 2.5 Ω load, the reference steps from the open-loop current (≈ 8.2 A per phase, d = 0.58)
+      to 16 A per phase at 20 ms; exact-step GSSAM plant, 1 kHz control, ADC noise on, the model Kalman observer (KF + source model + load
+      identification for the AC sources) for PI and feedback linearization. Each law runs with the firmware's <b>burst</b> sampling and
+      with <b>DMA</b> sampling (<code>p.adc_mode</code>); the model-free law needs the DMA (<a href="#modelfree">step 5</a>), with
+      \(F\) constant and \(F\) linear. Feedback linearization (both inversions) and model-free run with the reference prefilter
+      that cancels the PI's zero and, as <b>no prefilter</b>, with the same gains and the zero left in (<a href="#gains">step 7</a>). Choose the source and the method: the plot shows all the method's variants; <b>Comparison</b>
+      shows the best variant of each method by the metric the table is sorted by (click a column header), <b>Best of each
+      controller</b> the best run of each method and gain design (PI; FL and MF with the prefilter and without it); <b>Sampling</b> limits all of them to the burst or the DMA runs; the table's checkboxes add or remove runs. Plot: the plant's true phase-U current, bus voltages and duty, the current and voltages averaged over one PWM period
+      (the variac: over its 360 Hz ripple period) as the metrics below, with the reference and the designed response of step 7 (dotted;
+      without the prefilter, gray dotted); a run without the prefilter is dashed in the color of its sibling. Run:
+      <code>current_control_test.m</code> with <code>docs = true</code>.</p>
+    <p lang="pt-BR" style="margin:0">Boost, 12 V no LV, carga de 2,5 Ω, a referência vai da corrente em malha aberta (≈ 8,2 A por fase, d = 0,58)
+      para 16 A por fase em 20 ms; planta GSSAM de passo exato, controle em 1 kHz, ruído do ADC ligado, o observador Kalman do modelo
+      (KF + modelo da fonte + identificação da carga nas fontes CA) para o PI e a linearização por realimentação. Cada lei roda com a
+      amostragem <b>burst</b> do firmware e com amostragem <b>DMA</b> (<code>p.adc_mode</code>); a lei livre de modelo precisa do DMA
+      (<a href="#modelfree">passo 5</a>), com \(F\) constante e \(F\) linear. A linearização (as duas inversões) e o livre de modelo
+      rodam com o pré-filtro da referência que cancela o zero do PI e, como <b>no prefilter</b>, com os mesmos ganhos e o zero mantido
+      (<a href="#gains">passo 7</a>). Escolha a fonte e o método: o gráfico mostra
+      todas as variantes do método; <b>Comparação</b> mostra a melhor variante de cada método pela métrica em que a tabela está ordenada
+      (clique no cabeçalho de uma coluna), <b>Melhor de cada controlador</b> a melhor simulação de cada
+      método e projeto de ganhos (PI; FL e MF com e sem o pré-filtro); <b>Amostragem</b> limita todos às simulações com burst ou
+      com DMA; as caixas da tabela incluem ou tiram simulações. Gráfico: a corrente real da fase U, as tensões dos barramentos e a razão cíclica, a corrente e as tensões em
+      média de um período de PWM (o variac: do período da ondulação de 360 Hz) como as métricas abaixo, com a referência e a resposta
+      projetada do passo 7 (pontilhada; sem o pré-filtro, cinza pontilhada); uma simulação sem o pré-filtro é tracejada na cor da sua irmã. Simulação: <code>current_control_test.m</code> com <code>docs = true</code>.</p>
   </div>
-  <div class="tabs" style="margin-top:14px">
-    <button class="on" data-pane="src_dc">DC source</button><button data-pane="src_var">Variac + rectifier</button>
+  <div class="switch ct-switch" id="ct-src" style="margin-top:14px"><b style="align-self:center"><span lang="en">Source:</span><span lang="pt-BR">Fonte:</span></b><button class="on" data-value="dc"><span lang="en">DC</span><span lang="pt-BR">CC</span></button><button data-value="generator"><span lang="en">Generator + rectifier</span><span lang="pt-BR">Gerador + retificador</span></button><button data-value="variac"><span lang="en">Variac + rectifier</span><span lang="pt-BR">Variac + retificador</span></button></div>
+  <div class="switch ct-switch" id="ct-method"><b style="align-self:center"><span lang="en">Method:</span><span lang="pt-BR">Método:</span></b><button class="on" data-value="PI">PI</button><button data-value="FL"><span lang="en">Feedback linearization</span><span lang="pt-BR">Linearização por realimentação</span></button><button data-value="MF"><span lang="en">Model-free</span><span lang="pt-BR">Livre de modelo</span></button><button data-value="best"><span lang="en">Comparison</span><span lang="pt-BR">Comparação</span></button><button data-value="ctrl"><span lang="en">Best of each controller</span><span lang="pt-BR">Melhor de cada controlador</span></button></div>
+  <p class="muted" id="ct-caption" style="margin:0 0 8px"></p>
+  <div class="switch ct-switch" id="ct-adc"><b style="align-self:center"><span lang="en">Sampling:</span><span lang="pt-BR">Amostragem:</span></b><button class="on" data-value="both"><span lang="en">Both</span><span lang="pt-BR">Ambas</span></button><button data-value="Burst">Burst</button><button data-value="DMA">DMA</button></div>
+  <div class="switch" id="ct-sig"><b style="align-self:center"><span lang="en">Signal:</span><span lang="pt-BR">Sinal:</span></b><button class="on" data-value="IL"><span lang="en">Current (phase U)</span><span lang="pt-BR">Corrente (fase U)</span></button><button data-value="V_HV">V<sub>HV</sub></button><button data-value="V_LV">V<sub>LV</sub></button><button data-value="duty"><span lang="en">Duty (phase U)</span><span lang="pt-BR">Razão (fase U)</span></button></div>
+  <div class="card" style="position:relative; padding:10px 12px">
+    <canvas id="ct-canvas" style="width:100%; height:420px; display:block; cursor:crosshair" aria-label="Closed-loop test signals"></canvas>
+    <div id="ct-tip" style="display:none; position:absolute; top:16px; padding:6px 9px; font-size:0.8rem; background:var(--card); border:1px solid var(--line); border-radius:8px; pointer-events:none; line-height:1.5"></div>
+    <div id="ct-legend" style="font-size:0.85rem; margin-top:6px"></div>
+    <p class="muted" style="margin:6px 0 0; font-size:0.8rem"><span lang="en">Tick rows in the table to add or remove runs. Drag across the plot to zoom, double-click to reset; hover for values.</span><span lang="pt-BR">Marque linhas na tabela para incluir ou tirar simulações. Arraste sobre o gráfico para ampliar, clique duas vezes para voltar; passe o mouse para ver os valores.</span></p>
   </div>
-  <div class="pane on" id="src_dc">
-  <div class="card">
-    <p>Boost, exact-step GSSAM plant (<code>simulate_converter(p, Plant="GSSAM_expint", Controller=ctrl)</code>); source: ideal 12 V DC on LV
-      (<code>converter_params("Boost")</code>); load resistor; 2 kHz control; no observer, no identification. The run starts in the open-loop
-      steady state of <code>p.d0</code> (the controller holds that current), and the reference steps at 20 ms.</p>
-  </div>
+  <style>#ct-table td:nth-child(2), #ct-table th:nth-child(2) { text-align: left; }</style>
+  <div class="card scorecard" style="margin-top:14px; overflow-x:auto"><table id="ct-table"></table></div>
+  <p class="muted" style="margin-top:6px"><span lang="en">Plant metrics on the true phase-mean current, averaged over one PWM period (the variac: over its 360 Hz ripple period,
+      which the controller does not act on). <b>RMS vs design</b>: RMS of that current minus the designed response with the prefilter (4.3 % overshoot, for every run: the target), from the step to 100 ms.
+      Rise 10 – 90 %, settling into a 2 % band (blank: not within 100 ms), overshoot, steady-state error (mean of the last 10 ms),
+      pre-step error (largest deviation from the start current, 5 ms to the step: the bumpless start), phase spread (largest − smallest
+      phase, last 10 ms), duty variance (raw duty of phase U, last 50 ms: the noise the law passes on). Smaller |value| is better in every
+      column; Rows: the chosen method's runs with the chosen sampling (Best of each controller: its picks; Comparison: every run).
+      ★ the best of each method in the sorted column (within the sampling chosen); highlighted rows: in the plot.</span>
+    <span lang="pt-BR">Métricas da planta na corrente média real das fases, média de um período de PWM (o variac: do período da ondulação de
+      360 Hz, sobre a qual o controlador não age). <b>RMS vs projeto</b>: RMS dessa corrente menos a resposta projetada com o pré-filtro (4,3 % de sobressinal, para toda simulação: o alvo), do degrau até 100 ms.
+      Subida 10 – 90 %, acomodação numa faixa de 2 % (vazio: não em 100 ms), sobressinal, erro em regime (média dos últimos 10 ms), erro
+      antes do degrau (maior desvio da corrente inicial, de 5 ms ao degrau: a partida sem solavanco), dispersão entre fases (maior − menor
+      fase, últimos 10 ms), variância da razão (razão crua da fase U, últimos 50 ms: o ruído que a lei repassa). Menor |valor| é melhor em
+      toda coluna; Linhas: as simulações do método e da amostragem escolhidos (Melhor de cada controlador: as escolhidas; Comparação: todas).
+      ★ o melhor de cada método na coluna ordenada (na amostragem escolhida); linhas destacadas: no gráfico.</span></p>
+  <!-- results:begin -->
+  <div class="callout"><b><span lang="en">What the runs show</span><span lang="pt-BR">O que as simulações mostram</span></b>
+    <span lang="en"><b>Feedback linearization with the discrete-time inversion</b> follows the designed response closest with every source
+      (RMS vs design 0.24 / 0.36 A DC, 0.51 / 0.50 A generator, 0.22 / 0.32 A variac, burst / DMA; overshoot 4 – 8 %, 19 – 22 % with the
+      generator); the continuous inversion overshoots 14 – 31 % (RMS 0.69 – 0.97 A). <b>The PI</b> overshoots at most 5 % but, with DC,
+      jumps to ≈ 14 A at once and then creeps (settles in 52 – 54 ms; RMS 0.79 – 1.20 A). <b>Model-free</b> (DMA) overshoots 26 – 71 %,
+      leaves 0.3 – 2.0 A between the phases (every other law &lt; 0.01 A), has 2 – 80× the duty variance of feedback linearization and,
+      with the variac, swings the phase current by ≈ ±6 A at 360 Hz (PWM-period average; the plot averages over the 360 Hz period). <b>Feedback linearization with burst sampling does not start
+      bumpless</b>: before the step the current drifts 2.3 – 5.9 A from its start (pre-step error; with DMA 0.02 A on DC, 1.4 – 2.4 A
+      with the AC sources, whose start is not at rest anyway; the PI 0.02 A on DC either way), so a burst run can rank first by RMS with
+      its start off. Cause not checked. With the generator no run settles into 2 % within 100 ms.
+      <b>Without the prefilter</b> (same gains, the zero left in; designed overshoot 20.7 %) every FL and MF run rises 1.4 – 3× faster
+      (FL discrete: 3.8 – 5.6 ms against 9.4 – 13.3 ms; DC settles in 24 ms against 30 ms) and overshoots more: FL 22 – 31 % with DC
+      and the variac, 36 – 46 % with the generator; MF 30 – 88 %. FL discrete without the prefilter follows its own design (gray
+      dotted) as closely as with it follows the black one; by RMS against the prefilter design it ranks lower by construction.</span>
+    <span lang="pt-BR"><b>A linearização por realimentação com a inversão em tempo discreto</b> segue a resposta projetada mais de perto
+      com toda fonte (RMS vs projeto 0,24 / 0,36 A CC, 0,51 / 0,50 A gerador, 0,22 / 0,32 A variac, burst / DMA; sobressinal 4 – 8 %,
+      19 – 22 % com o gerador); a inversão contínua tem sobressinal de 14 – 31 % (RMS 0,69 – 0,97 A). <b>O PI</b> tem no máximo 5 % de
+      sobressinal mas, em CC, salta para ≈ 14 A de uma vez e depois sobe devagar (acomoda em 52 – 54 ms; RMS 0,79 – 1,20 A). <b>O livre
+      de modelo</b> (DMA) tem sobressinal de 26 – 71 %, deixa 0,3 – 2,0 A entre as fases (toda outra lei &lt; 0,01 A), tem 2 – 80× a
+      variância da razão da linearização e, com o variac, faz a corrente de fase oscilar ≈ ±6 A em 360 Hz (média do período de PWM; o gráfico faz a média do período de 360 Hz). <b>A linearização com
+      amostragem burst não parte sem solavanco</b>: antes do degrau a corrente se afasta 2,3 – 5,9 A da inicial (erro antes do degrau;
+      com DMA 0,02 A em CC, 1,4 – 2,4 A com as fontes CA, cuja partida já não é em repouso; o PI 0,02 A em CC com as duas), então uma
+      simulação burst pode ficar em primeiro pelo RMS com a partida errada. Causa não verificada. Com o gerador nenhuma simulação acomoda
+      em 2 % em 100 ms. <b>Sem o pré-filtro</b> (mesmos ganhos, o zero mantido; sobressinal projetado de 20,7 %) toda simulação de
+      linearização e livre de modelo sobe 1,4 – 3× mais rápido (linearização discreta: 3,8 – 5,6 ms contra 9,4 – 13,3 ms; em CC acomoda em
+      24 ms contra 30 ms) e tem mais sobressinal: linearização 22 – 31 % com CC e variac, 36 – 46 % com o gerador; livre de modelo
+      30 – 88 %. A linearização discreta sem o pré-filtro segue o seu próprio projeto (cinza pontilhado) tão de perto quanto, com ele,
+      segue o preto; pelo RMS contra o projeto com pré-filtro ela fica atrás por construção.</span></div>
+  <!-- results:end -->
+</section>
+<script src="tests_data.js"></script>
+<script>
+// Test widget: source x method pick the runs drawn (a method: its variants; Comparison: the best of each method
+// by the sorted column); the checkboxes of the table change the pick; the plot draws tests_data.js (series)
+(() => {
+  const $ = id => document.getElementById(id);
+  const cols = [
+    ['controller', 'Controller', 'Controlador', null], ['sampling', 'Sampling', 'Amostragem', null],
+    ['rms_design_A', 'RMS vs design (A)', 'RMS vs projeto (A)', 3], ['rise_ms', 'Rise (ms)', 'Subida (ms)', 1],
+    ['settling_ms', 'Settling 2 % (ms)', 'Acomodação 2 % (ms)', 1], ['overshoot_pct', 'Overshoot (%)', 'Sobressinal (%)', 1],
+    ['ss_error_A', 'SS error (A)', 'Erro em regime (A)', 3], ['pre_step_error_A', 'Pre-step error (A)', 'Erro antes do degrau (A)', 3],
+    ['phase_spread_A', 'Phase spread (A)', 'Dispersão entre fases (A)', 3], ['est_duty_var', 'Duty variance', 'Variância da razão', 6]];
+  const signals = { IL: ['I_L,U (A)', 'I_L,U (A)'], V_HV: ['V_HV (V)', 'V_HV (V)'], V_LV: ['V_LV (V)', 'V_LV (V)'], duty: ['duty U', 'razão U'] };
+  const palette = ['#0072BD', '#D95319', '#EDB120', '#7E2F8E', '#77AC30', '#4DBEEE', '#A2142F'];   // MATLAB default order
+  const state = { src: 'dc', method: 'PI', adc: 'both', sort: 'rms_design_A', sig: 'IL', pick: new Set(), view: null, hover: null };
+  const pt = () => document.documentElement.dataset.lang === 'pt';
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const num = (v, n) => v === null || v === undefined || !isFinite(v) ? '' :
+    (n >= 6 ? v.toExponential(2) : v.toFixed(n)).replace('.', pt() ? ',' : '.');
+  const score = v => v === null || v === undefined || !isFinite(v) ? Infinity : Math.abs(v);
+  const src = () => window.CONTROL_TESTS.sources[state.src];
+  // the runs of the sampling filter (Both / Burst / DMA)
+  const pool = () => src().runs.filter(r => state.adc === 'both' || r.sampling === state.adc);
+  // best of each group among them by the sorted column (RMS if it is text): groups = methods, or controllers (method and
+  // gain design: PI; FL and MF with the prefilter and without it)
+  const best = (by = 'method') => { const key = cols.find(c => c[0] === state.sort)[3] === null ? 'rms_design_A' : state.sort;
+    const runs = pool(), g = by === 'method' ? r => r.method : r => r.method + (r.prefilter ? '' : ' no prefilter');
+    return [...new Set(runs.map(g))].map(k => runs.filter(r => g(r) === k))
+      .map(rs => rs.reduce((a, b) => score(b[key]) < score(a[key]) ? b : a).controller); };
+  function defaultPick() {
+    state.pick = new Set(state.method === 'best' ? best() : state.method === 'ctrl' ? best('law')
+                         : pool().filter(r => r.method === state.method).map(r => r.controller));
+    state.view = null;
+  }
+  // colors: one per variant in pick order; a run without the prefilter takes its sibling's color, dashed
+  function styles() {
+    const runs = src().runs, base = l => l.replace(', no prefilter', ''), order = [], out = {};
+    runs.forEach(r => { if (state.pick.has(r.controller) && !order.includes(base(r.controller))) order.push(base(r.controller)); });
+    runs.forEach(r => { out[r.controller] = { color: palette[order.indexOf(base(r.controller)) % palette.length], dash: !r.prefilter }; });
+    return out;
+  }
+  function table() {
+    // rows (of the sampling chosen): a method's runs; Best of each controller: its picks; Comparison: every run
+    const ctrlSet = state.method === 'ctrl' ? new Set(best('law')) : null;
+    const runs = pool().filter(r => state.method === 'best' || (ctrlSet ? ctrlSet.has(r.controller) : r.method === state.method));
+    const sortName = cols.find(c => c[0] === state.sort), sty = styles(), star = new Set();
+    if (sortName[3] !== null) best().forEach(l => star.add(l));
+    const sorted = sortName[3] === null ? [...runs].sort((a, b) => String(a[state.sort]).localeCompare(String(b[state.sort])))
+                                        : [...runs].sort((a, b) => score(a[state.sort]) - score(b[state.sort]));
+    const th = '<th></th>' + cols.map(c => `<th data-col="${c[0]}" style="cursor:pointer${c[0] === state.sort ? ';color:var(--accent)' : ''}">` +
+      `${pt() ? c[2] : c[1]}${c[0] === state.sort ? ' ▲' : ''}</th>`).join('');
+    const tr = sorted.map(r => { const on = state.pick.has(r.controller), s = sty[r.controller];
+      const sw = on ? `<span style="display:inline-block;width:22px;border-top:3px ${s.dash ? 'dashed' : 'solid'} ${s.color};vertical-align:middle;margin-left:4px"></span>` : '';
+      return `<tr${on ? ' style="background:var(--accent-soft)"' : ''}><td style="white-space:nowrap"><input type="checkbox" data-run="${r.controller}"${on ? ' checked' : ''}>${sw}</td>` +
+        cols.map(c => c[3] === null ? `<td>${c[0] === 'controller' && star.has(r.controller) ? '★ ' : ''}${r[c[0]]}</td>`
+                                    : `<td>${num(r[c[0]], c[3])}</td>`).join('') + '</tr>'; }).join('');
+    $('ct-table').innerHTML = `<tr>${th}</tr>${tr}`;
+    $('ct-table').querySelectorAll('th[data-col]').forEach(h => h.addEventListener('click', () => {
+      state.sort = h.dataset.col; if (['best', 'ctrl'].includes(state.method)) defaultPick(); render(); }));
+    $('ct-table').querySelectorAll('input[data-run]').forEach(b => b.addEventListener('change', () => {
+      b.checked ? state.pick.add(b.dataset.run) : state.pick.delete(b.dataset.run); render(); }));
+    $('ct-caption').textContent = state.method === 'best'
+      ? (pt() ? `Melhor de cada método por ${sortName[2]}: ` : `Best of each method by ${sortName[1]}: `) + best().join(' · ')
+      : state.method === 'ctrl'
+      ? (pt() ? `Melhor de cada controlador por ${sortName[2]}: ` : `Best of each controller by ${sortName[1]}: `) + best('law').join(' · ') : '';
+  }
+  // lines to draw: {x, y, color, dash, width, stairs, name}
+  function lines() {
+    const S = src(), ser = S.series, sty = styles(), out = [], txt = css('--text');
+    S.runs.forEach((r, j) => { if (!state.pick.has(r.controller)) return;
+      const duty = state.sig === 'duty';
+      out.push({ x: duty ? ser.t_ctrl : ser.t, y: ser.runs[j][state.sig], color: sty[r.controller].color,
+                 dash: sty[r.controller].dash ? [7, 4] : [], width: 2, stairs: duty, name: r.controller }); });
+    if (state.sig === 'IL') {
+      out.push({ x: ser.t_ctrl, y: ser.ref, color: txt, dash: [5, 4], width: 1.2, stairs: true, name: pt() ? 'referência' : 'reference' });
+      const fl = S.runs.some(r => state.pick.has(r.controller) && r.method !== 'PI');
+      if (fl || S.runs.every(r => !state.pick.has(r.controller)))
+        out.push({ x: ser.t, y: ser.exp, color: txt, dash: [2, 3], width: 2, name: pt() ? 'projeto (pré-filtro)' : 'design (prefilter)' });
+      if (S.runs.some(r => state.pick.has(r.controller) && !r.prefilter))
+        out.push({ x: ser.t, y: ser.exp_nopf, color: '#999', dash: [2, 3], width: 2, name: pt() ? 'projeto, sem pré-filtro' : 'design, no prefilter' });
+    }
+    return out;
+  }
+  let geom = null;
+  function plot() {
+    const cv = $('ct-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const L = 62, R = 14, T = 12, B = 34, ls = lines(), ser = src().series;
+    const [x0, x1] = state.view || [ser.t[0], ser.t[ser.t.length - 1]];
+    let y0 = Infinity, y1 = -Infinity;
+    ls.forEach(l => l.y.forEach((v, i) => { if (v !== null && l.x[i] >= x0 && l.x[i] <= x1) { y0 = Math.min(y0, v); y1 = Math.max(y1, v); } }));
+    if (!isFinite(y0)) { y0 = 0; y1 = 1; }
+    const pad = 0.06 * (y1 - y0 || 1); y0 -= pad; y1 += pad;
+    const X = x => L + (W - L - R) * (x - x0) / (x1 - x0), Y = y => T + (H - T - B) * (1 - (y - y0) / (y1 - y0));
+    geom = { L, R, T, B, W, H, x0, x1, X, Y };
+    const tick = (a, b, n) => { const s = Math.pow(10, Math.floor(Math.log10((b - a) / n))), m = [1, 2, 5, 10].find(k => (b - a) / (s * k) <= n) * s;
+      const out = []; for (let v = Math.ceil(a / m) * m; v <= b + 1e-9; v += m) out.push(+v.toFixed(10)); return [out, m]; };
+    ctx.font = '12px system-ui, sans-serif'; ctx.strokeStyle = css('--line'); ctx.fillStyle = css('--muted'); ctx.lineWidth = 1;
+    const [yt, ym] = tick(y0, y1, 6), dec = Math.max(0, -Math.floor(Math.log10(ym)));
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    yt.forEach(v => { ctx.beginPath(); ctx.moveTo(L, Y(v)); ctx.lineTo(W - R, Y(v)); ctx.stroke(); ctx.fillText(num(v, dec), L - 6, Y(v)); });
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    tick(x0, x1, 10)[0].forEach(v => { ctx.beginPath(); ctx.moveTo(X(v), T); ctx.lineTo(X(v), H - B); ctx.stroke(); ctx.fillText(num(v, 0), X(v), H - B + 6); });
+    ctx.fillText('t (ms)', (L + W - R) / 2, H - 16);
+    ctx.save(); ctx.translate(14, (T + H - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(signals[state.sig][pt() ? 1 : 0], 0, 0); ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(L, T, W - L - R, H - T - B); ctx.clip();
+    ls.forEach(l => { ctx.strokeStyle = l.color; ctx.lineWidth = l.width; ctx.setLineDash(l.dash); ctx.beginPath(); let on = false;
+      l.y.forEach((v, i) => { if (v === null) { on = false; return; }
+        const px = X(l.x[i]), py = Y(v);
+        if (!on) { ctx.moveTo(px, py); on = true; } else { if (l.stairs) ctx.lineTo(px, Y(l.y[i - 1])); ctx.lineTo(px, py); } });
+      if (l.stairs && on) ctx.lineTo(X(l.x[l.x.length - 1] + (l.x[1] - l.x[0])), Y(l.y[l.y.length - 1]));
+      ctx.stroke(); });
+    ctx.setLineDash([]);
+    if (state.hover !== null) { ctx.strokeStyle = css('--muted'); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(state.hover), T); ctx.lineTo(X(state.hover), H - B); ctx.stroke(); }
+    if (state.drag) { ctx.fillStyle = 'rgba(128,128,128,0.18)'; ctx.fillRect(Math.min(state.drag[0], state.drag[1]), T, Math.abs(state.drag[1] - state.drag[0]), H - T - B); }
+    ctx.restore();
+    $('ct-legend').innerHTML = ls.map(l => `<span style="white-space:nowrap;margin-right:14px"><span style="display:inline-block;width:24px;border-top:3px ${l.dash.length ? (l.dash[0] < 4 ? 'dotted' : 'dashed') : 'solid'} ${l.color};vertical-align:middle;margin-right:5px"></span>${l.name}</span>`).join('');
+    tooltip(ls);
+  }
+  function tooltip(ls) {
+    const tip = $('ct-tip');
+    if (state.hover === null || !geom) { tip.style.display = 'none'; return; }
+    const val = l => { let k = -1; l.x.forEach((x, i) => { if (x <= state.hover + 1e-9) k = i; });
+      if (k < 0) return null; if (l.stairs || k === l.x.length - 1) return l.y[k];
+      const a = l.x[k], b = l.x[k + 1], ya = l.y[k], yb = l.y[k + 1]; return ya === null || yb === null ? ya : ya + (yb - ya) * (state.hover - a) / (b - a); };
+    tip.innerHTML = `<b>t = ${num(state.hover, 1)} ms</b><br>` + ls.map(l => `<span style="color:${l.color}">■</span> ${l.name}: ${num(val(l), state.sig === 'duty' ? 4 : 3)}`).join('<br>');
+    tip.style.display = 'block';
+    const px = geom.X(state.hover), right = px > geom.W * 0.6;
+    tip.style.left = right ? '' : (px + 14) + 'px'; tip.style.right = right ? (geom.W - px + 14) + 'px' : '';
+  }
+  function render() { if (!window.CONTROL_TESTS) return; $('ct-date').textContent = window.CONTROL_TESTS.info.date; table(); plot(); }
+  ready(() => {
+    if (!window.CONTROL_TESTS) return;
+    [['ct-src', 'src'], ['ct-method', 'method'], ['ct-adc', 'adc'], ['ct-sig', 'sig']].forEach(([id, key]) =>
+      $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+        $(id).querySelectorAll('button').forEach(o => o.classList.toggle('on', o === b));
+        state[key] = b.dataset.value; if (key !== 'sig') defaultPick(); render();
+      })));
+    const cv = $('ct-canvas'), tAt = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
+      return geom && x >= geom.L && x <= geom.W - geom.R ? geom.x0 + (x - geom.L) / (geom.W - geom.L - geom.R) * (geom.x1 - geom.x0) : null; };
+    cv.addEventListener('mousemove', e => { state.hover = tAt(e); if (state.drag) state.drag[1] = e.clientX - cv.getBoundingClientRect().left; plot(); });
+    cv.addEventListener('mouseleave', () => { state.hover = null; state.drag = null; plot(); });
+    cv.addEventListener('mousedown', e => { const x = e.clientX - cv.getBoundingClientRect().left; state.drag = [x, x]; state.dragT = tAt(e); });
+    cv.addEventListener('mouseup', e => { const t1 = tAt(e), t0 = state.dragT;
+      if (state.drag && Math.abs(state.drag[1] - state.drag[0]) > 8 && t0 !== null && t1 !== null) state.view = [Math.min(t0, t1), Math.max(t0, t1)];
+      state.drag = null; plot(); });
+    cv.addEventListener('dblclick', () => { state.view = null; plot(); });
+    window.addEventListener('resize', plot);
+    new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    defaultPick(); render();
+  });
+})();
+</script>
 
-  <h3>2.5 Ω, ≈ 8.2 → 16 A per phase</h3>
-  <div class="card">
-    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 100 ms (phase U).
-      Top: the <b>plant</b> current or voltages, ripple included (the GSSAM's waveform \(y = C(t)\,x\) rebuilt between its steps,
-      logged over the whole run), what the <b>controller</b> used (the ADC samples, held over each \(T_s\)) and the reference;
-      bottom: the duty written. The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
-  </div>
-  <div class="tabs" style="margin-top:14px">
-    <button class="on" data-pane="t_pi">PI</button><button data-pane="t_fb">Feedback linearization</button><button data-pane="t_cmp">Comparison</button><button data-pane="t_mf">Model-free</button>
-  </div>
-  <div class="pane on" id="t_pi"><div class="single stack-figs">
-    <figure><img src="img/dc_PI_current.png" alt="PI: current and duty"><figcaption>PI: phase current and duty.</figcaption></figure>
-    <figure><img src="img/dc_PI_voltage.png" alt="PI: voltages and duty"><figcaption>PI: bus voltages and duty.</figcaption></figure>
-  </div></div>
-  <div class="pane" id="t_fb"><div class="single stack-figs">
-    <figure><img src="img/dc_FeedbackLinearization_current.png" alt="Feedback linearization: current and duty"><figcaption>Feedback
-      linearization: phase current and duty.</figcaption></figure>
-    <figure><img src="img/dc_FeedbackLinearization_voltage.png" alt="Feedback linearization: voltages and duty"><figcaption>Feedback
-      linearization: bus voltages and duty.</figcaption></figure>
-  </div></div>
-  <div class="pane" id="t_cmp"><div class="single stack-figs">
-    <figure><img src="img/dc_compare_current.png" alt="Comparison: current used and duty"><figcaption>What each controller used
-      (current, reference) and its duty. The PI's current stalls near 13.5 A at about 27 ms (the LC resonance) and then creeps up;
-      the feedback linearization's duty carries the ADC noise of the currents and voltages it uses.</figcaption></figure>
-    <figure><img src="img/dc_compare_voltage.png" alt="Comparison: voltages used and duty"><figcaption>The bus voltages each
-      controller used, and the duties.</figcaption></figure>
-  </div>
-  <div class="card" style="margin-top:14px">
-      <table>
-        <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
-        <tr><td>I<sub>L</sub>, 10 – 20 ms → last 50 ms</td><td>8.21 → 16.00 A</td><td>8.33 → 15.94 A</td></tr>
-        <tr><td>Peak after the step (2.8 ms moving average)</td><td>16.01 A</td><td>17.14 A</td></tr>
-        <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>25.8 → 34.9 V; ≈ 54 ms</td><td>26.0 → 34.9 V; ≈ 33 ms</td></tr>
-        <tr><td>Remaining oscillation of I<sub>L</sub> (phase mean, last 50 ms)</td><td>0.02 A p-p</td><td>1.6 A p-p</td></tr>
-        <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>6.2 A</td><td>5.5 A</td></tr>
-      </table>
-      <p style="margin:12px 0 0">Both end on the reference (within 0.4 %). The PI does not overshoot and its duty is smooth, but it is slower
-        (settled at about 74 ms, 54 ms after the step). The feedback linearization is about 1.6 times as fast, overshoots (peak 1.2 A above the
-        final value, 16 % of the step) and its current wanders ±0.8 A: the law feeds the measured (noisy) currents and voltages straight to
-        the duty.</p>
-    </div>
-  </div>
-  <div class="pane" id="t_mf">
-    <div class="card">
-      <p style="margin:0">Model-free feedback linearization on the DC test. Controllers use the raw ADC samples (no observer), with the ADC noise raised to 12 counts per reading (after the firmware's mean of 4: std 0.098 A per phase current, 0.19 V on V<sub>LV</sub>, 0.28 V on V<sub>HV</sub>; the PI and feedback-linearization tabs were run with 3 counts). Model-free: the feedback linearization's gains, window of 50 control periods unless stated, \(\alpha\) measured \((V_{HV} + V_D)/L\) every period or fixed at the design \(V_{HV}\) (37.9 V). Rise, overshoot and 2 % settling of the phase-mean current the controller used, through a 5 ms moving mean (the raw noise alone crosses a 2 % band); variances over the last 50 ms of the raw phase-U current and duty (<code>current_control_test.m</code>, <code>test = "ModelFree"</code> / <code>"ModelFreeWindow"</code>).</p>
-    </div>
-    <h3>α measured vs fixed</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/dc_modelfree_alpha_compare_current.png" alt="Model-free: alpha measured vs fixed, current and duty"><figcaption>Current used and duty: α measured and α fixed (algebraic estimator, window of 50 periods).</figcaption></figure>
-    <figure><img src="img/dc_modelfree_alpha_compare_voltage.png" alt="Model-free: alpha measured vs fixed, voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Model-free, algebraic, window 50</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      <tr><td>α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.21·10<sup>-7</sup></td></tr>
-      <tr><td>α fixed</td><td>37 ms</td><td>47 %</td><td>274 ms</td><td>0.0102 A²</td><td>6.94·10<sup>-7</sup></td></tr>
-    </table>
-      <p style="margin:12px 0 0">α measured wins on every metric: faster (34 against 37 ms), less overshoot (39 against 47 %), settled 65 ms earlier, and a duty variance three times lower; its current variance (0.0087 A²) is the ADC noise floor (0.0096 A² per phase). With α fixed (9 % above the final V<sub>HV</sub> and 46 % above the starting one), the duty gain is wrong during the transient and \(\hat F\) has to absorb the voltage change.</p>
-    </div>
-    <h3>Algebraic estimator vs Savitzky-Golay</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/dc_modelfree_compare_current.png" alt="Model-free variants and feedback linearization: current and duty"><figcaption>Current used and duty: the feedback linearization and the four model-free variants (window of 50 periods).</figcaption></figure>
-    <figure><img src="img/dc_modelfree_compare_voltage.png" alt="Model-free variants: voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Phase mean the controller used</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      <tr><td>Feedback linearization</td><td>4.5 ms</td><td>27 %</td><td>not settled</td><td>2.07 A²</td><td>4.39·10<sup>-5</sup></td></tr>
-      <tr><td>Model-free, algebraic, α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.21·10<sup>-7</sup></td></tr>
-      <tr><td>Model-free, algebraic, α fixed</td><td>37 ms</td><td>47 %</td><td>274 ms</td><td>0.0102 A²</td><td>6.94·10<sup>-7</sup></td></tr>
-      <tr><td>Model-free, Savitzky-Golay, α measured</td><td>34 ms</td><td>39 %</td><td>208.5 ms</td><td>0.00875 A²</td><td>2.23·10<sup>-7</sup></td></tr>
-      <tr><td>Model-free, Savitzky-Golay, α fixed</td><td>37 ms</td><td>47 %</td><td>273.5 ms</td><td>0.0102 A²</td><td>6.96·10<sup>-7</sup></td></tr>
-    </table>
-      <p style="margin:12px 0 0">The two estimators agree within 0.3 % on every metric: at degree 1 their derivative kernels differ only near the ends of the window and have the same noise gain (19.3 / 19.0 A/s per A). The feedback linearization is faster (rise 4.5 ms) but its current wanders with the noise of the measured voltages and currents it feeds to the duty: it never settles into the band, with a current variance 240 times and a duty variance 200 times the model-free's.</p>
-    </div>
-    <h3>Window sweep (α measured)</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/dc_modelfree_window_metrics.png" alt="Model-free: metrics against the window"><figcaption>Step metrics against the window length (2 to 50 control periods), both estimators.</figcaption></figure>
-    <figure><img src="img/dc_modelfree_window_compare_current.png" alt="Model-free: current for windows 4, 10, 24, 50"><figcaption>Current used and duty, Savitzky-Golay, windows of 4, 10, 24 and 50 periods.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Window (α measured)</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      
-    </table>
-      <p style="margin:12px 0 0">Shorter windows are faster with less overshoot (2 periods: rise 6.5 ms, 14 %, settled in 40 ms; 50 periods: 34 ms, 39 %, 209 ms), but pass more noise to the duty: at 2 periods (a central difference) its variance is 7 times that at 10 periods, and the current variance rises above the noise floor (0.011 against 0.0088 A²). 4 – 10 periods is the compromise. The estimators are identical at 2 periods and within 0.5 % elsewhere. The metrics figure is from before the metric change (standard deviations, settling of the raw current); the table is recomputed from the same runs.</p>
-    </div>
-  </div>
-  </div>
-  <div class="pane" id="src_var">
-  <div class="card">
-    <p>The same test (<code>current_control_test.m</code> with <code>sides.LV = "Variac"</code>); source: the 220 V / 60 Hz grid
-      through a 3-phase variac (ideal) and the diode rectifier, ratio for 12 V at no load (<code>converter_params(..., LV="Variac")</code>).
-      The rectifier recharges the LV capacitor six times per grid cycle: a 360 Hz ripple of V<sub>LV</sub> (≈ 1.5 V p-p) that drives the
-      inductor currents through the LV capacitor – inductor resonance. A 100 Hz current loop does not reject it.</p>
-  </div>
 
-  <h3>2.5 Ω, ≈ 8.2 → 16 A per phase</h3>
-  <div class="card">
-    <p style="margin:0">Start at d<sub>0</sub> = 0.58, reference step at 20 ms; the figures show 10 – 100 ms (phase U), as in the DC test.
-      The ADC samples follow the 360 Hz oscillation with the sensor filter's lag and alias it (2 kHz sampling).
-      The currents stay above zero: continuous conduction, where the GSSAM matches Simscape cycle by cycle.</p>
-  </div>
-  <div class="tabs" style="margin-top:14px">
-    <button class="on" data-pane="v_pi">PI</button><button data-pane="v_fb">Feedback linearization</button><button data-pane="v_cmp">Comparison</button><button data-pane="v_mf">Model-free</button>
-  </div>
-  <div class="pane on" id="v_pi"><div class="single stack-figs">
-    <figure><img src="img/variac_PI_current.png" alt="PI: current and duty"><figcaption>PI: phase current and duty.</figcaption></figure>
-    <figure><img src="img/variac_PI_voltage.png" alt="PI: voltages and duty"><figcaption>PI: bus voltages and duty.</figcaption></figure>
-  </div></div>
-  <div class="pane" id="v_fb"><div class="single stack-figs">
-    <figure><img src="img/variac_FeedbackLinearization_current.png" alt="Feedback linearization: current and duty"><figcaption>Feedback
-      linearization: phase current and duty.</figcaption></figure>
-    <figure><img src="img/variac_FeedbackLinearization_voltage.png" alt="Feedback linearization: voltages and duty"><figcaption>Feedback
-      linearization: bus voltages and duty.</figcaption></figure>
-  </div></div>
-  <div class="pane" id="v_cmp"><div class="single stack-figs">
-    <figure><img src="img/variac_compare_current.png" alt="Comparison: current used and duty"><figcaption>What each controller used
-      (current, reference) and its duty. The PI's duty rises slowly with small 360 Hz steps; the feedback linearization's
-      follows the measured V<sub>LV</sub> and current, so it moves with the 360 Hz oscillation (about ±0.02).</figcaption></figure>
-    <figure><img src="img/variac_compare_voltage.png" alt="Comparison: voltages used and duty"><figcaption>The bus voltages each
-      controller used, and the duties.</figcaption></figure>
-  </div>
-  <div class="card" style="margin-top:14px">
-      <table>
-        <tr><th>Phase mean, averages over each GSSAM step</th><th>PI</th><th>Feedback linearization</th></tr>
-        <tr><td>I<sub>L</sub> (360 Hz average), 10 – 20 ms → last 50 ms</td><td>8.13 → 15.95 A</td><td>8.75 → 15.94 A</td></tr>
-        <tr><td>Peak of that average after the step</td><td>16.11 A</td><td>17.50 A</td></tr>
-        <tr><td>V<sub>HV</sub> before → end; 2 % settling after the step</td><td>24.9 → 33.3 V; ≈ 53 ms</td><td>25.5 → 33.3 V; ≈ 32 ms</td></tr>
-        <tr><td>V<sub>LV</sub> (360 Hz average)</td><td>11.26 → 11.04 V</td><td>11.29 → 11.05 V</td></tr>
-        <tr><td>Remaining 360 Hz oscillation of I<sub>L</sub> (phase mean, last 50 ms)</td><td>8.3 A p-p</td><td>7.4 A p-p</td></tr>
-        <tr><td>Lowest inductor current after the step (switching ripple included)</td><td>2.8 A</td><td>4.0 A</td></tr>
-      </table>
-      <p style="margin:12px 0 0">The step responses match the DC test (same settling times); on top comes the 360 Hz oscillation, which
-        neither law removes: the controller sees it late (sensor filter) and aliased (2 kHz sampling), and a 100 Hz loop has little gain there.
-        The feedback linearization overshoots more than with the DC source (peak 1.6 A above the final value, 22 % of the step).
-        The ideal variac makes the rectifier pulses sharp; a real variac and grid impedance would damp them.</p>
-    </div>
-  </div>
-  <div class="pane" id="v_mf">
-    <div class="card">
-      <p style="margin:0">Model-free feedback linearization on the variac test. The rectifier's 360 Hz oscillation dominates the current: no controller settles into a 2 % band (the 5 ms mean spans 1.8 of its periods), and the current variance is that oscillation, not the ADC noise. Controllers use the raw ADC samples (no observer), with the ADC noise raised to 12 counts per reading (after the firmware's mean of 4: std 0.098 A per phase current, 0.19 V on V<sub>LV</sub>, 0.28 V on V<sub>HV</sub>; the PI and feedback-linearization tabs were run with 3 counts). Model-free: the feedback linearization's gains, window of 50 control periods unless stated, \(\alpha\) measured \((V_{HV} + V_D)/L\) every period or fixed at the design \(V_{HV}\) (37.9 V). Rise, overshoot and 2 % settling of the phase-mean current the controller used, through a 5 ms moving mean (the raw noise alone crosses a 2 % band); variances over the last 50 ms of the raw phase-U current and duty (<code>current_control_test.m</code>, <code>test = "ModelFree"</code> / <code>"ModelFreeWindow"</code>).</p>
-    </div>
-    <h3>α measured vs fixed</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/variac_modelfree_alpha_compare_current.png" alt="Model-free: alpha measured vs fixed, current and duty"><figcaption>Current used and duty: α measured and α fixed (algebraic estimator, window of 50 periods).</figcaption></figure>
-    <figure><img src="img/variac_modelfree_alpha_compare_voltage.png" alt="Model-free: alpha measured vs fixed, voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Model-free, algebraic, window 50</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      <tr><td>α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
-      <tr><td>α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
-    </table>
-      <p style="margin:12px 0 0">α measured is again faster (rise 28.5 against 33.5 ms) and overshoots less (47 against 58 %). The current variances are the same (the 360 Hz oscillation); the duty variance is 24 % higher with α measured, which carries the V<sub>HV</sub> ripple into the duty gain.</p>
-    </div>
-    <h3>Algebraic estimator vs Savitzky-Golay</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/variac_modelfree_compare_current.png" alt="Model-free variants and feedback linearization: current and duty"><figcaption>Current used and duty: the feedback linearization and the four model-free variants (window of 50 periods).</figcaption></figure>
-    <figure><img src="img/variac_modelfree_compare_voltage.png" alt="Model-free variants: voltages and duty"><figcaption>Bus voltages used, and the duties.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Phase mean the controller used</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      <tr><td>Feedback linearization</td><td>4 ms</td><td>27 %</td><td>not settled</td><td>5.57 A²</td><td>1.96·10<sup>-4</sup></td></tr>
-      <tr><td>Model-free, algebraic, α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
-      <tr><td>Model-free, algebraic, α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
-      <tr><td>Model-free, Savitzky-Golay, α measured</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.76 A²</td><td>1.39·10<sup>-5</sup></td></tr>
-      <tr><td>Model-free, Savitzky-Golay, α fixed</td><td>33.5 ms</td><td>58 %</td><td>not settled</td><td>6.68 A²</td><td>1.12·10<sup>-5</sup></td></tr>
-    </table>
-      <p style="margin:12px 0 0">The two estimators agree within 0.3 %. The feedback linearization is faster (rise 4 ms, 27 % overshoot) and its current variance is lower (5.6 against 6.8 A²: its faster loop takes out part of the 360 Hz oscillation), but its duty variance is 14 times the model-free's.</p>
-    </div>
-    <h3>Window sweep (α measured)</h3>
-    <div class="single stack-figs">
-    <figure><img src="img/variac_modelfree_window_metrics.png" alt="Model-free: metrics against the window"><figcaption>Step metrics against the window length (2 to 50 control periods), both estimators.</figcaption></figure>
-    <figure><img src="img/variac_modelfree_window_compare_current.png" alt="Model-free: current for windows 4, 10, 24, 50"><figcaption>Current used and duty, Savitzky-Golay, windows of 4, 10, 24 and 50 periods.</figcaption></figure>
-    </div>
-    <div class="card" style="margin-top:14px">
-    <table>
-      <tr><th>Window (α measured)</th><th>10 – 90 % rise</th><th>Overshoot</th><th>2 % settling</th><th>I<sub>L,U</sub> variance</th><th>Duty variance</th></tr>
-      <tr><td>algebraic, 2 periods</td><td>6 ms</td><td>22 %</td><td>not settled</td><td>9.45 A²</td><td>1.50·10<sup>-4</sup></td></tr>
-      <tr><td>algebraic, 4 periods</td><td>8.5 ms</td><td>24 %</td><td>not settled</td><td>11 A²</td><td>7.28·10<sup>-5</sup></td></tr>
-      <tr><td>algebraic, 10 periods</td><td>12 ms</td><td>31 %</td><td>not settled</td><td>7.47 A²</td><td>1.90·10<sup>-5</sup></td></tr>
-      <tr><td>algebraic, 24 periods</td><td>20 ms</td><td>40 %</td><td>not settled</td><td>6.75 A²</td><td>1.34·10<sup>-5</sup></td></tr>
-      <tr><td>algebraic, 50 periods</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.77 A²</td><td>1.39·10<sup>-5</sup></td></tr>
-      <tr><td>Savitzky-Golay, 2 periods</td><td>6 ms</td><td>22 %</td><td>not settled</td><td>9.45 A²</td><td>1.50·10<sup>-4</sup></td></tr>
-      <tr><td>Savitzky-Golay, 4 periods</td><td>8.5 ms</td><td>24 %</td><td>not settled</td><td>10.5 A²</td><td>6.40·10<sup>-5</sup></td></tr>
-      <tr><td>Savitzky-Golay, 10 periods</td><td>12 ms</td><td>31 %</td><td>not settled</td><td>7.53 A²</td><td>1.95·10<sup>-5</sup></td></tr>
-      <tr><td>Savitzky-Golay, 24 periods</td><td>20 ms</td><td>40 %</td><td>not settled</td><td>6.73 A²</td><td>1.40·10<sup>-5</sup></td></tr>
-      <tr><td>Savitzky-Golay, 50 periods</td><td>28.5 ms</td><td>47 %</td><td>not settled</td><td>6.76 A²</td><td>1.39·10<sup>-5</sup></td></tr>
-    </table>
-      <p style="margin:12px 0 0">Speed and overshoot follow the DC trend (2 periods: rise 6 ms, 22 %; 50 periods: 28.5 ms, 47 %), but short windows amplify the 360 Hz oscillation: current variance 9.5 – 11 A² at 2 – 4 periods against 6.7 A² from 24 periods, duty variance at 2 periods ten times that from 6 periods up. Here the estimators differ at 4 – 6 periods (Savitzky-Golay 5 – 17 % lower variances); elsewhere they are equal. 6 – 10 periods suits both sources: rise 9.5 – 14 ms, duty variances near the lowest of each sweep, and on DC the current at the noise floor.</p>
-    </div>
-  </div>
+<!-- ===================================================================== SIMULINK -->
+<section id="simulink">
+  <h2><span lang="en">Simulink model</span><span lang="pt-BR">Modelo Simulink</span></h2>
+  <p lang="en">The loop runs in <code>simulink/interleaved_3ph_converter.slx</code>, through
+    <code>simulate_converter(p, Plant=..., Controller=ctrl)</code>: the duty command and the current reference (both updated every
+    \(T_s\)) enter the <b>Controller</b>, which writes the <code>duty</code> bus (<code>D_bot</code>, <code>D_top</code> per phase) to the
+    <b>Plant</b> (Simscape, SPS, GSSAM or its exact-step variant). The plant's <code>meas_sensor</code> goes back through <b>Sensors</b>
+    (RC filter, ADC noise, ZOH) as the <code>adc</code> bus; <b>Logging</b> saves <code>meas</code> (the true signals) and <code>adc</code>.</p>
+  <p lang="pt-BR">A malha roda em <code>simulink/interleaved_3ph_converter.slx</code>, por
+    <code>simulate_converter(p, Plant=..., Controller=ctrl)</code>: o comando de razão cíclica e a referência de corrente (ambos
+    atualizados a cada \(T_s\)) entram no <b>Controller</b>, que escreve o barramento <code>duty</code> (<code>D_bot</code>,
+    <code>D_top</code> por fase) para a <b>Plant</b> (Simscape, SPS, GSSAM ou a sua variante de passo exato). O <code>meas_sensor</code> da
+    planta volta pelos <b>Sensors</b> (filtro RC, ruído do ADC, ZOH) como o barramento <code>adc</code>; o <b>Logging</b> salva
+    <code>meas</code> (os sinais verdadeiros) e <code>adc</code>.</p>
+  <figure><img src="img/simulink_top.png" alt="interleaved_3ph_converter top level"><figcaption><span lang="en">Top level of
+    <code>interleaved_3ph_converter</code> (exact-step GSSAM plant active).</span><span lang="pt-BR">Nível superior de
+    <code>interleaved_3ph_converter</code> (planta GSSAM de passo exato ativa).</span></figcaption></figure>
+  <div style="margin-top:14px">
+    <figure><img src="img/simulink_controller.png" alt="Controller subsystem"><figcaption><span lang="en"><b>Controller</b>: the MATLAB
+      Function <code>control_logic</code> calls <code>controller/control_task.m</code> (the firmware control task) once per \(T_s\).
+      Besides the duties it logs <code>duty</code> and <code>x_est</code> (what the laws used: ADC samples, or the observer's estimate),
+      returned as <code>res.est</code>.</span><span lang="pt-BR"><b>Controller</b>: a MATLAB Function <code>control_logic</code> chama
+      <code>controller/control_task.m</code> (a tarefa de controle do firmware) uma vez por \(T_s\). Além das razões cíclicas ela registra
+      <code>duty</code> e <code>x_est</code> (o que as leis usaram: amostras do ADC, ou a estimativa do observador), devolvidos como
+      <code>res.est</code>.</span></figcaption></figure>
+    <figure><img src="img/simulink_plant_gssam.png" alt="GSSAM plant"><figcaption><span lang="en"><b>Plant</b>, GSSAM variant: the duty
+      of the modelled switch, per-phase PWM latch, the GSSAM state update (exact step or ode45), the outputs \(y = C(t)\,x\) (ripple)
+      and \(y_{dc}\) (averages), and the <code>meas</code> / <code>meas_sensor</code> buses.</span><span lang="pt-BR"><b>Plant</b>,
+      variante GSSAM: a razão cíclica da chave modelada, a retenção do PWM por fase, a atualização de estado do GSSAM (passo exato ou
+      ode45), as saídas \(y = C(t)\,x\) (ondulação) e \(y_{dc}\) (médias), e os barramentos <code>meas</code> /
+      <code>meas_sensor</code>.</span></figcaption></figure>
   </div>
 </section>
 
 <!-- ===================================================================== FILES -->
 <section id="files">
-  <h2>Files</h2>
+  <h2><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></h2>
+  <table>
+    <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+    <tr><td><code>controller/control_task.m</code></td><td><span lang="en">the firmware control task: observer, identification, integral, laws (\(d = f_0 + g\,I\)), limits, gates; one local function per C function, with its name</span><span lang="pt-BR">a tarefa de controle do firmware: observador, identificação, integral, leis (\(d = f_0 + g\,I\)), limites, gatilhos; uma função local por função em C, com o mesmo nome</span></td></tr>
+    <tr><td><code>controller/controller_settings.m</code></td><td><span lang="en">the <code>ctrl</code> struct: mode, gains, observer, identification</span><span lang="pt-BR">a struct <code>ctrl</code>: modo, ganhos, observador, identificação</span></td></tr>
+    <tr><td><code>tools/current_control_gains.m</code></td><td><span lang="en">gains of every law (PI: frequency response; feedback linearization and model-free: pole placement)</span><span lang="pt-BR">ganhos de toda lei (PI: resposta em frequência; linearização e livre de modelo: alocação de polos)</span></td></tr>
+    <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td><span lang="en">symbolic derivation of the laws</span><span lang="pt-BR">dedução simbólica das leis</span></td></tr>
+    <tr><td><code>../simulink/simulate_converter.m</code></td><td><span lang="en">closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</span><span lang="pt-BR">simulação em malha fechada em qualquer planta; <code>res.est</code>: o que o controlador usou, a cada \(T_s\)</span></td></tr>
+    <tr><td><code>current_control_test.m</code></td><td><span lang="en">every closed-loop test: the tests above (<code>docs = true</code>: the figures and <code>docs/tests_data.js</code>, the table's data, written by <code>tools/write_tests_data.m</code>) and the studies of <code>README.md</code>; saves the runs, metrics.csv (<code>tools/step_metrics.m</code>), best.csv and the figures</span><span lang="pt-BR">todo teste em malha fechada: os testes acima (<code>docs = true</code>: as figuras e <code>docs/tests_data.js</code>, os dados da tabela, escritos por <code>tools/write_tests_data.m</code>) e os estudos do <code>README.md</code>; salva as simulações, metrics.csv (<code>tools/step_metrics.m</code>), best.csv e as figuras</span></td></tr>
+    <tr><td><code>tools/plot_control_results.m</code></td><td><span lang="en">figures of closed-loop runs (plant vs controller, or several controllers)</span><span lang="pt-BR">figuras das simulações em malha fechada (planta vs controlador, ou vários controladores)</span></td></tr>
+    <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td><span lang="en">the firmware the simulation reproduces</span><span lang="pt-BR">o firmware que a simulação reproduz</span></td></tr>
+  </table>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
   <div class="card">
-    <table>
-      <tr><th>File</th><th>Content</th></tr>
-      <tr><td><code>controller/control_task.m</code></td><td>the firmware control task: observer, identification, integral, laws (\(d = f_0 + g\,I\)), limits, gates; one local function per C function, with its name</td></tr>
-      <tr><td><code>controller/controller_settings.m</code></td><td>the <code>ctrl</code> struct: mode, gains, observer, identification</td></tr>
-      <tr><td><code>tools/current_control_gains.m</code></td><td>gains of every law (PI: frequency response; feedback linearization and model-free: pole placement)</td></tr>
-      <tr><td><code>../control_design/lib/controlLaw*Expr.m</code></td><td>symbolic derivation of the laws</td></tr>
-      <tr><td><code>../simulink/simulate_converter.m</code></td><td>closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</td></tr>
-      <tr><td><code>current_control_test.m</code></td><td>every closed-loop test: the tests above (<code>docs = true</code>, settings <code>sides.LV</code> = "" | "Variac", <code>test</code> = "Laws" (PI, feedback linearization, its discrete inversion, model-free) | "ModelFree" | "ModelFreeWindow") and the studies of <code>README.md</code> (other plants, converters, observers); saves the runs, metrics.csv (<code>tools/step_metrics.m</code>: plant and controller) and the figures</td></tr>
-      <tr><td><code>tools/plot_control_results.m</code></td><td>figures of closed-loop runs (plant vs controller, or several controllers)</td></tr>
-      <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td>the firmware the simulation reproduces</td></tr>
-    </table>
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">J.-J. E. Slotine, W. Li, <i>Applied Nonlinear Control</i>, Prentice Hall, 1991, ch. 6 ·
+        <span lang="en">input-output feedback linearization (step 3)</span><span lang="pt-BR">linearização entrada-saída por realimentação (passo 3)</span></li>
+      <li id="ref2">M. Fliess, C. Join, <i>Model-free control</i>, International Journal of Control 86(12), 2228–2252, 2013.
+        <a href="https://doi.org/10.1080/00207179.2013.810345">doi:10.1080/00207179.2013.810345</a> ·
+        <span lang="en">ultra-local model and algebraic estimation (step 5)</span><span lang="pt-BR">modelo ultra-local e estimação algébrica (passo 5)</span></li>
+    </ol>
   </div>
 </section>
 
 </main>
+</div>
 
 <div class="lightbox" id="lb"><img alt=""></div>
-<script src="../../../docs/site.js"></script>
+
+<script>
+// Step response of the linearized phase (di/dt = v) with v = Kp e + Ki int e, gains by pole placement (step 7)
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmt = (v, n) => { const s = v.toFixed(n); return document.documentElement.dataset.lang === 'pt' ? s.replace('.', ',') : s; };
+  // x = [i, z]: z the integral of e; prefilter state r_f: Kp/Ki dr_f/dt = r - r_f
+  function step(Kp, Ki, pf, T, n) {
+    let i = 0, z = 0, rf = 0; const dt = T / n, out = [];
+    for (let k = 0; k <= n; k++) {
+      out.push(i);
+      for (let s = 0; s < 20; s++) {   // 20 sub-steps, explicit Euler
+        const r = pf ? rf : 1, e = r - i;
+        const di = Kp * e + Ki * z;
+        i += di * dt / 20; z += e * dt / 20; if (pf) rf += (Ki / Kp) * (1 - rf) * dt / 20;
+      }
+    }
+    return out;
+  }
+  function metrics(y, T) {
+    const os = Math.max(0, Math.max(...y) - 1) * 100;
+    let last = 0; y.forEach((v, k) => { if (Math.abs(v - 1) > 0.02) last = k; });
+    return [os, (last + 1) * T / (y.length - 1)];
+  }
+  function draw() {
+    const ts = +$('pp-ts').value / 1000, z = +$('pp-z').value, pf = $('pp-pf').checked;
+    const Kp = 8 / ts, Ki = 16 / (z * ts) ** 2, T = 3 * ts, n = 600;
+    $('pp-tsv').textContent = fmt(ts * 1000, 0) + ' ms'; $('pp-zv').textContent = fmt(z, 3);
+    $('pp-kp').textContent = fmt(Kp, 0) + ' s⁻¹'; const [m, e] = Ki.toExponential(2).split('e+'); $('pp-ki').textContent = fmt(+m, 2) + '·10' + [...e].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('') + ' s⁻²';
+    const yf = step(Kp, Ki, true, T, n), yn = step(Kp, Ki, false, T, n), [os, st] = metrics(pf ? yf : yn, T);
+    $('pp-os').textContent = fmt(os, 1) + ' %'; $('pp-st').textContent = fmt(st * 1000, 0) + ' ms';
+    const cv = $('pp-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const L = 40, R = 12, Tp = 14, B = 28, ymax = 1.6;
+    const x = k => L + (W - L - R) * k / n, y = v => Tp + (H - Tp - B) * (1 - v / ymax);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const v of [0, 0.5, 1, 1.5]) { ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(W - R, y(v)); ctx.stroke(); ctx.fillText(fmt(v, 1), L - 6, y(v)); }
+    ctx.fillStyle = 'rgba(128,128,128,0.15)'; ctx.fillRect(L, y(1.02), W - L - R, y(0.98) - y(1.02));
+    ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let k = 0; k <= 3; k++) ctx.fillText(fmt(k * ts * 1000, 0) + ' ms', x(k * n / 3), H - B + 6);
+    const line = (s, col, dash) => { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash); ctx.beginPath();
+      s.forEach((v, k) => k ? ctx.lineTo(x(k), y(v)) : ctx.moveTo(x(k), y(v))); ctx.stroke(); ctx.setLineDash([]); };
+    line(yn, css('--muted'), pf ? [6, 5] : []);
+    if (pf) line(yf, css('--accent'), []);
+  }
+  ready(() => {
+    ['pp-ts', 'pp-z', 'pp-pf'].forEach(id => $(id).addEventListener('input', draw));
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
 </body>
 </html>

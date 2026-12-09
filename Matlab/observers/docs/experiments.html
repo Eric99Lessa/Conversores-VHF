@@ -3,117 +3,276 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Observer experiments</title>
+<title data-en="Observer experiments" data-pt="Experimentos com observadores">Observer experiments</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
 <script>
-  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] }, chtml: { scale: 0.98 } };
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
 </script>
 <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-<link rel="stylesheet" href="../../../docs/style.css">
 </head>
-<body>
-<div class="sitebar"><div class="wrap"><a href="../../../docs/index.html" class="home">Conversores</a><a href="../../gssam/docs/index.html">GSSAM</a><a href="../../converter_control/docs/index.html">Current control</a><a href="index.html">Estimation in the controller</a><a href="experiments.html" class="on">Observer experiments</a><a href="../../generation_system/docs/index.html">Generation system</a></div></div>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="../../gssam/docs/index.html">GSSAM</a>
+  <a href="index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="experiments.html" class="on"><span lang="en">Observer experiments</span><span lang="pt-BR">Experimentos com observadores</span></a>
+  <a href="../../converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
 
-<header>
+<header class="hero">
   <div class="wrap">
-    <h1>Observer experiments</h1>
-    <p>Estimators tried offline on a recorded dataset and not used by the controller: Kalman filters on the converter
-       model (KF, EKF, UKF), WyNDA, adaptive estimation (MRAC, RLS) and the first tests of the window filters. What the
-       controller runs is on <a href="index.html" style="color:#fff">Estimation in the controller</a>.</p>
-    <div class="pills">
-      <span class="pill">KF · EKF · UKF</span><span class="pill">WyNDA</span><span class="pill">MRAC · RLS</span>
-      <span class="pill">Savitzky-Golay · algebraic tests</span>
+    <h1><span lang="en">Observer experiments</span><span lang="pt-BR">Experimentos com observadores</span></h1>
+    <p lang="en">Estimators tried offline on a recorded dataset and not used by the controller: Kalman filters on the converter model
+      (KF, EKF, UKF), the WyNDA adaptive observer, adaptive estimation (MRAC, RLS) and the first tests of the window filters. What
+      the controller runs is on <a href="index.html" style="color:#fff">Observers</a>. This page states the idea of each one; none
+      has reviewed results yet.</p>
+    <p lang="pt-BR">Estimadores testados offline num conjunto de dados gravado e não usados pelo controlador: filtros de Kalman sobre o
+      modelo do conversor (KF, EKF, UKF), o observador adaptativo WyNDA, estimação adaptativa (MRAC, RLS) e os primeiros testes dos
+      filtros de janela. O que o controlador roda está em <a href="index.html" style="color:#fff">Observadores</a>. Esta página apresenta a
+      ideia de cada um; nenhum tem resultados revisados ainda.</p>
+    <div class="stats">
+      <div><b>1</b><span lang="en">dataset: one open-loop boost run, duty step 0.383 → 0.617</span><span lang="pt-BR">conjunto de dados: uma simulação do boost em malha aberta, degrau de razão 0,383 → 0,617</span></div>
+      <div><b>14</b><span lang="en">test scripts in <code>observers/</code>, all running to the end</span><span lang="pt-BR">scripts de teste em <code>observers/</code>, todos rodando até o fim</span></div>
+      <div><b>0</b><span lang="en">results saved: the estimates were not reviewed</span><span lang="pt-BR">resultados salvos: as estimativas não foram revisadas</span></div>
     </div>
   </div>
 </header>
 
-<nav><div class="wrap">
-  <a href="#dataset">Dataset</a><a href="#kalman">Kalman</a><a href="#wynda">WyNDA</a><a href="#adaptive">Adaptive</a>
-  <a href="#windows">Window filters</a><a href="#notes">Notes</a>
-</div></nav>
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#dataset"><span lang="en">Dataset</span><span lang="pt-BR">Conjunto de dados</span></a>
+  <a href="#kalman"><span lang="en">1 · Kalman variants</span><span lang="pt-BR">1 · Variantes de Kalman</span></a>
+  <a href="#wynda"><span lang="en">2 · WyNDA</span><span lang="pt-BR">2 · WyNDA</span></a>
+  <a href="#adaptive"><span lang="en">3 · RLS and MRAC</span><span lang="pt-BR">3 · RLS e MRAC</span></a>
+  <a href="#windows"><span lang="en">4 · Window filter tests</span><span lang="pt-BR">4 · Testes dos filtros de janela</span></a>
+  <a href="#notes"><span lang="en">Notes</span><span lang="pt-BR">Notas</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
 
 <main>
 
 <section id="dataset">
-  <h2>Dataset</h2>
+  <h2><span lang="en">Dataset</span><span lang="pt-BR">Conjunto de dados</span></h2>
   <div class="card">
-    <p style="margin:0">Every script calls <code>[data, p] = observer_dataset()</code> (<code>observers/</code>): one simulated run of the
-      Boost through <code>simulate_converter</code> (Simscape by default, open loop, duty step 0.383 → 0.617 at 20 ms, 0.1 s), with the
+    <p lang="en" style="margin:0">Every script calls <code>[data, p] = observer_dataset()</code> (<code>observers/</code>): one simulated run of
+      the Boost through <code>simulate_converter</code> (Simscape by default, open loop, duty step 0.383 → 0.617 at 20 ms, 0.1 s), with the
       ADC samples every \(T_s\) (<code>IL_m</code>, <code>LV_m</code>, <code>HV_m</code>, <code>duty</code>, <code>td</code>) and the plant's
       signals (<code>IL</code>, <code>LV</code>, <code>HV</code>, <code>I_load</code>, <code>tc</code>). The component values the estimators
       use (\(L\), \(R_L\), \(V_D\), \(C\)) come from <code>p = converter_params("Boost")</code>, so from the data dictionaries.</p>
+    <p lang="pt-BR" style="margin:0">Todo script chama <code>[data, p] = observer_dataset()</code> (<code>observers/</code>): uma simulação do
+      Boost por <code>simulate_converter</code> (Simscape por padrão, malha aberta, degrau de razão 0,383 → 0,617 em 20 ms, 0,1 s), com as
+      amostras do ADC a cada \(T_s\) (<code>IL_m</code>, <code>LV_m</code>, <code>HV_m</code>, <code>duty</code>, <code>td</code>) e os
+      sinais da planta (<code>IL</code>, <code>LV</code>, <code>HV</code>, <code>I_load</code>, <code>tc</code>). Os valores de componentes
+      que os estimadores usam (\(L\), \(R_L\), \(V_D\), \(C\)) vêm de <code>p = converter_params("Boost")</code>, ou seja, dos dicionários de dados.</p>
   </div>
 </section>
 
+<!-- ===================================================================== KALMAN -->
 <section id="kalman">
-  <h2>Kalman filters on the converter model <span class="tag">observers/kalman/</span></h2>
-  <div class="card">
-    <table>
-      <tr><th>Script</th><th>Estimator</th><th>State</th></tr>
-      <tr><td><code>KF_obs_test.m</code></td><td>linear Kalman filter (boost model at the measured duty)</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\)</td></tr>
-      <tr><td><code>ekf_boost_test.m</code></td><td>extended Kalman filter</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
-      <tr><td><code>ekf_boost_test2.m</code></td><td>EKF with a kinematic prediction (no physical parameters)</td><td>currents, voltages and their derivatives</td></tr>
-      <tr><td><code>ukf_boost_teste.m</code></td><td>unscented Kalman filter (<code>generateSigmaPoints</code>, <code>predict_step</code>, <code>update_step</code>, <code>boostConverterModel</code>, <code>measurementModel</code>)</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
-      <tr><td><code>teste_ukf.m</code></td><td>UKF on a self-contained single-phase boost example</td><td>\(i_L\), \(v_C\)</td></tr>
-    </table>
-    <p style="margin:12px 0 0">The controller instead runs the firmware's per-signal Kalman filter and, in simulation, the model-based
-      Kalman filter of <code>control_task</code> (<a href="index.html#methods">methods</a>).</p>
+  <h2><span class="step">1</span><span lang="en">Kalman variants on the converter model</span><span lang="pt-BR">Variantes de Kalman sobre o modelo do conversor</span> <span class="tag">observers/kalman/</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Linear KF.</b> The averaged boost at the measured duty is linear in the state, so the recursion of the
+          <a href="index.html#kalman">estimation page</a> applies as is (<code>KF_obs_test.m</code>).</p>
+        <p lang="pt-BR"><b>KF linear.</b> O boost médio na razão medida é linear no estado, então a recursão da
+          <a href="index.html#kalman">página de estimação</a> vale como está (<code>KF_obs_test.m</code>).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>EKF.</b> Adding the load current \(I_{load}\) as a state makes the model nonlinear; the EKF linearizes it at the
+          estimate every step, \(\Phi \approx \partial f/\partial x\,|_{\hat x}\) (<code>ekf_boost_test.m</code>).
+          <code>ekf_boost_test2.m</code> drops the physics: a kinematic model of each signal and its derivatives.</p>
+        <p lang="pt-BR"><b>EKF.</b> Acrescentar a corrente de carga \(I_{load}\) como estado torna o modelo não linear; o EKF o lineariza
+          na estimativa a cada passo, \(\Phi \approx \partial f/\partial x\,|_{\hat x}\) (<code>ekf_boost_test.m</code>).
+          <code>ekf_boost_test2.m</code> dispensa a física: um modelo cinemático de cada sinal e das suas derivadas.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>UKF</b> [<a href="#ref1">1</a>]. Instead of a Jacobian, push \(2n + 1\) sigma points through the nonlinear model
+          and take the mean and covariance of the results (<code>ukf_boost_teste.m</code>):</p>
+        <p lang="pt-BR"><b>UKF</b> [<a href="#ref1">1</a>]. No lugar de um Jacobiano, passe \(2n + 1\) pontos sigma pelo modelo não linear
+          e tome a média e a covariância dos resultados (<code>ukf_boost_teste.m</code>):</p>
+        <div class="eq">\[ \chi_0 = \hat x,\qquad \chi_{\pm i} = \hat x \pm \Big(\sqrt{(n + \lambda)\,P}\Big)_i \]
+          \[ \hat x^- = \sum_i W_i\, f(\chi_i) \]
+          \[ P^- = \sum_i W_i\,\big(f(\chi_i) - \hat x^-\big)\big(f(\chi_i) - \hat x^-\big)^\top + Q \]</div>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Script</th><th><span lang="en">Estimator</span><span lang="pt-BR">Estimador</span></th><th><span lang="en">State</span><span lang="pt-BR">Estado</span></th></tr>
+        <tr><td><code>KF_obs_test.m</code></td><td><span lang="en">linear Kalman filter (boost model at the measured duty)</span><span lang="pt-BR">filtro de Kalman linear (modelo do boost na razão medida)</span></td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\)</td></tr>
+        <tr><td><code>ekf_boost_test.m</code></td><td><span lang="en">extended Kalman filter</span><span lang="pt-BR">filtro de Kalman estendido</span></td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
+        <tr><td><code>ekf_boost_test2.m</code></td><td><span lang="en">EKF with a kinematic prediction (no physical parameters)</span><span lang="pt-BR">EKF com previsão cinemática (sem parâmetros físicos)</span></td><td><span lang="en">currents, voltages and their derivatives</span><span lang="pt-BR">correntes, tensões e as suas derivadas</span></td></tr>
+        <tr><td><code>ukf_boost_teste.m</code></td><td><span lang="en">unscented Kalman filter</span><span lang="pt-BR">filtro de Kalman unscented</span> (<code>generateSigmaPoints</code>, <code>predict_step</code>, <code>update_step</code>, <code>boostConverterModel</code>, <code>measurementModel</code>)</td><td>\(I_{L,1..n}\), \(V_{out}\), \(V_{in}\), \(I_{load}\)</td></tr>
+        <tr><td><code>teste_ukf.m</code></td><td><span lang="en">UKF on a self-contained single-phase boost example</span><span lang="pt-BR">UKF num exemplo autocontido de boost monofásico</span></td><td>\(i_L\), \(v_C\)</td></tr>
+      </table>
+      <p lang="en" style="margin:12px 0 0">The controller instead runs the firmware's per-signal Kalman filter and, in simulation, the
+        model-based Kalman filter of <code>control_task</code> (<a href="index.html#methods">methods</a>), which takes the load from a
+        separate identification rather than as a state.</p>
+      <p lang="pt-BR" style="margin:12px 0 0">O controlador roda, no lugar deles, o filtro de Kalman por sinal do firmware e, na simulação,
+        o filtro de Kalman baseado no modelo do <code>control_task</code> (<a href="index.html#methods">métodos</a>), que tira a carga de uma
+        identificação separada em vez de tê-la como estado.</p>
+    </div>
   </div>
 </section>
 
+<!-- ===================================================================== WYNDA -->
 <section id="wynda">
-  <h2>WyNDA <span class="tag">observers/wynda/</span></h2>
-  <div class="card">
-    <table>
-      <tr><th>Script</th><th>What it does</th></tr>
-      <tr><td><code>wynda_test.m</code></td><td>joint state and parameter estimation on the dataset: \(x = [I_{L,1..n},\ V_{out}]\),
-        \(\theta\) = per-phase \(\alpha_i, \beta_i, \delta_i\) and \(\gamma_C\); \(I_{load}\) estimated separately from \(V_{out}\)</td></tr>
-      <tr><td><code>wynda_demo.m</code></td><td>the observer block (<code>wynda_observer_block</code>: <code>wynda_predict</code>,
-        <code>wynda_update</code>, <code>wynda_psi_msd_controlled</code>) on a simulated plant with noise</td></tr>
-      <tr><td><code>wynda_params_only_test.m</code></td><td>parameters only (<code>wynda_params_only</code>), on a mass-spring-damper
-        (\(\theta = [-k/m,\ -b/m]\))</td></tr>
-    </table>
+  <h2><span class="step">2</span><span lang="en">WyNDA: states and parameters together</span><span lang="pt-BR">WyNDA: estados e parâmetros juntos</span> <span class="tag">observers/wynda/</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Write the model linear in the parameters.</b> One Euler step of each phase's inductor equation, with the
+          measured signals in a regressor \(\Psi\) and the unknowns divided by \(L\):</p>
+        <p lang="pt-BR"><b>Escrever o modelo linear nos parâmetros.</b> Um passo de Euler da equação do indutor de cada fase, com os
+          sinais medidos num regressor \(\Psi\) e as incógnitas divididas por \(L\):</p>
+        <div class="eq">\[ I_{L,i}[k+1] = I_{L,i}[k] + T_s\big[\alpha_i (V_{in} - (1 - u_i) V_{out}) \]
+          \[ \qquad - \beta_i I_{L,i} - \delta_i (1 - u_i)\big] \]
+          \[ \alpha_i = \frac1L,\qquad \beta_i = \frac{R_L}{L},\qquad \delta_i = \frac{V_D}{L} \]
+          \[ V_{out}[k+1] = V_{out}[k] + T_s\,\gamma_C\, I_{sw} \]</div>
+        <p lang="en">so \(x[k+1] = x[k] + \Psi(y, u)\,\theta\), \(\theta = [\alpha_i, \beta_i, \delta_i, \gamma_C = 1/C]\) (<code>wynda_test.m</code>; \(I_{load}\)
+          is estimated separately from \(V_{out}\)).</p>
+        <p lang="pt-BR">então \(x[k+1] = x[k] + \Psi(y, u)\,\theta\), \(\theta = [\alpha_i, \beta_i, \delta_i, \gamma_C = 1/C]\) (<code>wynda_test.m</code>;
+          \(I_{load}\) é estimada à parte a partir de \(V_{out}\)).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Predict</b> (<code>wynda_predict</code>) with forgetting factors \(\lambda_x\), \(\lambda_\theta\) and a sensitivity
+          \(\Gamma\) of the state to the parameters:</p>
+        <p lang="pt-BR"><b>Prever</b> (<code>wynda_predict</code>) com fatores de esquecimento \(\lambda_x\), \(\lambda_\theta\) e uma
+          sensibilidade \(\Gamma\) do estado aos parâmetros:</p>
+        <div class="eq">\[ \hat x^- = \hat x + \Psi\hat\theta,\qquad \Gamma \leftarrow \Gamma - \Psi \]
+          \[ P_x \leftarrow \tfrac{1}{\lambda_x}(I - K_x)P_x,\qquad P_\theta \leftarrow \tfrac{1}{\lambda_\theta}(I - K_\theta\Gamma)P_\theta \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Correct</b> (<code>wynda_update</code>) on the innovation \(e = y - \hat x^-\): a state gain as in a Kalman filter,
+          and a parameter gain through the sensitivity:</p>
+        <p lang="pt-BR"><b>Corrigir</b> (<code>wynda_update</code>) sobre a inovação \(e = y - \hat x^-\): um ganho de estado como num
+          filtro de Kalman, e um ganho de parâmetros através da sensibilidade:</p>
+        <div class="eq">\[ K_x = P_x (P_x + R_x)^{-1},\qquad K_\theta = P_\theta\Gamma^\top(\Gamma P_\theta\Gamma^\top + R_\theta)^{-1} \]
+          \[ \Gamma \leftarrow (I - K_x)\Gamma,\qquad \hat x = \hat x^- + (K_x + \Gamma K_\theta)\,e,\qquad \hat\theta = \hat\theta - K_\theta\, e \]</div>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Script</th><th><span lang="en">What it does</span><span lang="pt-BR">O que faz</span></th></tr>
+        <tr><td><code>wynda_test.m</code></td><td><span lang="en">joint state and parameter estimation on the dataset (left)</span><span lang="pt-BR">estimação conjunta de estados e parâmetros no conjunto de dados (à esquerda)</span></td></tr>
+        <tr><td><code>wynda_demo.m</code></td><td><span lang="en">the observer block (<code>wynda_observer_block</code>: <code>wynda_predict</code>, <code>wynda_update</code>, <code>wynda_psi_msd_controlled</code>) on a simulated plant with noise</span><span lang="pt-BR">o bloco do observador (<code>wynda_observer_block</code>: <code>wynda_predict</code>, <code>wynda_update</code>, <code>wynda_psi_msd_controlled</code>) numa planta simulada com ruído</span></td></tr>
+        <tr><td><code>wynda_params_only_test.m</code></td><td><span lang="en">parameters only (<code>wynda_params_only</code>), on a mass-spring-damper (\(\theta = [-k/m,\ -b/m]\))</span><span lang="pt-BR">só parâmetros (<code>wynda_params_only</code>), num massa-mola-amortecedor (\(\theta = [-k/m,\ -b/m]\))</span></td></tr>
+      </table>
+      <div class="callout"><b><span lang="en">Compared with the controller</span><span lang="pt-BR">Comparado com o controlador</span></b>
+        <span lang="en">WyNDA estimates \(1/L\) and \(1/C\) too; the controller keeps \(L\) and \(C\) from the data dictionaries and
+          identifies only \(R_L\), \(V_D\) and the load. The two were not compared.</span>
+        <span lang="pt-BR">O WyNDA estima também \(1/L\) e \(1/C\); o controlador mantém \(L\) e \(C\) dos dicionários de dados e
+          identifica só \(R_L\), \(V_D\) e a carga. Os dois não foram comparados.</span></div>
+    </div>
   </div>
 </section>
 
+<!-- ===================================================================== ADAPTIVE -->
 <section id="adaptive">
-  <h2>Adaptive estimation <span class="tag">observers/adaptive/</span></h2>
-  <div class="card">
-    <table>
-      <tr><th>Script</th><th>What it does</th></tr>
-      <tr><td><code>MRAC_test.m</code></td><td>model-reference adaptive estimation of the plant and load parameters (Savitzky-Golay derivatives)</td></tr>
-      <tr><td><code>MRAC2_test.m</code></td><td>two stages: inductor and capacitor equation residuals drive \(L, R_L, V_D\) and \(C, I_{load}\); then the
-        load current is decomposed into a load model</td></tr>
-      <tr><td><code>RLSF_test.m</code></td><td>recursive least squares with forgetting: scalar (P-form, one factor) or vector (information form, one factor per parameter)</td></tr>
-    </table>
-    <p style="margin:12px 0 0">The controller's identification is the firmware's Adam regression of \(R_L, V_D\) and \(G, I_{DC}\)
-      (<a href="index.html#ident">identification</a>).</p>
+  <h2><span class="step">3</span><span lang="en">Recursive least squares and MRAC</span><span lang="pt-BR">Mínimos quadrados recursivos e MRAC</span> <span class="tag">observers/adaptive/</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Cost with forgetting.</b> Fit \(y = \varphi\,\theta\) to all past samples, the old ones weighted down by
+          \(\lambda = e^{-T_s/\tau}\) per step (<code>RLSF_test.m</code>, \(\tau\) = 0.1 s) [<a href="#ref2">2</a>]:</p>
+        <p lang="pt-BR"><b>Custo com esquecimento.</b> Ajustar \(y = \varphi\,\theta\) a todas as amostras passadas, as antigas com peso
+          reduzido por \(\lambda = e^{-T_s/\tau}\) a cada passo (<code>RLSF_test.m</code>, \(\tau\) = 0,1 s) [<a href="#ref2">2</a>]:</p>
+        <div class="eq">\[ J_k(\theta) = \sum_{j \le k} \lambda^{k-j}\,\| y_j - \varphi_j\theta \|^2 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Normal equations, kept recursively.</b> \(\partial J_k/\partial\theta = 0\) gives \(\Omega_k\theta = h_k\) with</p>
+        <p lang="pt-BR"><b>Equações normais, mantidas recursivamente.</b> \(\partial J_k/\partial\theta = 0\) dá \(\Omega_k\theta = h_k\) com</p>
+        <div class="eq">\[ \Omega_k = \lambda\,\Omega_{k-1} + \varphi_k^\top\varphi_k,\qquad h_k = \lambda\, h_{k-1} + \varphi_k^\top y_k \]</div>
+        <p lang="en">This is the information form (<code>RLS_iter_vector</code>); with one \(\lambda_j\) per parameter (slow for \(L\), \(R_L\),
+          \(C\); fast for \(V_D\) and the load), \(\Omega\) is scaled by \(\sqrt{\lambda}\sqrt{\lambda}^\top\) instead.</p>
+        <p lang="pt-BR">Esta é a forma de informação (<code>RLS_iter_vector</code>); com um \(\lambda_j\) por parâmetro (lento para \(L\),
+          \(R_L\), \(C\); rápido para \(V_D\) e a carga), \(\Omega\) é escalada por \(\sqrt{\lambda}\sqrt{\lambda}^\top\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Invert once with the matrix-inversion lemma.</b> With \(P = \Omega^{-1}\), no linear solve per step
+          (<code>RLS_iter_scalar</code>):</p>
+        <p lang="pt-BR"><b>Inverter uma vez com o lema da inversão de matrizes.</b> Com \(P = \Omega^{-1}\), sem resolver um sistema a
+          cada passo (<code>RLS_iter_scalar</code>):</p>
+        <div class="eq">\[ K = P\varphi^\top(\lambda I + \varphi P \varphi^\top)^{-1} \]
+          \[ \theta \leftarrow \theta + K(y - \varphi\theta),\qquad P \leftarrow \tfrac1\lambda (I - K\varphi) P \]</div>
+        <p lang="en">The same structure as the Kalman update, with \(Q\) replaced by the \(1/\lambda\) inflation.</p>
+        <p lang="pt-BR">A mesma estrutura da atualização de Kalman, com o \(Q\) substituído pela inflação \(1/\lambda\).</p>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <tr><th>Script</th><th><span lang="en">What it does</span><span lang="pt-BR">O que faz</span></th></tr>
+        <tr><td><code>MRAC_test.m</code></td><td><span lang="en">model-reference adaptive estimation of the plant and load parameters (Savitzky-Golay derivatives)</span><span lang="pt-BR">estimação adaptativa por modelo de referência dos parâmetros da planta e da carga (derivadas por Savitzky-Golay)</span></td></tr>
+        <tr><td><code>MRAC2_test.m</code></td><td><span lang="en">two stages: inductor and capacitor equation residuals drive \(L, R_L, V_D\) and \(C, I_{load}\); then the load current is decomposed into a load model</span><span lang="pt-BR">dois estágios: os resíduos das equações do indutor e do capacitor movem \(L, R_L, V_D\) e \(C, I_{load}\); depois a corrente de carga é decomposta num modelo de carga</span></td></tr>
+        <tr><td><code>RLSF_test.m</code></td><td><span lang="en">recursive least squares with forgetting: scalar (P-form, one factor) or vector (information form, one factor per parameter); \(\theta = [L, R_L, V_D, C, G, I_{DC}, C_P]\)</span><span lang="pt-BR">mínimos quadrados recursivos com esquecimento: escalar (forma P, um fator) ou vetorial (forma de informação, um fator por parâmetro); \(\theta = [L, R_L, V_D, C, G, I_{DC}, C_P]\)</span></td></tr>
+      </table>
+      <p lang="en" style="margin:12px 0 0"><b>MRAC</b> [<a href="#ref3">3</a>] runs the model with the current parameter estimates alongside the
+        plant and moves the parameters along the gradient of the output error, the same idea as the controller's Adam regression of
+        \(R_L, V_D\) and \(G, I_{DC}\) (<a href="index.html#ident">identification</a>), which normalizes each step.</p>
+      <p lang="pt-BR" style="margin:12px 0 0"><b>MRAC</b> [<a href="#ref3">3</a>] roda o modelo com as estimativas atuais dos parâmetros ao lado
+        da planta e move os parâmetros pelo gradiente do erro de saída, a mesma ideia da regressão por Adam do controlador para
+        \(R_L, V_D\) e \(G, I_{DC}\) (<a href="index.html#ident">identificação</a>), que normaliza cada passo.</p>
+    </div>
   </div>
 </section>
 
+<!-- ===================================================================== WINDOWS -->
 <section id="windows">
-  <h2>Window filter tests <span class="tag">observers/derivative_filters/</span></h2>
+  <h2><span class="step">4</span><span lang="en">Window filter tests</span><span lang="pt-BR">Testes dos filtros de janela</span> <span class="tag">observers/derivative_filters/</span></h2>
   <div class="card">
-    <p style="margin:0"><code>SG_filter_test.m</code>, <code>alg_est_filter_test.m</code> and <code>SG_alg_est_filter_test.m</code>
-      run the Savitzky-Golay and algebraic estimators on the dataset and compare them (window size, value and derivative). The
-      kernels themselves, <code>savgol_coeffs.m</code> and <code>alg_est_coeffs.m</code>, are used by the controller (observer methods
-      and the model-free law).</p>
+    <p lang="en" style="margin:0"><code>SG_filter_test.m</code>, <code>alg_est_filter_test.m</code> and <code>SG_alg_est_filter_test.m</code>
+      run the Savitzky-Golay and algebraic estimators on the dataset and compare them (window size, value and derivative). The kernels
+      themselves, <code>savgol_coeffs.m</code> and <code>alg_est_coeffs.m</code>, are used by the controller (observer methods and the
+      model-free law); their derivation is on the <a href="index.html#window">estimation page</a>.</p>
+    <p lang="pt-BR" style="margin:0"><code>SG_filter_test.m</code>, <code>alg_est_filter_test.m</code> e <code>SG_alg_est_filter_test.m</code>
+      rodam os estimadores Savitzky-Golay e algébrico no conjunto de dados e os comparam (tamanho da janela, valor e derivada). Os
+      próprios núcleos, <code>savgol_coeffs.m</code> e <code>alg_est_coeffs.m</code>, são usados pelo controlador (métodos de observador e
+      a lei livre de modelo); a sua dedução está na <a href="index.html#window">página de estimação</a>.</p>
   </div>
 </section>
 
 <section id="notes">
-  <h2>Notes</h2>
-  <div class="callout warn"><b>Checked only to run.</b> Since 2026-12-05 every script runs to the end on this dataset
-    (the scripts keep their boost names, <code>Vin_m</code> = <code>LV_m</code>, <code>Vout_m</code> = <code>HV_m</code>); the estimates
-    themselves were not reviewed. Until then they used hard-coded values (some wrong: \(L\) = 80 mH, \(R_L\) = 10 kΩ) and a fixed
-    duty 0.5.</div>
-  <div class="callout"><b>No results recorded.</b> These experiments have no saved results or figures in the repository yet.</div>
+  <h2><span lang="en">Notes</span><span lang="pt-BR">Notas</span></h2>
+  <div class="split">
+    <div class="callout warn"><b><span lang="en">Checked only to run</span><span lang="pt-BR">Verificados só quanto a rodar</span></b>
+      <span lang="en">Since 2026-12-05 every script runs to the end on this dataset (the scripts keep their boost names,
+        <code>Vin_m</code> = <code>LV_m</code>, <code>Vout_m</code> = <code>HV_m</code>); the estimates themselves were not reviewed. Until
+        then they used hard-coded values (some wrong: \(L\) = 80 mH, \(R_L\) = 10 kΩ) and a fixed duty 0.5.</span>
+      <span lang="pt-BR">Desde 05/12/2026 todo script roda até o fim neste conjunto de dados (os scripts mantêm os nomes do boost,
+        <code>Vin_m</code> = <code>LV_m</code>, <code>Vout_m</code> = <code>HV_m</code>); as próprias estimativas não foram revisadas. Até
+        então usavam valores fixos no código (alguns errados: \(L\) = 80 mH, \(R_L\) = 10 kΩ) e uma razão fixa de 0,5.</span></div>
+    <div class="callout"><b><span lang="en">No results recorded</span><span lang="pt-BR">Nenhum resultado registrado</span></b>
+      <span lang="en">These experiments have no saved results or figures in the repository yet. This page is not linked from the other
+        pages for now.</span>
+      <span lang="pt-BR">Estes experimentos ainda não têm resultados nem figuras salvos no repositório. Por enquanto esta página não tem
+        link nas outras páginas.</span></div>
+  </div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">S. J. Julier, J. K. Uhlmann, <i>Unscented filtering and nonlinear estimation</i>, Proceedings of the IEEE 92(3), 401–422, 2004.
+        <a href="https://doi.org/10.1109/JPROC.2003.823141">doi:10.1109/JPROC.2003.823141</a> · UKF</li>
+      <li id="ref2">L. Ljung, T. Söderström, <i>Theory and Practice of Recursive Identification</i>, MIT Press, 1983 ·
+        <span lang="en">RLS with forgetting</span><span lang="pt-BR">RLS com esquecimento</span></li>
+      <li id="ref3">P. A. Ioannou, J. Sun, <i>Robust Adaptive Control</i>, Prentice Hall, 1996 ·
+        <span lang="en">model-reference adaptive estimation</span><span lang="pt-BR">estimação adaptativa por modelo de referência</span></li>
+    </ol>
+  </div>
 </section>
 
 </main>
+</div>
 
-<footer>Observer experiments · <code>Matlab/observers/</code></footer>
+<footer><span lang="en">Observer experiments</span><span lang="pt-BR">Experimentos com observadores</span> · <code>Matlab/observers/</code></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
-<script src="../../../docs/site.js"></script>
 </body>
 </html>

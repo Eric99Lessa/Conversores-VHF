@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Load Identification" data-pt="Identificação da Carga">Load Identification</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="../../gssam/docs/index.html">GSSAM</a>
+  <a href="index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="../../converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="load_id.html" class="on"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
+
+<header class="hero">
+  <div class="wrap">
+    <h1><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></h1>
+    <p lang="en">The controller never gets the load's parameters: it learns them online from its own estimates, as a conductance plus a
+      constant current, \(I_{load} = G\,V_{load} + I_{DC}\). The model-based Kalman filter uses them to predict the load-side bus
+      voltage. This page derives where the load current comes from, the two identification methods in the code (Adam, firmware; Kalman,
+      simulation, the chosen default) and what they can and cannot see.</p>
+    <p lang="pt-BR">O controlador nunca recebe os parâmetros da carga: ele os aprende em operação a partir das suas próprias estimativas,
+      como uma condutância mais uma corrente constante, \(I_{load} = G\,V_{load} + I_{DC}\). O filtro de Kalman baseado no modelo os usa
+      para prever a tensão do barramento do lado da carga. Esta página deduz de onde vem a corrente de carga, os dois métodos de
+      identificação do código (Adam, firmware; Kalman, simulação, o padrão escolhido) e o que eles conseguem e não conseguem ver.</p>
+    <div class="stats">
+      <div><b>2</b><span lang="en">parameters, \(G\) and \(I_{DC}\), one update per control period</span><span lang="pt-BR">parâmetros, \(G\) e \(I_{DC}\), uma atualização por período de controle</span></div>
+      <div><b>10 A</b><span lang="en">measurement std of the Kalman method: the regressed current is that noisy</span><span lang="pt-BR">desvio de medida do método de Kalman: a corrente regredida é ruidosa assim</span></div>
+      <div><b>≈ 7 %</b><span lang="en">low load current with every source: open, cause not checked</span><span lang="pt-BR">de corrente de carga a menos com toda fonte: em aberto, causa não verificada</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#loads"><span lang="en">1 · The loads</span><span lang="pt-BR">1 · As cargas</span></a>
+  <a href="#current"><span lang="en">2 · The load current</span><span lang="pt-BR">2 · A corrente de carga</span></a>
+  <a href="#adam"><span lang="en">3 · Adam (firmware)</span><span lang="pt-BR">3 · Adam (firmware)</span></a>
+  <a href="#kf"><span lang="en">4 · Kalman (simulation)</span><span lang="pt-BR">4 · Kalman (simulação)</span></a>
+  <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
+  <a href="#open"><span lang="en">Open questions</span><span lang="pt-BR">Questões em aberto</span></a>
+  <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
+
+<main>
+
+<!-- ===================================================================== LOADS -->
+<section id="loads">
+  <h2><span class="step">1</span><span lang="en">The loads and the line the controller fits</span><span lang="pt-BR">As cargas e a reta que o controlador ajusta</span></h2>
+  <p class="lead" lang="en">The simulation has two loads (<code>converter_params(..., HV="Resistor" | "ZIP")</code>); the controller assumes
+    neither. It fits a straight line \(I = G\,V + I_{DC}\) through the operating point: for any static load, the tangent.</p>
+  <p class="lead" lang="pt-BR">A simulação tem duas cargas (<code>converter_params(..., HV="Resistor" | "ZIP")</code>); o controlador não
+    supõe nenhuma. Ele ajusta uma reta \(I = G\,V + I_{DC}\) pelo ponto de operação: para qualquer carga estática, a tangente.</p>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Resistor</b> (<code>p.R_load</code>, at most 5 Ω on the bench): the line itself, \(G = 1/R_{load}\), \(I_{DC} = 0\).</p>
+        <p lang="pt-BR"><b>Resistor</b> (<code>p.R_load</code>, no máximo 5 Ω na bancada): a própria reta, \(G = 1/R_{load}\), \(I_{DC} = 0\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>ZIP</b> (<code>zip_current</code>, <code>zip_load.ssc</code>): fractions \(z, i, p\) of a nominal power \(P_0\) at
+          \(V_0\) drawn as constant impedance, constant current and constant power:</p>
+        <p lang="pt-BR"><b>ZIP</b> (<code>zip_current</code>, <code>zip_load.ssc</code>): frações \(z, i, p\) de uma potência nominal
+          \(P_0\) em \(V_0\) consumidas como impedância constante, corrente constante e potência constante:</p>
+        <div class="eq">\[ I(V) = z\frac{P_0}{V_0^2}\,V + i\frac{P_0}{V_0} + p\frac{P_0}{V},\qquad V \ge V_{min} \]</div>
+        <p lang="en">Defaults: \(z = i = p = 1/3\), \(V_0\) = the initial load voltage, \(P_0 = V_0^2/R_{load}\); below
+          \(V_{min} = 0.5\,V_0\) the I and P parts become conductances (finite down to 0 V).</p>
+        <p lang="pt-BR">Padrões: \(z = i = p = 1/3\), \(V_0\) = a tensão inicial da carga, \(P_0 = V_0^2/R_{load}\); abaixo de
+          \(V_{min} = 0{,}5\,V_0\) as partes I e P viram condutâncias (finitas até 0 V).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Its tangent at \(V_0\).</b> Differentiate, then take the intercept:</p>
+        <p lang="pt-BR"><b>A sua tangente em \(V_0\).</b> Derivar, depois tomar o intercepto:</p>
+        <div class="eq">\[ G = \frac{dI}{dV}\Big|_{V_0} = (z - p)\,\frac{P_0}{V_0^2} \]
+          \[ I_{DC} = I(V_0) - G\,V_0 = (i + 2p)\,\frac{P_0}{V_0} \]</div>
+        <p lang="en">With equal fractions \(G = 0\) and \(I_{DC} = P_0/V_0\): near \(V_0\) the default ZIP load looks like a constant-current
+          load, and that is the right answer for the identification. With \(p > z\) the tangent conductance is negative, which the limits
+          (\(G \ge 0\)) do not allow.</p>
+        <p lang="pt-BR">Com frações iguais \(G = 0\) e \(I_{DC} = P_0/V_0\): perto de \(V_0\) a carga ZIP padrão parece uma carga de
+          corrente constante, e essa é a resposta certa para a identificação. Com \(p > z\) a condutância tangente é negativa, o que os
+          limites (\(G \ge 0\)) não permitem.</p>
+      </div>
+    </div>
+    <div class="callout warn"><b><span lang="en">One point does not fix the line</span><span lang="pt-BR">Um ponto não fixa a reta</span></b>
+      <span lang="en">At a constant voltage every line through \((V, I)\) fits: \(G\) and \(I_{DC}\) trade against each other along
+        \(G\,V + I_{DC} = I\). They separate only when \(V_{load}\) moves, and only along the stretch of the curve it visits. In steady
+        state the identified pair keeps whatever split the last voltage change left; the model's prediction is right either way, since
+        it only needs \(I_{load}\) at the current voltage.</span>
+      <span lang="pt-BR">Numa tensão constante toda reta por \((V, I)\) serve: \(G\) e \(I_{DC}\) se trocam ao longo de
+        \(G\,V + I_{DC} = I\). Eles só se separam quando \(V_{load}\) se move, e só no trecho da curva que ela visita. Em regime o par
+        identificado mantém a divisão que a última mudança de tensão deixou; a previsão do modelo fica certa de qualquer forma, já que
+        só precisa de \(I_{load}\) na tensão atual.</span></div>
+  </div>
+</section>
+
+<!-- ===================================================================== CURRENT -->
+<section id="current">
+  <h2><span class="step">2</span><span lang="en">Where the load current comes from</span><span lang="pt-BR">De onde vem a corrente de carga</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>No load-current sensor is used.</b> The load-side capacitor's charge balance gives it from the estimates. Load
+          on HV: each phase delivers its current to HV while its switch node is there, a fraction \(a_i\) of the period:</p>
+        <p lang="pt-BR"><b>Nenhum sensor de corrente de carga é usado.</b> O balanço de carga do capacitor do lado da carga a dá a partir
+          das estimativas. Carga em HV: cada fase entrega a sua corrente a HV enquanto o seu nó de chaveamento está lá, uma fração
+          \(a_i\) do período:</p>
+        <div class="eq">\[ C\,\dot V_{HV} = \sigma\sum_i a_i I_{L,i} - I_{load} \;\Rightarrow\; I_{load} = \sigma\sum_i a_i \hat I_{L,i} - C\,\hat{\dot V}_{HV} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Load on LV</b> (buck, or bidirectional with the source on HV): the legs take their current out of LV for the
+          whole period:</p>
+        <p lang="pt-BR"><b>Carga em LV</b> (buck, ou bidirecional com a fonte em HV): os braços tiram a sua corrente de LV durante o
+          período inteiro:</p>
+        <div class="eq">\[ I_{load} = -\sigma\sum_i \hat I_{L,i} - C\,\hat{\dot V}_{LV} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Its derivative</b>, for the second regression row (Adam only): with \(G\), \(I_{DC}\) constant,</p>
+        <p lang="pt-BR"><b>A sua derivada</b>, para a segunda linha da regressão (só Adam): com \(G\), \(I_{DC}\) constantes,</p>
+        <div class="eq">\[ \dot I_{load} = G\,\dot V_{load} \]</div>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><b><span lang="en">Why it is noisy</span><span lang="pt-BR">Por que é ruidosa</span></b>
+        <span lang="en">\(C\,\hat{\dot V}\) is a difference of two voltage estimates divided by \(T_s\) and multiplied by the bus capacitance:
+          a few millivolts of estimate noise become amperes. With the variac the 360 Hz ripple, aliased at the control rate, makes the
+          regressed current swing 5–37 A between samples.</span>
+        <span lang="pt-BR">\(C\,\hat{\dot V}\) é uma diferença de duas estimativas de tensão dividida por \(T_s\) e multiplicada pela
+          capacitância do barramento: alguns milivolts de ruído na estimativa viram ampères. Com o variac a ondulação de 360 Hz, com
+          aliasing na taxa de controle, faz a corrente regredida oscilar 5–37 A entre amostras.</span></div>
+      <div class="callout"><b><span lang="en">Where it is used</span><span lang="pt-BR">Onde ela é usada</span></b>
+        <span lang="en">The model-based Kalman filter's load-side equation takes \(-G\,V_{load} - I_{DC}\) (<a href="index.html#mkf">estimation
+          page, section 3</a>): the identification closes a loop through the filter, since it also runs on the filter's estimates; its
+          rates are slow. The firmware has the Adam method for a load on HV only (<code>observer.c</code>).</span>
+        <span lang="pt-BR">A equação do lado da carga do filtro de Kalman baseado no modelo usa \(-G\,V_{load} - I_{DC}\) (<a href="index.html#mkf">página
+          de estimação, seção 3</a>): a identificação fecha uma malha através do filtro, já que também roda sobre as estimativas do filtro; as
+          suas taxas são lentas. O firmware tem o método Adam só para carga em HV (<code>observer.c</code>).</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== ADAM -->
+<section id="adam">
+  <h2><span class="step">3</span><span lang="en">Adam on two rows</span><span lang="pt-BR">Adam em duas linhas</span> <span class="tag green">firmware</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Stack both equations</b> as a regression in \(\theta = [G;\ I_{DC}]\) (<code>load_id_update</code>):</p>
+        <p lang="pt-BR"><b>Empilhar as duas equações</b> como uma regressão em \(\theta = [G;\ I_{DC}]\) (<code>load_id_update</code>):</p>
+        <div class="eq">\[ \underbrace{\begin{bmatrix} I_{load} \\ \dot I_{load} \end{bmatrix}}_{y} =
+          \underbrace{\begin{bmatrix} V_{load} & 1 \\ \dot V_{load} & 0 \end{bmatrix}}_{\varphi}\,\theta \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Weighted gradient</b> of the squared residuals, \(w\) = <code>load_w</code> = [1, 0.0003] (<code>compute_gradient</code>):</p>
+        <p lang="pt-BR"><b>Gradiente ponderado</b> dos resíduos ao quadrado, \(w\) = <code>load_w</code> = [1, 0,0003] (<code>compute_gradient</code>):</p>
+        <div class="eq">\[ g = \varphi^\top \operatorname{diag}(w)\,(y - \varphi\theta) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Adam step</b>, as for the plant identification (<a href="index.html#ident">estimation page, section 5</a>), then clamped
+          to \(0 \le G \le 2\) S, \(0 \le I_{DC} \le 150\) A:</p>
+        <p lang="pt-BR"><b>Passo de Adam</b>, como na identificação da planta (<a href="index.html#ident">página de estimação, seção 5</a>),
+          depois limitado a \(0 \le G \le 2\) S, \(0 \le I_{DC} \le 150\) A:</p>
+        <div class="eq">\[ m \leftarrow \beta_1 m + (1-\beta_1)\,g,\qquad v \leftarrow \beta_2 v + (1-\beta_2)(g - m)^2 \]
+          \[ \theta \leftarrow \theta + \alpha\,\frac{m/b_1}{\sqrt{v/b_2} + \epsilon} \]</div>
+        <p lang="en">\(\alpha\) = <code>load_alpha</code> = [0.1, 10]·\(T_s\) (÷10 of the first firmware rates, 2026-12-01), \(\beta_1\) = 0.94,
+          \(\beta_2\) = 0.99 per second. Start: \(G\) = the measured conductance \(I_{load}/V_{load}\), \(I_{DC}\) = 0.</p>
+        <p lang="pt-BR">\(\alpha\) = <code>load_alpha</code> = [0,1, 10]·\(T_s\) (÷10 das primeiras taxas do firmware, 01/12/2026), \(\beta_1\) = 0,94,
+          \(\beta_2\) = 0,99 por segundo. Partida: \(G\) = a condutância medida \(I_{load}/V_{load}\), \(I_{DC}\) = 0.</p>
+      </div>
+    </div>
+    <div class="callout warn"><b><span lang="en">Adam does not know how noisy the rows are</span><span lang="pt-BR">O Adam não sabe o quanto as linhas são ruidosas</span></b>
+      <span lang="en">The step size is normalized by the gradient's own spread, so a noisier regressed current does not slow it down: it
+        moves as fast, on worse information. With the variac at 2–5 kHz it failed (V<sub>HV</sub> up to 12 V off in the model-based
+        filter). The fixed rates are the only tuning.</span>
+      <span lang="pt-BR">O tamanho do passo é normalizado pela dispersão do próprio gradiente, então uma corrente regredida mais ruidosa
+        não o desacelera: ele anda tão rápido quanto, com informação pior. Com o variac em 2–5 kHz ele falhou (V<sub>HV</sub> até 12 V
+        fora no filtro baseado no modelo). As taxas fixas são o único ajuste.</span></div>
+  </div>
+</section>
+
+<!-- ===================================================================== KALMAN -->
+<section id="kf">
+  <h2><span class="step">4</span><span lang="en">Kalman filter on the parameters</span><span lang="pt-BR">Filtro de Kalman sobre os parâmetros</span> <span class="tag amber"><span lang="en">simulation, default</span><span lang="pt-BR">simulação, padrão</span></span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Parameters as a slow random walk</b> (<code>LoadIdMethod="Kalman"</code>): \(\theta_k = \theta_{k-1} + w_k\),
+          std <code>LoadIdKalmanQ</code> = [0.02 S, 1 A] per \(\sqrt{s}\), so ×\(\sqrt{T_s}\) per update.</p>
+        <p lang="pt-BR"><b>Parâmetros como um passeio aleatório lento</b> (<code>LoadIdMethod="Kalman"</code>): \(\theta_k = \theta_{k-1} + w_k\),
+          desvio <code>LoadIdKalmanQ</code> = [0,02 S, 1 A] por \(\sqrt{s}\), logo ×\(\sqrt{T_s}\) por atualização.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Measure only the first row</b>, \(I_{load} = h\,\theta + v\), \(h = [V_{load}\ \ 1]\), std \(r\) = <code>LoadIdKalmanR</code>
+          = 10 A. The Kalman recursion with \(\Phi = I\):</p>
+        <p lang="pt-BR"><b>Medir só a primeira linha</b>, \(I_{load} = h\,\theta + v\), \(h = [V_{load}\ \ 1]\), desvio \(r\) = <code>LoadIdKalmanR</code>
+          = 10 A. A recursão de Kalman com \(\Phi = I\):</p>
+        <div class="eq">\[ P^- = P + Q,\qquad K = \frac{P^- h^\top}{h P^- h^\top + r^2} \]
+          \[ \theta \leftarrow \theta + K\,(I_{load} - h\theta),\qquad P = (I - K h)\,P^- \]</div>
+        <p lang="en">Start: \(\theta\) as Adam's, \(P = \operatorname{diag}(0.05^2, 2^2)\); clamped to the same limits.</p>
+        <p lang="pt-BR">Partida: \(\theta\) como a do Adam, \(P = \operatorname{diag}(0{,}05^2, 2^2)\); limitada aos mesmos limites.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Why the separation works.</b> \(K\) is along \(P^-h^\top\). While \(V_{load}\) stays put, \(h\) is the same each
+          update and \(P\) shrinks only along it; when \(V_{load}\) moves, \(h\) turns and the covariance left across the old direction
+          lets the innovation split \(G\) from \(I_{DC}\).</p>
+        <p lang="pt-BR"><b>Por que a separação funciona.</b> \(K\) está na direção de \(P^-h^\top\). Enquanto \(V_{load}\) fica parada,
+          \(h\) é o mesmo a cada atualização e \(P\) só encolhe ao longo dele; quando \(V_{load}\) se move, \(h\) gira e a covariância que
+          sobrou na direção transversal deixa a inovação separar \(G\) de \(I_{DC}\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Why not the derivative row.</b> In \(\dot I_{load} = G\,\dot V_{load}\) both sides are differences of the same
+          estimates (\(I_{load}\) holds \(-C\,\dot V_{load}\)): their noise is correlated, and on it the filter drove \(G\) to 0 in 30 ms.</p>
+        <p lang="pt-BR"><b>Por que não a linha da derivada.</b> Em \(\dot I_{load} = G\,\dot V_{load}\) os dois lados são diferenças das
+          mesmas estimativas (\(I_{load}\) contém \(-C\,\dot V_{load}\)): o ruído deles é correlacionado, e com ela o filtro levou \(G\) a 0
+          em 30 ms.</p>
+      </div>
+    </div>
+    <div>
+      <div class="card widget" id="lk">
+        <div class="ctl">
+          <label><span lang="en">load</span><span lang="pt-BR">carga</span>
+            <select id="lk-load"><option value="R">Resistor 5 Ω</option><option value="Z">ZIP ⅓ ⅓ ⅓</option></select></label>
+          <label><input type="checkbox" id="lk-step" checked> <span lang="en">voltage steps ±5 V</span><span lang="pt-BR">degraus de tensão ±5 V</span></label>
+          <label><span lang="en">noise</span><span lang="pt-BR">ruído</span> <input type="range" id="lk-s" min="0.5" max="15" step="0.5" value="5"> <b id="lk-sv"></b></label>
+        </div>
+        <div class="grid g2" style="grid-template-columns:1fr 1fr;gap:10px">
+          <canvas id="lk-iv" style="height:260px" aria-label="Load current against voltage, with the identified line"></canvas>
+          <canvas id="lk-t" style="height:260px" aria-label="Identified G and I_DC over time"></canvas>
+        </div>
+        <div class="readout">
+          <div>\(G\)<b id="lk-g"></b></div>
+          <div>\(I_{DC}\)<b id="lk-i"></b></div>
+          <div><span lang="en">tangent at 35 V</span><span lang="pt-BR">tangente em 35 V</span><b id="lk-tan"></b></div>
+        </div>
+        <p class="muted" style="margin:8px 0 0"><span lang="en">The Kalman load identification of step 4 with the code's \(Q\), \(R\) and start,
+          at 1 kHz for 3 s, on the true load curve plus white noise of the chosen std on the regressed current (the same seeded sequence
+          every time). Left: samples, the load curve (black) and the identified line at the end (blue). Right: \(G\) (blue, left axis) and
+          \(I_{DC}\) (orange, right axis), the tangent's values dashed. The voltage sits at 35 V, then steps 30 / 40 V every 0.5 s.
+          Without steps the pair stays near its start; with the code's slow \(Q\) even the steps move it only part of the way in 3 s.</span><span lang="pt-BR">A identificação da carga por Kalman do passo 4 com o \(Q\),
+          o \(R\) e a partida do código, em 1 kHz por 3 s, sobre a curva verdadeira da carga mais ruído branco do desvio escolhido na
+          corrente regredida (a mesma sequência com semente fixa toda vez). À esquerda: amostras, a curva da carga (preto) e a reta
+          identificada no fim (azul). À direita: \(G\) (azul, eixo da esquerda) e \(I_{DC}\) (laranja, eixo da direita), os valores da
+          tangente tracejados. A tensão fica em 35 V, depois dá degraus de 30 / 40 V a cada 0,5 s. Sem degraus o par fica perto da partida; com o \(Q\) lento do código mesmo os degraus só o levam parte do caminho em 3 s.</span></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== RESULTS -->
+<section id="results">
+  <h2><span lang="en">Results: Kalman against Adam</span><span lang="pt-BR">Resultados: Kalman contra Adam</span> <span class="tag">2026-12-07 · offline · burst</span></h2>
+  <div class="split">
+    <div class="card">
+      <p lang="en">The runs of the <a href="index.html#study">filter study</a> (open loop, boost, 5 Ω on HV), the model-based Kalman filter with
+        each identification. Step RMS error at 1 / 2 / 4 / 5 kHz; with the variac against its 360 Hz average
+        (<code>converter_control/results/filters_loadkfr_20261207_*</code>, R = 3 and 10 A; <code>filters_loadkf_20261207_*</code>, R = 1 A).</p>
+      <p lang="pt-BR">As simulações do <a href="index.html#study">estudo dos filtros</a> (malha aberta, boost, 5 Ω em HV), o filtro de Kalman
+        baseado no modelo com cada identificação. Erro RMS de degrau em 1 / 2 / 4 / 5 kHz; com o variac contra a sua média de 360 Hz
+        (<code>converter_control/results/filters_loadkfr_20261207_*</code>, R = 3 e 10 A; <code>filters_loadkf_20261207_*</code>, R = 1 A).</p>
+      <table>
+        <tr><th><span lang="en">source, filter</span><span lang="pt-BR">fonte, filtro</span></th><th><span lang="en">signal</span><span lang="pt-BR">sinal</span></th><th>Adam</th><th>Kalman (R = 10 A)</th></tr>
+        <tr><td><span lang="en">DC, model Kalman</span><span lang="pt-BR">CC, Kalman do modelo</span></td><td>I<sub>L1</sub> / V<sub>HV</sub></td><td><span lang="en">0.20 / 0.12 (1 kHz)</span><span lang="pt-BR">0,20 / 0,12 (1 kHz)</span></td><td><span lang="en">0.14 / 0.11; 2–5 kHz even</span><span lang="pt-BR">0,14 / 0,11; 2–5 kHz iguais</span></td></tr>
+        <tr><td><span lang="en">Generator, model Kalman</span><span lang="pt-BR">Gerador, Kalman do modelo</span></td><td>V<sub>HV</sub></td><td>0.69 / 0.16 / 0.04 / 0.06 V</td><td>0.15 / 0.03 / 0.04 / 0.04 V</td></tr>
+        <tr><td><span lang="en">Generator, + rectifier</span><span lang="pt-BR">Gerador, + retificador</span></td><td>V<sub>HV</sub></td><td>0.43 / 0.10 / 0.05 / 0.06 V</td><td>0.20 / 0.04 / 0.05 / 0.04 V</td></tr>
+        <tr><td><span lang="en">Variac, model Kalman</span><span lang="pt-BR">Variac, Kalman do modelo</span></td><td>V<sub>HV</sub></td><td>0.57 / 4.90 / 1.56 / 1.11 V</td><td>0.36 / 0.38 / 0.39 / 0.39 V</td></tr>
+        <tr><td><span lang="en">Variac, + rectifier</span><span lang="pt-BR">Variac, + retificador</span></td><td><span lang="en">I<sub>L1</sub> bias</span><span lang="pt-BR">viés de I<sub>L1</sub></span></td><td>−1.99 / −1.47 / −1.62 / −2.59 A</td><td>+0.17 / +0.38 / +1.62 / −0.41 A</td></tr>
+        <tr><td><span lang="en">Variac, + rectifier</span><span lang="pt-BR">Variac, + retificador</span></td><td><span lang="en">I<sub>L1</sub> step</span><span lang="pt-BR">degrau de I<sub>L1</sub></span></td><td>1.93 / 1.41 / 1.54 / 2.43 A</td><td>0.60 / 0.52 / 1.65 / 0.50 A</td></tr>
+      </table>
+    </div>
+    <div>
+      <div class="callout ok"><b><span lang="en">Chosen: the Kalman method (2026-12-08)</span><span lang="pt-BR">Escolhido: o método de Kalman (08/12/2026)</span></b>
+        <span lang="en">It no longer fails with the variac at 2–5 kHz, the variac's current bias drops to −0.4 to +0.4 A (except +1.6 A at
+          4 kHz, cause not checked), and it is even or better everywhere else. Default of <code>controller_settings</code> with the
+          model-based filter; the firmware keeps Adam.</span>
+        <span lang="pt-BR">Ele não falha mais com o variac em 2–5 kHz, o viés de corrente do variac cai para −0,4 a +0,4 A (exceto +1,6 A em
+          4 kHz, causa não verificada), e empata ou ganha em todo o resto. Padrão do <code>controller_settings</code> com o filtro
+          baseado no modelo; o firmware mantém o Adam.</span></div>
+      <div class="callout warn"><b><span lang="en">R = 1 A diverged</span><span lang="pt-BR">R = 1 A divergiu</span></b>
+        <span lang="en">With the variac and the random-walk filter, V<sub>HV</sub> went −20 V at 2 and 5 kHz: against the 5–37 A swings of the
+          regressed current, 1 A trusted it about 100× too much. 3 and 10 A are stable; 10 A is the default.</span>
+        <span lang="pt-BR">Com o variac e o filtro de passeio aleatório, V<sub>HV</sub> foi a −20 V em 2 e 5 kHz: diante das oscilações de
+          5–37 A da corrente regredida, 1 A confiava nela cerca de 100× demais. 3 e 10 A são estáveis; 10 A é o padrão.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== OPEN -->
+<section id="open">
+  <h2><span lang="en">Open questions</span><span lang="pt-BR">Questões em aberto</span></h2>
+  <div class="grid g2" style="grid-template-columns:1fr 1fr">
+    <div class="callout warn"><b><span lang="en">The regressed load current reads ≈ 7 % low</span><span lang="pt-BR">A corrente de carga regredida lê ≈ 7 % abaixo</span></b>
+      <span lang="en">With every source and both methods: DC, 5 Ω, 24.7 A at 133 V instead of 26.6 A, so the pair settles at \(G\) ≈ 0.16–0.18 S
+        with a positive \(I_{DC}\) instead of 0.2 S, 0. Cause not checked; a candidate is the fraction \(a_i = 1 - d\) of step 2, which
+        ignores the dead time and the switching losses. Next on the plan.</span>
+      <span lang="pt-BR">Com toda fonte e os dois métodos: CC, 5 Ω, 24,7 A em 133 V no lugar de 26,6 A, então o par acomoda em \(G\) ≈
+        0,16–0,18 S com um \(I_{DC}\) positivo no lugar de 0,2 S, 0. Causa não verificada; uma candidata é a fração \(a_i = 1 - d\) do
+        passo 2, que ignora o tempo morto e as perdas de chaveamento. Próximo no plano.</span></div>
+    <div class="callout warn"><b><span lang="en">Variac at 2 kHz: a constant-current load</span><span lang="pt-BR">Variac em 2 kHz: uma carga de corrente constante</span></b>
+      <span lang="en">With Adam the identification converged to \(G\) ≈ 0, \(I_{DC}\) ≈ 14 A instead of 0.19 S for the 5 Ω resistor, and the
+        model's V<sub>HV</sub> ran up to 12 V high. To be evaluated on its own, with the identification as the only thing under test.</span>
+      <span lang="pt-BR">Com Adam a identificação convergiu para \(G\) ≈ 0, \(I_{DC}\) ≈ 14 A no lugar de 0,19 S para o resistor de 5 Ω, e o
+        V<sub>HV</sub> do modelo ficou até 12 V acima. A ser avaliado à parte, com a identificação como a única coisa em teste.</span></div>
+  </div>
+</section>
+
+<section id="files">
+  <h2><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></h2>
+  <div class="card"><table>
+    <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+    <tr><td><code>converter_control/controller/control_task.m</code></td><td><span lang="en"><code>load_id_update</code> (both methods), <code>compute_gradient</code>, <code>adam_update</code>; the start in <code>mkf_update</code></span><span lang="pt-BR"><code>load_id_update</code> (os dois métodos), <code>compute_gradient</code>, <code>adam_update</code>; a partida em <code>mkf_update</code></span></td></tr>
+    <tr><td><code>converter_control/controller/controller_settings.m</code></td><td><code>LoadID</code>, <code>LoadIdMethod</code>, <code>LoadIdKalmanQ</code>, <code>LoadIdKalmanR</code>, <code>load_alpha</code>, <code>load_w</code>, <span lang="en">limits</span><span lang="pt-BR">limites</span></td></tr>
+    <tr><td><code>common/zip_current.m</code>, <code>simulink/+side_circuits/zip_load.ssc</code></td><td><span lang="en">the ZIP load law (plants and Simscape)</span><span lang="pt-BR">a lei da carga ZIP (plantas e Simscape)</span></td></tr>
+    <tr><td><code>Firmware/main/observer.c</code>, <code>calibration.h</code></td><td><span lang="en">the firmware's Adam load identification (load on HV)</span><span lang="pt-BR">a identificação da carga por Adam do firmware (carga em HV)</span></td></tr>
+  </table></div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">D. P. Kingma, J. Ba, <i>Adam: a method for stochastic optimization</i>, ICLR 2015. <a href="https://arxiv.org/abs/1412.6980">arXiv:1412.6980</a></li>
+      <li id="ref2">J. Zhuang et al., <i>AdaBelief optimizer: adapting stepsizes by the belief in observed gradients</i>, NeurIPS 2020. <a href="https://arxiv.org/abs/2010.07468">arXiv:2010.07468</a></li>
+      <li id="ref3">R. E. Kalman, <i>A new approach to linear filtering and prediction problems</i>, Trans. ASME, J. Basic Engineering 82(1), 35–45, 1960. <a href="https://doi.org/10.1115/1.3662552">doi:10.1115/1.3662552</a></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+
+<script>
+// Kalman load identification (section 4): theta = [G; IDC] a random walk, I_load = [V 1] theta + v (load_id_update)
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const pt = () => document.documentElement.dataset.lang === 'pt';
+  const fmt = (v, n) => { const s = v.toFixed(n); return pt() ? s.replace('.', ',') : s; };
+  const Ts = 1e-3, N = 3000, V0 = 35, Rl = 5, P0 = V0 * V0 / Rl;
+  const q = [0.02 * Math.sqrt(Ts), 1 * Math.sqrt(Ts)], r = 10;
+  const load = (kind, v) => kind === 'R' ? v / Rl : (P0 / 3) * (v / V0 ** 2 + 1 / V0 + 1 / Math.max(v, 0.5 * V0));
+  let a = 11; const u = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const w = Array.from({ length: N }, () => Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u()));
+  function run(kind, steps, sig) {
+    const V = Array.from({ length: N }, (_, k) => !steps || k < 500 ? V0 : V0 + (Math.floor(k / 500) % 2 ? 5 : -5));
+    const I = V.map((v, k) => load(kind, v) + sig * w[k]);
+    let G = Math.min(2, Math.max(0, I[0] / V[0])), Id = 0, p11 = 0.05 ** 2, p12 = 0, p22 = 4; const out = [];
+    for (let k = 0; k < N; k++) {
+      p11 += q[0] ** 2; p22 += q[1] ** 2;
+      const h0 = V[k], Ph0 = p11 * h0 + p12, Ph1 = p12 * h0 + p22, S = h0 * Ph0 + Ph1 + r * r;
+      const K0 = Ph0 / S, K1 = Ph1 / S, e = I[k] - (h0 * G + Id);
+      G = Math.min(2, Math.max(0, G + K0 * e)); Id = Math.min(150, Math.max(0, Id + K1 * e));
+      const n11 = p11 - K0 * Ph0, n12 = p12 - K0 * Ph1, n22 = p22 - K1 * Ph1; p11 = n11; p12 = n12; p22 = n22;
+      out.push([G, Id]);
+    }
+    return [V, I, out];
+  }
+  function setup(cv) { const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    c.font = '12px system-ui, sans-serif'; return [c, W, H]; }
+  function draw() {
+    const kind = $('lk-load').value, steps = $('lk-step').checked, sig = +$('lk-s').value;
+    const [V, I, est] = run(kind, steps, sig), [Gf, If] = est[N - 1];
+    const dv = 1e-3, Gt = (load(kind, V0 + dv) - load(kind, V0 - dv)) / (2 * dv), It = load(kind, V0) - Gt * V0;
+    $('lk-sv').textContent = fmt(sig, 1) + ' A'; $('lk-g').textContent = fmt(Gf, 3) + ' S'; $('lk-i').textContent = fmt(If, 2) + ' A';
+    $('lk-tan').textContent = fmt(Gt, 3) + ' S, ' + fmt(It, 2) + ' A';
+    const muted = css('--muted'), line = css('--line'), acc = css('--accent'), txt = css('--text'), org = css('--amber');
+    // I-V plane
+    let [c, W, H] = setup($('lk-iv')); const L = 40, R = 10, T = 10, B = 26, v0 = 25, v1 = 45, i0 = -10, i1 = 25;
+    const x = v => L + (W - L - R) * (v - v0) / (v1 - v0), y = i => T + (H - T - B) * (i1 - i) / (i1 - i0);
+    c.strokeStyle = line; c.fillStyle = muted; c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let i = -10; i <= 25; i += 5) { c.beginPath(); c.moveTo(L, y(i)); c.lineTo(W - R, y(i)); c.stroke(); c.fillText(i + ' A', L - 4, y(i)); }
+    c.textAlign = 'center'; c.textBaseline = 'top'; for (let v = 25; v <= 45; v += 5) c.fillText(v + ' V', x(v), H - B + 6);
+    c.globalAlpha = 0.25; for (let k = 0; k < N; k += 4) { c.beginPath(); c.arc(x(V[k] + (u() - 0.5) * 0.6), y(Math.min(i1, Math.max(i0, I[k]))), 1.5, 0, 7); c.fill(); }
+    c.globalAlpha = 1; c.lineWidth = 2; c.strokeStyle = txt; c.beginPath();
+    for (let v = v0; v <= v1; v += 0.25) { const yy = y(load(kind, v)); v === v0 ? c.moveTo(x(v), yy) : c.lineTo(x(v), yy); } c.stroke();
+    c.strokeStyle = acc; c.lineWidth = 2.5; c.beginPath(); c.moveTo(x(v0), y(Gf * v0 + If)); c.lineTo(x(v1), y(Gf * v1 + If)); c.stroke();
+    // G, IDC over time
+    [c, W, H] = setup($('lk-t')); const Lt = 44, Rt = 44, g1 = 0.4, d1 = 20;
+    const tx = k => Lt + (W - Lt - Rt) * k / (N - 1), gy = g => T + (H - T - B) * (1 - g / g1), iy = i => T + (H - T - B) * (1 - i / d1);
+    c.strokeStyle = line; c.lineWidth = 1; c.textBaseline = 'middle';
+    for (let j = 0; j <= 4; j++) { const yy = T + (H - T - B) * j / 4; c.beginPath(); c.moveTo(Lt, yy); c.lineTo(W - Rt, yy); c.stroke();
+      c.fillStyle = acc; c.textAlign = 'right'; c.fillText(fmt(g1 * (1 - j / 4), 1) + ' S', Lt - 4, yy);
+      c.fillStyle = org; c.textAlign = 'left'; c.fillText(fmt(d1 * (1 - j / 4), 0) + ' A', W - Rt + 4, yy); }
+    c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'top'; for (let s = 0; s <= 3; s++) c.fillText(s + ' s', tx(s * 1000 - (s === 3)), H - B + 6);
+    const plot = (f, ys, col, dash) => { c.strokeStyle = col; c.lineWidth = 2; c.setLineDash(dash); c.beginPath();
+      est.forEach((e, k) => { const yy = ys(f(e)); k ? c.lineTo(tx(k), yy) : c.moveTo(tx(k), yy); }); c.stroke(); c.setLineDash([]); };
+    plot(e => e[0], gy, acc, []); plot(e => e[1], iy, org, []);
+    plot(() => Gt, gy, acc, [5, 4]); plot(() => It, iy, org, [5, 4]);
+  }
+  ready(() => {
+    ['lk-load', 'lk-step', 'lk-s'].forEach(id => $(id).addEventListener('input', draw));
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

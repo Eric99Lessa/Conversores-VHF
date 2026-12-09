@@ -132,6 +132,13 @@ function res = simulate_converter(p, options)
     end
 
     plant = options.Plant;
+    if ~isfield(p, 'adc_mode')                    % runs saved before 2026-12-08
+        p.adc_mode = "Burst";  p.f_dma = 40e3;
+    end
+    if plant == "CasADi" && p.adc_mode ~= "Burst"
+        error("simulate_converter:adc", "Plant ""CasADi"" samples like the burst only (p.adc_mode = ""Burst"").");
+    end
+    p.T_dma_scan = 1/(p.f_dma*(p.n_phases + 2));   % DMA: one conversion (one channel) per T_dma_scan
     [~, ~, src_circuit, load_circuit] = bus_sides(p);
     circuits = options.SideCircuits || src_circuit ~= "DC" || load_circuit ~= "Resistor";
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
@@ -203,11 +210,6 @@ function res = simulate_converter(p, options)
     if isempty(ctrl)
         ctrl = controller_settings(p);                 % open loop
     end
-    if gssam
-        % Sensors: they filter the averaged outputs (GSSAM meas -> meas_sensor), no ripple to
-        % average, so their discrete RC filter steps at T/p.sensor_spp_gssam
-        p.T_sensor = p.T/p.sensor_spp_gssam;
-    end
     [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis);
 
     if gssam && circuits
@@ -222,6 +224,10 @@ function res = simulate_converter(p, options)
         side_spp = 30;
         if isfield(p, 'side_circuit_spp')
             side_spp = p.side_circuit_spp;
+        end
+        if mod(side_spp, p.sensor_spp) ~= 0
+            error("simulate_converter:step", "p.side_circuit_spp = %d must be a multiple of p.sensor_spp = %d.", ...
+                  side_spp, p.sensor_spp);
         end
         if mod(side_spp, p.expint_spp) ~= 0
             error("simulate_converter:step", "p.side_circuit_spp = %d must be a multiple of p.expint_spp = %d.", ...
@@ -251,13 +257,14 @@ function res = simulate_converter(p, options)
                 error("simulate_converter:step", "p.expint_spp = %d must be a multiple of n_phases = %d.", ...
                       p.expint_spp, p.n_phases);
             end
-            % fixed-step discrete solver: the sensor filter step must be a multiple of h
-            if mod(p.expint_spp, p.sensor_spp_gssam) ~= 0
-                error("simulate_converter:step", "p.expint_spp = %d must be a multiple of p.sensor_spp_gssam = %d.", ...
-                      p.expint_spp, p.sensor_spp_gssam);
+            % fixed-step discrete solver: base step T_sensor (the Sensors filter the ripple of y, as
+            % with the switching plants); the state update keeps its step h, a multiple of it
+            if mod(p.sensor_spp, p.expint_spp) ~= 0
+                error("simulate_converter:step", "p.sensor_spp = %d must be a multiple of p.expint_spp = %d.", ...
+                      p.sensor_spp, p.expint_spp);
             end
             simIn = simIn.setModelParameter("SolverType", "Fixed-step", "Solver", "FixedStepDiscrete", ...
-                "FixedStep", num2str(gssam_p.h, 17));
+                "FixedStep", num2str(p.T_sensor, 17));
             solver_str = sprintf("exact step T/%d", p.expint_spp);
         else
             simIn = simIn.setModelParameter("SolverType", "Variable-step", "Solver", "ode45", ...
@@ -313,6 +320,7 @@ function res = simulate_converter(p, options)
         fprintf("  Switching model (%s, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
                 plant, run_name(p), p.t_end, p.f_sw/1e3);
     end
+    reload_if_impedance_changed(p);
     t_sim = tic;
     out = sim(simIn);
     res.sim_time = toc(t_sim);
@@ -370,6 +378,27 @@ function res = simulate_converter(p, options)
     end
 end
 
+function reload_if_impedance_changed(p)
+%RELOAD_IF_IMPEDANCE_CHANGED Close the loaded model when the AC source's impedance option changes.
+%   The source block's impedance_option (ac_source_values: 0 ideal variac, 4 the generator's
+%   series R and L) is a compile-time setting: a loaded model run with the other value failed to
+%   compile ("Invalid parameter type set at G_parasitic ... Got type string", a generator run
+%   right after a variac run, 2026-12-08). The value of the last run is kept in the root's appdata
+%   (it survives clear all); unknown (none kept) counts as changed. The next sim loads it again.
+    mdl = "interleaved_3ph_converter";
+    imp = ac_source_values(p).impedance_option;
+    last = getappdata(0, "simulate_converter_impedance_option");
+    if bdIsLoaded(mdl) && (isempty(last) || last ~= imp)
+        if get_param(mdl, 'Dirty') == "on"
+            warning("simulate_converter:dirtyModel", "%s has unsaved changes: not reloaded although the AC " + ...
+                    "source's impedance option may have changed (save it if the run fails to compile).", mdl);
+        else
+            close_system(mdl, 0);
+        end
+    end
+    setappdata(0, "simulate_converter_impedance_option", imp);
+end
+
 function res = switching_results(res, out)
 %SWITCHING_RESULTS Logged signals of a switching run (Simscape or SPS).
     res.t = out.IL.Time;
@@ -385,14 +414,27 @@ end
 
 function res = adc_results(res, out)
 %ADC_RESULTS What the controller sees (the logged adc bus, every plant of the model): res.adc.t,
-%   .IL (as measured: LV -> switch node), .LV, .HV.
+%   .IL (as measured: LV -> switch node), .LV, .HV. With the DMA sampling the bus carries each
+%   channel's block of readings: .IL / .LV / .HV are the block means and res.adc.block the blocks
+%   (.IL n x M x samples, .LV / .HV M x samples; one column per reading, oldest first).
     res.adc.t = out.adc.LV.Time;
-    res.adc.IL = squeeze(out.adc.IL.Data);
-    if size(res.adc.IL, 1) ~= numel(res.adc.t)
+    N = numel(res.adc.t);
+    IL = out.adc.IL.Data;  LV = out.adc.LV.Data;  HV = out.adc.HV.Data;
+    if numel(LV) > N                              % DMA blocks
+        LV = reshape(LV, [], N);  HV = reshape(HV, [], N);
+        IL = reshape(IL, [], size(LV, 1), N);     % n x M x N
+        res.adc.block = struct('IL', IL, 'LV', LV, 'HV', HV);
+        res.adc.IL = squeeze(mean(IL, 2)).';
+        res.adc.LV = mean(LV, 1).';
+        res.adc.HV = mean(HV, 1).';
+        return
+    end
+    res.adc.IL = squeeze(IL);
+    if size(res.adc.IL, 1) ~= N
         res.adc.IL = res.adc.IL.';
     end
-    res.adc.LV = squeeze(out.adc.LV.Data);
-    res.adc.HV = squeeze(out.adc.HV.Data);
+    res.adc.LV = squeeze(LV);
+    res.adc.HV = squeeze(HV);
 end
 
 function res = controller_results(res, out, p, ctrl)
@@ -572,7 +614,13 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     end
     simIn = simIn.setVariable("gating", gating);
     simIn = simIn.setVariable("pwm_mode", mode.pwm_mode);
-    simIn = simIn.setVariable("ctrl", ctrl);
+    if ctrl.adc_block ~= 1 + (p.adc_mode == "DMA")*(round(p.f_dma*p.T_ctrl) - 1)
+        error("simulate_converter:adc", "ctrl was built for another p.adc_mode: controller_settings(p, ...) with this p.");
+    end
+    % ctrl is a tunable parameter of the Controller (a new value needs no code rebuild while
+    % the field sizes stay the same): no text fields there (control_task does not read them)
+    simIn = simIn.setVariable("ctrl", rmfield(ctrl, ["name", "observer_name"]));
+    simIn = simIn.setVariable("adc_mode", p.adc_mode);   % Sensors: ADC sampling variant
     simIn = simIn.setVariable("t_dead", t_dead);
     simIn = simIn.setVariable("T_pwm", p.T);
     simIn = simIn.setVariable("duty_profile", duty_profile_of(p));

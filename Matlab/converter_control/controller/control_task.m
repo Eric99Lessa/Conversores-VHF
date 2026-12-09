@@ -25,19 +25,26 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %               complementary modes, the high one in the buck. The firmware's complementary duty
 %               is the high IGBT's: converted below (d = 1 - d_cmd)
 %   IL_ref      current reference per phase, in the control direction (see below)
-%   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node
+%   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node. One
+%               column per reading, oldest first: one column with the firmware's burst; with the
+%               DMA sampling (p.adc_mode = "DMA", simulation only) the block of the last ctrl.adc_block
+%               readings of each channel (adc_read_states: their mean, or the block algebraic
+%               estimator, ObserverMethod "BlockAlgebraic")
 %   pwm_mode    the firmware's PWM mode (config.h PWM_MODE_*): 0 boost (low IGBTs), 1 buck
 %               (high IGBTs), 2 complementary (both); workspace variable pwm_mode (converter_mode)
 %   ctrl        controller settings (controller_settings, default: open loop):
 %               .mode 0 open (duty_open), 1 PI (duty_cascade), 2 feedback linearization
 %               (duty_fb_lin) (firmware CTRL_OPEN / CTRL_CASCADE / CTRL_FBLIN), 3 model-free
-%               feedback linearization (duty_model_free, simulation only: F of IL_dot = F + alpha*u
-%               estimated on sliding windows of IL and of the model's duty u, .mf_c_y / .mf_c_d of
-%               modelFreeEstimatorCoeffs; alpha .mf_alpha, or measured when NaN);
+%               feedback linearization (duty_model_free, simulation only, DMA only: F of IL_dot =
+%               F + alpha*u estimated on each phase's DMA block of the last period, .mf_blk_c_der,
+%               minus alpha times the duty held over it; raw readings for F and the error;
+%               alpha .mf_alpha, or from V_HV (the observer's when on) when NaN);
 %               .Kp_i, .Ki_i, .L, .R_L, .VD, .C, .Ts, .int_method; the flags .observer
 %               (.observer_method: 0 Kalman filter (firmware), 1 Savitzky-Golay, 2 algebraic
 %               estimator: sliding windows, 4 model-based Kalman filter (.mkf_q, .mkf_r,
-%               mkf_update); 1, 2, 4 simulation only; 3 was a low-pass, removed 2026-12-05),
+%               mkf_update), 5 block algebraic estimator (DMA blocks: value and derivative at the
+%               control instant, .blk_c_val / .blk_c_der); 1, 2, 4, 5 simulation only; 3 was a
+%               low-pass, removed 2026-12-05),
 %               .plant_id (R_L, VD), .load_id (G, IDC) and their settings;
 %               .load_hv (1: the load and its capacitor on HV, 0: on LV) and .ref_sign (the
 %               reference IL_ref is given in the source -> load direction, the sign of the
@@ -69,9 +76,10 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     CTRL_MODELFREE = 3;
     OBS_KALMAN = 0;
     OBS_MODEL_KALMAN = 4;
+    OBS_BLOCK_ALG = 5;
     DUTY_MIN = 0.0;
     DUTY_MAX = 0.9;
-    n = numel(IL);
+    n = size(IL, 1);
     SIG_IL = 1:n;  SIG_V_LOW = n + 1;  SIG_V_HIGH = n + 2;  SIG_I_HIGH = n + 3;  SIG_COUNT = n + 3;
     Ts = ctrl.Ts;
     load_hv = ctrl.load_hv == 1;   % load (capacitor) on HV; power from the source to the load
@@ -86,7 +94,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     persistent started duty_bot duty_top err_I_ant int_err_I IL_ref_f
     persistent x_hat x_dot_hat x_pred x_dot_pred p11 p12 p22
     persistent theta_sys plant_id_state theta_load load_id_state
-    persistent y_win xm Pm il_win u_win          % simulation-only estimators
+    persistent y_win xm Pm u_prev z_old    % simulation-only estimators
     if isempty(started)
         started = false;
         [duty_bot, duty_top] = switch_duties(d_cmd, pwm_mode);   % firmware: 0 (bumpless start here)
@@ -100,16 +108,14 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         theta_load = zeros(2, 1);
         load_id_state = struct('m', zeros(2, 1), 'v', zeros(2, 1), 'step', 0, 'P', diag(ctrl.load_kf_p0.^2));
         y_win = zeros(size(ctrl.fir_coeffs, 2), SIG_COUNT);   % window of the samples, oldest first
-        nx = n + 2 + (n + 2)*ctrl.mkf_sensor + 2*ctrl.mkf_gen + ctrl.mkf_var;  % model-based Kalman filter
+        nx = n + 2 + (n + 2)*ctrl.mkf_sensor + 2*ctrl.mkf_gen + ctrl.mkf_var + (ctrl.mkf_load == 1);  % model-based Kalman filter
         xm = zeros(nx, 1);  Pm = eye(nx);
-        % model-free windows, oldest first (steady state at the start): IL in the control
-        % direction, and the model's duty u applied between the samples
-        il_win = zeros(numel(ctrl.mf_c_y), n);
-        u_win = repmat(model_duty(duty_bot, duty_top, pwm_mode).', numel(ctrl.mf_c_d), 1);
+        z_old = zeros(SIG_COUNT, 1);               % last measurements (KF load balance)
+        u_prev = model_duty(duty_bot, duty_top, pwm_mode);   % model-free: the duty held over the last DMA block
     end
 
     % ===== measurements =====
-    z = adc_read_states(IL, LV, HV, s);
+    [z, z_dot] = adc_read_states(IL, LV, HV, s, ctrl.blk_c_val, ctrl.blk_c_der);
     % I_HIGH is not measured (Z_COUNT < SIG_COUNT): estimated from the model
     z(SIG_I_HIGH) = model_estimate_i_high(x_hat, duty_bot, duty_top, x_dot_hat(SIG_V_HIGH), ctrl.C, pwm_mode, load_hv, s);
 
@@ -122,12 +128,16 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             x_pred = z;
         end
         [x_hat, x_dot_hat, p11, p12, p22] = kf_update_states(x_pred, x_dot_pred, p11, p12, p22, z, ctrl.R_meas);
+    elseif ctrl.observer_method == OBS_BLOCK_ALG
+        [x_hat, x_dot_hat] = block_alg_update(x_hat, z, z_dot, Ts, started);
     elseif use_mkf
-        [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_dot_hat, z, duty_bot, duty_top, ...
+        [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_dot_hat, z, z_old, duty_bot, duty_top, ...
             theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, started);
     else
         [x_hat, x_dot_hat, y_win] = window_update(y_win, z, ctrl.fir_coeffs, started);
     end
+
+    z_old = z;
 
     % ===== plant identification (R_L, VD per phase) =====
     if ctrl.plant_id && started
@@ -143,14 +153,18 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== load identification (G, IDC) =====
-    if (ctrl.load_id || use_mkf) && started      % always on with the model-based filter
+    if (ctrl.load_id || (use_mkf && ctrl.mkf_load == 0)) && started   % on with the model-based filter's "LoadId"
         [theta_load, load_id_state] = load_id_update(load_id_state, theta_load, x_hat, x_dot_hat, ctrl, load_hv, s);
     end
 
     % ===== current error and its integral (anti-windup) =====
     % reference prefilter (simulation only; ctrl.ref_beta = 0: none): pole on the PI's zero
     IL_ref_f = ctrl.ref_beta*IL_ref_f + (1 - ctrl.ref_beta)*IL_ref;
-    err_I = get_error(x_hat(SIG_IL), IL_ref_f);
+    IL_ctrl = x_hat(SIG_IL);
+    if ctrl.mode == CTRL_MODELFREE
+        IL_ctrl = z(SIG_IL);       % model-free: the raw current (the observer gives alpha only)
+    end
+    err_I = get_error(IL_ctrl, IL_ref_f);
     if ctrl.mode ~= CTRL_OPEN && started
         for i = 1:n
             if duty_in_range(duty_bot, duty_top, i, pwm_mode, DUTY_MIN, DUTY_MAX)
@@ -161,8 +175,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     err_I_ant = err_I;
 
     % ===== model-free estimate (simulation only) =====
-    [F_hat, alpha_IL, il_win] = model_free_estimate(il_win, u_win, x_hat(SIG_IL), x_hat(SIG_V_HIGH), ...
-                                                    theta_sys, ctrl, pwm_mode, started);
+    [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat(SIG_V_HIGH), theta_sys, ctrl, pwm_mode, s*IL);
 
     % ===== duty for the selected mode =====
     if ctrl.mode == CTRL_OPEN
@@ -197,8 +210,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== update duty =====
-    [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top, IL, t_dead, T_pwm, pwm_mode, DUTY_MIN, DUTY_MAX);
-    u_win = [u_win(2:end, :); model_duty(duty_bot, duty_top, pwm_mode).'];   % applied until the next update
+    [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top, s*z(SIG_IL), t_dead, T_pwm, pwm_mode, DUTY_MIN, DUTY_MAX);
+    u_prev = model_duty(duty_bot, duty_top, pwm_mode);   % applied until the next update
 
     % ===== observer prediction (Kalman) =====
     if ctrl.observer && ctrl.observer_method == OBS_KALMAN
@@ -351,14 +364,23 @@ end
 % adc.c / pwm.c
 % =============================================================================================
 
-function z = adc_read_states(IL, LV, HV, s)
+function [z, z_dot] = adc_read_states(IL, LV, HV, s, c_val, c_der)
 %ADC_READ_STATES The samples [IL (control direction); V_LOW; V_HIGH; I_HIGH (0: not measured)]
-%   (adc.c adc_read_states; here the ADC values are the arguments).
-    n = numel(IL);
+%   (adc.c adc_read_states; here the ADC values are the arguments). One column per reading
+%   (oldest first): the firmware's burst gives one. A DMA block (simulation only; Firmware: burst
+%   only) gives c_val*block per channel, the block mean or the block algebraic estimate at the
+%   control instant (controller_settings), and z_dot = c_der*block its derivative (0: not
+%   estimated). Firmware: no blocks yet (adc.c reads a burst).
+    n = size(IL, 1);
+    Y = [s*IL; LV(:).'; HV(:).'];          % channel x reading
     z = zeros(n + 3, 1);
-    z(1:n) = s*IL(:);
-    z(n + 1) = LV;
-    z(n + 2) = HV;
+    z_dot = zeros(n + 3, 1);
+    if size(Y, 2) == 1
+        z(1:n + 2) = Y;
+    else
+        z(1:n + 2) = sum(c_val.*Y, 2);
+        z_dot(1:n + 2) = sum(c_der.*Y, 2);
+    end
 end
 
 function [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top, IL, t_dead, T_pwm, pwm_mode, duty_min, duty_max)
@@ -531,6 +553,19 @@ function [x_hat, x_dot_hat] = raw_update(x_hat, x_dot_hat, z, Ts, started)
     x_hat = z;
 end
 
+function [x_hat, x_dot_hat] = block_alg_update(x_hat, z, z_dot, Ts, started)
+%BLOCK_ALG_UPDATE Block algebraic estimator (DMA blocks, simulation only): the value and the
+%   derivative of each measured signal at the control instant (adc_read_states); I_HIGH (not
+%   measured, from the model) by backward difference, as raw_update.
+    m = numel(z) - 1;
+    x_dot_i = 0;
+    if started
+        x_dot_i = (z(end) - x_hat(end))/Ts;
+    end
+    x_hat = z;
+    x_dot_hat = [z_dot(1:m); x_dot_i];
+end
+
 function [x_hat, x_dot_hat, y_win] = window_update(y_win, z, coeffs, started)
 %WINDOW_UPDATE Savitzky-Golay / algebraic estimator: fixed coefficients (value; derivative) on a
 %   sliding window of the samples (filled with the first sample at the start: the converter
@@ -545,12 +580,15 @@ function [x_hat, x_dot_hat, y_win] = window_update(y_win, z, coeffs, started)
     x_dot_hat = est(2, :).';
 end
 
-function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_dot_hat, z, duty_bot, duty_top, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, started)
+function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_dot_hat, z, z_old, duty_bot, duty_top, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, started)
 %MKF_UPDATE Model-based Kalman filter: one filter for x = [IL (control direction); V_LV; V_HV],
 %   predicted with the averaged converter model (mkf_model) and the duty applied in the last
 %   period, R_L and VD from theta_sys (nominal, or the plant identification), the load
 %   I_load = G*V_load + IDC from the load identification (load_id_update, always on with this
-%   filter, on the differences of the estimates); the source voltage is a random walk.
+%   filter, on the differences of the estimates; .mkf_load 0), or the load current as one more
+%   state, a random walk (.mkf_load 1, no load identification), or the capacitor balance of the
+%   measurements over the last period as a known input (.mkf_load 2, load_balance; on the
+%   filter's own estimates it diverged: their derivative feeds its next prediction, 2026-12-08); the source voltage is a random walk.
 %   Discretized exactly (expm) every period; measurements IL, V_LV, V_HV. With .mkf_sensor the
 %   model also has the sensor RC filters (cutoff .f_sensor, as sensor_noise): the ADC measures
 %   their outputs, n + 2 more states, so the filter does not mistake the sensor lag for a
@@ -571,7 +609,10 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
     Ts = ctrl.Ts;
     ns = (n + 2)*ctrl.mkf_sensor;
     ng = 2*ctrl.mkf_gen + ctrl.mkf_var;
-    nx = n + 2 + ns + ng;
+    nl = double(ctrl.mkf_load == 1);                             % load current state (RandomWalk)
+    nx = n + 2 + ns + ng + nl;
+    iI = nx;                                                     % load current (if nl)
+    k_load = n + 1 + load_hv;                                    % load-side voltage
     iG = n + 2 + ns + 1;  iE = iG + 1;                           % generator states (if any)
     iA = iG;                                                     % variac amplitude (if any)
     q_src = ctrl.mkf_q_gen(1:2*ctrl.mkf_gen);
@@ -579,15 +620,15 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
         q_src = ctrl.mkf_q_gen(2);
     end
     r_meas = ctrl.mkf_r;
-    H = [eye(n + 2)*(1 - ctrl.mkf_sensor), eye(n + 2, ns), zeros(n + 2, ng)];   % measured states
+    H = [eye(n + 2)*(1 - ctrl.mkf_sensor), eye(n + 2, ns), zeros(n + 2, ng + nl)];   % measured states
     zm = [z(1:n); z(n + 1); z(n + 2)];
     a = hv_fraction(duty_bot, duty_top, pwm_mode);
     x_old = x_hat;
     if ~started
         % steady state: the sensor filters (if any) at the same values; load identification
         % started at the measured conductance (bumpless; the firmware starts at 0, at zero current)
-        xm = [zm; zm(1:ns); zeros(ng, 1)];
-        Pm = diag([ctrl.mkf_r.^2; ctrl.mkf_r(1:ns).^2; ones(ng, 1)]);
+        xm = [zm; zm(1:ns); zeros(ng + nl, 1)];
+        Pm = diag([ctrl.mkf_r.^2; ctrl.mkf_r(1:ns).^2; ones(ng + nl, 1)]);
         if ctrl.mkf_gen
             % steady state: i_g = the current into the legs, V0 from V_LV = V0 - R_eq(V0) i_g
             i0 = max(s*sum(zm(1:n)), 0);
@@ -610,14 +651,28 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
             I_load0 = -s*sum(zm(1:n));  V_load0 = zm(n + 1);
         end
         theta_load = clamp_val([I_load0/V_load0; 0], ctrl.load_min(:), ctrl.load_max(:));
+        if nl
+            xm(iI) = I_load0;
+        end
     else
         % predict from the last update with the duty applied since then
-        [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, ctrl.L, ctrl.C);
+        % load current of the model: identified (G V + IDC), a state, or the balance of the
+        % measurements over the last period (a known input)
+        theta_m = theta_load;
+        if ctrl.mkf_load == 1
+            theta_m = zeros(2, 1);
+        elseif ctrl.mkf_load == 2
+            theta_m = [0; load_balance(z, (z - z_old)/Ts, a, ctrl.C, load_hv, s, n)];
+        end
+        [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_m, ctrl.L, ctrl.C);
         wf = 2*pi*ctrl.f_sensor;
         % with the sensor filters (ns = n + 2, else 0; new variables: code generation does not
         % let a variable change size)
-        Ax = [A, zeros(n + 2, ns + ng); wf*eye(ns, n + 2), -wf*eye(ns), zeros(ns, ng); zeros(ng, nx)];
-        bx = [b; zeros(ns + ng, 1)];
+        Ax = [A, zeros(n + 2, ns + ng + nl); wf*eye(ns, n + 2), -wf*eye(ns), zeros(ns, ng + nl); zeros(ng + nl, nx)];
+        bx = [b; zeros(ns + ng + nl, 1)];
+        if nl
+            Ax(k_load, iI) = -1/ctrl.C;            % C V_load' = legs' current - I_load
+        end
         if ctrl.mkf_gen
             % rectifier, linearized at the estimate: f = (V0 - R_eq(V0) i_g - V_LV)/L_eq
             ig = xm(iG);  E0 = xm(iE);
@@ -645,7 +700,7 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
         E = expm([Ax, bx; zeros(1, nx + 1)]*Ts);
         Phi = E(1:nx, 1:nx);  Gam = E(1:nx, nx + 1);
         xm = Phi*xm + Gam;
-        Pm = Phi*Pm*Phi.' + diag([ctrl.mkf_q.^2; zeros(ns, 1); q_src.^2]);
+        Pm = Phi*Pm*Phi.' + diag([ctrl.mkf_q.^2; zeros(ns, 1); q_src.^2; ctrl.mkf_load_q^2*ones(nl, 1)]);
         % update with the measurements
         S = H*Pm*H.' + diag(r_meas.^2);
         K = (Pm*H.')/S;
@@ -660,8 +715,24 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
         x_dot_hat(1:n + 2) = (x_hat(1:n + 2) - x_old(1:n + 2))/Ts;
     end
     x_hat(n + 3) = model_estimate_i_high(x_hat, duty_bot, duty_top, x_dot_hat(n + 2), ctrl.C, pwm_mode, load_hv, s);
+    if nl && load_hv
+        x_hat(n + 3) = xm(iI);                     % I_HIGH = the load current state
+    elseif ctrl.mkf_load == 2 && load_hv && started
+        x_hat(n + 3) = load_balance(z, (z - z_old)/Ts, a, ctrl.C, load_hv, s, n);   % the balance used
+    end
     if started
         x_dot_hat(n + 3) = (x_hat(n + 3) - x_old(n + 3))/Ts;
+    end
+end
+
+function I_load = load_balance(x_hat, x_dot_hat, a, C, load_hv, s, n)
+%LOAD_BALANCE Load current from the load-side capacitor's balance on signals x_hat and their
+%   derivatives x_dot_hat [IL (control direction); V_LV; V_HV]: load on HV sum(a.*IL_m) - C V_HV',
+%   on LV -sum(IL_m) - C V_LV' (simulation only).
+    if load_hv
+        I_load = s*sum(a.*x_hat(1:n)) - C*x_dot_hat(n + 2);
+    else
+        I_load = -s*sum(x_hat(1:n)) - C*x_dot_hat(n + 1);
     end
 end
 
@@ -730,16 +801,13 @@ function [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, L, C)
     b(k) = b(k) - theta_load(2)/C;
 end
 
-function [F_hat, alpha_IL, il_win] = model_free_estimate(il_win, u_win, IL_hat, V_HV, theta_sys, ctrl, pwm_mode, started)
-%MODEL_FREE_ESTIMATE F of IL_dot = F + alpha*u on the windows of IL (control direction) and of
-%   the model's duty u (.mf_c_y, .mf_c_d); alpha .mf_alpha, or measured when NaN
-%   (dIL_dot/du of the model, ModelFree_alpha_*).
-    n = numel(IL_hat);
-    if ~started
-        il_win = repmat(IL_hat.', size(il_win, 1), 1);
-    else
-        il_win = [il_win(2:end, :); IL_hat.'];
-    end
+function [F_hat, alpha_IL] = model_free_estimate(u_prev, V_HV, theta_sys, ctrl, pwm_mode, IL_blk)
+%MODEL_FREE_ESTIMATE F of IL_dot = F + alpha*u from each phase's DMA block of the last period
+%   (IL_blk: phase x reading, control direction), all of it under the duty u_prev:
+%   F_hat = .mf_blk_c_der*block - alpha*u_prev; alpha .mf_alpha, or measured when NaN
+%   (dIL_dot/du of the model, ModelFree_alpha_*). Burst (one reading): F_hat = -alpha*u_prev
+%   (the model-free law needs the DMA, controller_settings).
+    n = size(u_prev, 1);
     alpha_IL = ctrl.mf_alpha*ones(n, 1);
     if isnan(ctrl.mf_alpha)
         if pwm_mode == 2
@@ -748,7 +816,7 @@ function [F_hat, alpha_IL, il_win] = model_free_estimate(il_win, u_win, IL_hat, 
             alpha_IL = (V_HV + theta_sys(:, 2))/ctrl.L;
         end
     end
-    F_hat = (ctrl.mf_c_y*il_win).' - alpha_IL.*(ctrl.mf_c_d*u_win).';
+    F_hat = sum(ctrl.mf_blk_c_der.*IL_blk, 2) - alpha_IL.*u_prev;
 end
 
 function [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode)

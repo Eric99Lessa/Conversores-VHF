@@ -156,8 +156,9 @@ function p = converter_params(converter, options)
                                 %   order 5 ~730 s. simulate_converter stops a run that exceeds it
     p.log_decimation = 1;       % save the instantaneous IL, load-side V (y) every N solver steps over the
                                 %   whole run. Inside the comparison windows (gssam_windows) y is
-                                %   also saved at every step, separately (y_win). 1: the exact step
-                                %   has only expint_spp = 3 steps per period (10 until 2026-11-30, at T/30)
+                                %   also saved at every step, separately (y_win). The exact step's solver
+                                %   steps at T_sensor = T/30 since 2026-12-08 (the state at T/3), so y has
+                                %   30 points per period
     p.log_decimation_dc = 1;    % save the averaged (DC) values every N solver steps
     p.rel_tol  = 1e-6;          % GSSAM plant solver (ode45) relative tolerance
     p.abs_tol  = 1e-8;          %   absolute tolerance
@@ -170,16 +171,21 @@ function p = converter_params(converter, options)
     p.sensor_spp = 30;          % the RC filter is simulated as a discrete filter, exact for its input held
     p.T_sensor = p.T/p.sensor_spp;  %   over T_sensor = T/sensor_spp [s]: much shorter than the PWM period, so
                                 %   it averages the switching ripple as the analog filter does (sampling
-                                %   it at T_ctrl would alias the ripple). Switching plants (Simscape, SPS)
-    p.sensor_spp_gssam = 3;     % the same with a GSSAM plant, whose Sensors filter the averaged outputs (y_dc:
-                                %   no switching ripple to alias), so T_sensor = T/3 is enough
-                                %   (simulate_converter). The exact step needs expint_spp to be a multiple of
-                                %   it (fixed-step discrete solver)
+                                %   it at T_ctrl would alias the ripple). Every plant: the GSSAM's Sensors
+                                %   filter its instantaneous output y (ripple included) since 2026-12-08
+                                %   (T/3 on the averaged y_dc before); the exact step runs its solver at
+                                %   T_sensor, so sensor_spp must be a multiple of expint_spp
     % ADC noise, added after the RC at each conversion (sensor_noise). The firmware averages
     % ADC_SAMPLES_PER_CH back-to-back readings (adc.c adc_read_avg): the variance of the mean of
     % n independent readings is var/n (std/sqrt(n)); the ripple is not reduced by it (the
     % readings span much less than a PWM period).
     p.adc_samples = 4;          % ADC_SAMPLES_PER_CH (config.h)
+    p.adc_mode = "Burst";       % "Burst": the firmware's adc_read_avg at the control instant | "DMA"
+                                %   (simulation only, Firmware: not written yet): the channels [IL_1..IL_n,
+                                %   V_LV, V_HV] converted in turn, each at f_dma, every reading with the
+                                %   noise of one reading; the controller gets each channel's block of the
+                                %   last f_dma/f_ctrl readings (sensor_noise DMA scan, control_task)
+    p.f_dma = 40e3;             % [Hz] DMA rate per channel (2 per PWM period); a multiple of the control rate
     p.adc_noise_counts = 12;    % [counts] std of one reading (averaged: IL 0.1 A, V_LV 0.19 V, V_HV 0.28 V). PLACEHOLDER, not measured
     adc_lsb.LV = 0.031158767346203;   % [V/count] calibration.h ADC_LIN_COEFF1 (below ADC_THR)
     adc_lsb.HV = 0.046537663880674;   % [V/count]

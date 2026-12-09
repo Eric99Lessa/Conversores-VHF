@@ -1,6 +1,6 @@
 # MATLAB – Conversores
 
-Project page (all studies): `../docs/index.html`.
+Project page (all studies): `../docs/index.html`; how the HTML pages are written: `../docs/README.md`.
 
 Open the MATLAB Project **`Conversores.prj`** (double-click it, or `openProject("Conversores.prj")`).
 It puts every folder below on the path (except `external/` and generated outputs),

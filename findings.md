@@ -64,6 +64,10 @@ were not redone (their runs were deleted on 2026-12-02).
 9. `p.adc_noise_counts` = 12 (raised from 3 on 2026-12-03: averaged IL std 0.1 A) is a guess: estimate it from bench data.
 10a. Generator (`generator.sldd`): from the 2023 test report (`Documentação/Gerador Thema`): k = 5.4 +/- 0.1 V/krpm phase,
    R 1.94 mOhm cold, Ls 77 +/- 13 uH (falls with current, ~60 uH at 45-70 A); pole pairs (5) not in the report.
+10b. Rectifier (`rectifier.sldd`, IXYS VUO110-12NO7): Vf = 0.965 V, R_on = 3.3 mOhm is the line through the 25 degC
+   max. forward drops (1.13 V at 50 A, 1.46 V at 150 A). Not used: threshold voltage V0 = 0.79 V with slope resistance
+   R0 = 3.3 mOhm (p. 3, equivalent circuit for simulation, 150 degC, die level) and rF = 4.5 mOhm (p. 2, loss calculation).
+   R_on equals R0 by coincidence; V0 would raise the bus by 2 x 0.175 = 0.35 V. Code change pending (#24).
 10. `diode.Vf` and the IGBT `R_on` have no datasheet data yet; all component tolerances are 0 except the
    inductor's.
 
@@ -96,7 +100,35 @@ were not redone (their runs were deleted on 2026-12-02).
 20. `control_task`: the duty conversion (`model_duty`, the `1 - d_cmd` at the top) to be rewritten by the
     user (review of 2026-12-05).
 
+- Simulation (2026-12-08, fixed): a generator run right after a variac run, model still loaded, failed to compile
+  ("Invalid parameter type set at G_parasitic ... Got type string", Generator/AC source); alone it ran. Cause: the AC
+  source's impedance_option (side_circuit.slx, `ac_source.impedance_option`: 0 ideal variac, 4 generator R + L) is a
+  compile-time block setting, not re-read by a loaded model. Fix: simulate_converter reload_if_impedance_changed closes
+  the (unmodified) model when the option differs from the last run's (root appdata).
+
 ## Untested changes
+- KF load current options (2026-12-08): controller_settings ModelKalmanLoad "RandomWalk" / "Balance" (control_task
+  mkf_update, load_balance; z_old persistent). Tested: Boost, load on HV, generator / variac, open loop offline
+  (compare_filters), Simulink Controller compile (generator, PI, 10 ms). Not tested: load on LV (Buck, Bidirectional
+  source HV: the balance and the state on V_LV), closed loop over a full profile, the discrete inversion (it keeps
+  using the load ID's theta_load). Check: current_control_test with ModelKalmanLoad on a Buck case.
+
+- DMA sampling and block algebraic estimator (user, 2026-12-08; simulation only, Firmware: burst):
+  converter_params p.adc_mode "Burst" | "DMA", p.f_dma 40 kHz; sensor_noise variant "ADC sampling" (DMA scan: channels
+  [IL_1..IL_n, LV, HV] in turn every T_dma/(n+2), noise per reading, blocks of f_dma/f_ctrl readings to the Controller);
+  controller_settings ObserverMethod "BlockAlgebraic" (alg_est_coeffs on each block, value and derivative at the control
+  instant, per-channel scan offset), ctrl.adc_block / blk_c_val / blk_c_der; control_task takes blocks (mean otherwise);
+  simulate_converter adc_mode variable, res.adc.block; alg_est_coeffs accepts half-integer m (even windows). Checked: 5 ms
+  closed loop DC (FL, model Kalman and BlockAlgebraic, GSSAM_expint), 20 ms open loop (block algebraic unbiased, IL1 std
+  0.063 A, mean 0.030 A), CasADi burst unchanged, no algebraic loops (GSSAM_expint, Simscape, DMA); closed loop with the
+  generator and the variac, 1 kHz, every law (2026-12-08, section "Burst vs DMA in closed loop"). Not checked: DC, SPS,
+  Buck / Bidirectional, other rates than 1 kHz; the model Kalman with the block mean (0.5 ms lag not modelled). Layout of the new variant and of GSSAM meas not done (crossings; validate first).
+- GSSAM sensors on y instead of y_dc (user, 2026-12-08): GSSAM meas has one row (meas_sensor = meas), GSSAM outputs lost
+  its y_dc outport (still logged); the exact step's solver at p.T_sensor = T/30 (state update still at h = T/3:
+  open-loop PWM-period averages identical to the T/3 base step, 0 A); p.sensor_spp_gssam removed. Runs are slower (y
+  and the sensors at every base step) and log 10x more y points. Not rerun: the GSSAM study, the filter study.
+- Model-free law always on the raw samples (user, 2026-12-08): controller_settings ignores Observer with
+  Mode="ModelFree"; current_control_test skips its observer runs. Rerun with the generator and the variac (2026-12-08).
 
 - Model-based Kalman with the rectifier model (`ModelKalmanSource="Rectifier"`, 2026-12-07): run only offline in
   compare_filters (MATLAB, open loop). The model's Controller block (code generation) compiles and runs with it and with
@@ -108,12 +140,13 @@ were not redone (their runs were deleted on 2026-12-02).
   identification (LoadIdMethod, ctrl.load_kf*, load_id_state.P): the block compiles and runs with the new default filter
   (2026-12-08, Boost, variac and DC on LV, 5 ms, PI placeholder gains: numbers meaningless).
 - New defaults (user, 2026-12-08): controller_settings ObserverMethod "ModelKalman", LoadIdMethod "Kalman", ModelKalmanSource
-  "Auto" (rectifier with a variac on LV). Checked: offline open loop (filter study) and the 5 ms block run above. Not checked:
-  closed-loop behaviour (current_control_test with Observer=true: it now gets this filter), the Kalman load identification
+  "Auto" (rectifier with a variac on LV). Checked: offline open loop (filter study), the 5 ms block run above, and closed
+  loop with the generator and the variac on LV, Boost, 1 kHz, all four laws (2026-12-08, see "Closed loop with the default
+  observer"). Not checked: closed loop with the DC source, the Kalman load identification
   without the model Kalman (LoadID=true with another observer, or Mode="FeedbackLinearizationDiscrete", which switches the
   load ID on), Buck / Bidirectional, the generator with the rectifier ("Auto" leaves it on the random walk). The audit's
   Observer=true configuration (run_model_audit) now builds the model Kalman. Check: current_control_test with
-  observers = the model Kalman row, per source.
+  observers = the model Kalman row, DC source.
 
 - Night-mode button (docs/site.js, docs/style.css, 2026-12-07): headless Chrome shows the button and both themes (system light /
   dark); clicking it and the localStorage choice across pages not tried (headless cannot click). Check: open any page,
@@ -413,6 +446,172 @@ New simulation (the open-loop duty is latched at f_ctrl), same settings otherwis
   node at its second electrical port (RConn2); the load is RConn2 -> bus, LConn1 -> ground. ode15s stalls at the
   i >= 0 clamp of the continuous-conduction model (ode45 used).
 
+
+## Closed loop with the default observer, generator and variac (2026-12-08)
+
+Boost, 12 V, 2.5 Ohm, 8.2 -> 16 A per phase at 20 ms, GSSAM_expint, f_ctrl 1 kHz, every law of test "Laws" on the ADC
+samples and with the default observer (model Kalman + Kalman load ID; variac: rectifier source model). Runs:
+converter_control/results/boost_LV-generator_HV-resistor_20261208_005048, boost_LV-variac_HV-resistor_20261208_010723
+(scratch copies of current_control_test with sides.LV, observers([1 3], :), docs = true). Control page: Tests, generator
+and variac panes (figures docs/img/{generator,variac}_*).
+- Generator (PWM-period average): feedback linearization overshoot 65 -> 27 % (discrete 46 -> 22 %), final error -0.79 /
+  +1.34 -> -0.02 A, controller current variance 8.4 / 7.2 -> 0.20 / 0.22 A^2, duty variance / 750-1300. PI unchanged
+  (rise 10-12 ms, 6 %). Model-free unchanged and slow (rise ~62 ms, 92 % overshoot, not settled at 300 ms).
+- Variac (360 Hz average): the model Kalman takes the 360 Hz oscillation out of what the laws use (6.7-16 -> 0.006 A^2;
+  model-free 7.9 -> 0.8). Feedback linearization 49 -> 14 % overshoot, settled 55 ms (ADC: never), final -0.63 -> +0.04 A;
+  discrete inversion best: rise 12.4 ms, 6 %, settled 32 ms. PI step the same (rise ~25 ms, 1-2 %). The 360 Hz
+  oscillation stays in the plant current (the loop does not act on it).
+- Model-free at 1 kHz: its 50-period window is 50 ms (twice the 2 kHz DC study's 25 ms): rise 56-71 ms, 67-114 %
+  overshoot with either observer. Shorter window (6-10 periods, the DC study) not rerun at 1 kHz.
+- Start not at rest with AC sources: simulate_converter's initial state is the GSSAM steady state of p.d0 with the ideal
+  source voltage (source_voltage(p)), without the generator / rectifier impedance, so the current drifts before the step
+  (start deviation: generator 2.9-9.3 A, variac 0.5-7.8 A; already seen 2026-12-05, 3.7 A). Not fixed (initial-state
+  change: ask).
+
+## Burst vs DMA in closed loop, generator and variac (2026-12-08)
+
+Same test as above (Boost, 2.5 Ohm, 8.2 -> 16 A, GSSAM_expint, 1 kHz), after the 2026-12-08 changes (sensors on y,
+model-free on the raw samples). Burst: ADC samples and model Kalman (observers([1 3], :)); DMA (p.adc_mode = "DMA",
+40 kHz per channel, 40 readings per block): block mean, model Kalman on the block mean, block algebraic
+(observers([1 3 5], :)). Runs: results/boost_LV-generator_HV-resistor_20261208_085354 (burst), _104831 (DMA);
+boost_LV-variac_HV-resistor_20261208_111445 (burst), _113240 (DMA). current_control_test names the DMA figures
+{src}_dma_* (docs/img). Control page: generator and variac panes rebuilt (both samplings, one table per source).
+- Burst reproduces the morning runs (sensors on y_dc) to within a few tenths of a percent: the sensors' 1 kHz RC already
+  averages the switching ripple, so feeding them y changes nothing at this rate.
+- DMA block mean, no observer: what the laws use drops with the generator (FL 8.4 -> 0.2 A^2, the rectifier ripple averaged)
+  and halves with the variac (16 -> 5.9 A^2: 1 ms is a third of the 360 Hz period). Step: generator FL no better (72 %,
+  discrete 48 %; the mean is 0.5 ms late), variac better (FL 49 -> 34 %, discrete 53 -> 20 %, PI settled in 52 ms).
+- DMA + model Kalman (block mean as the measurement): smoothest current used (0.01-0.03 A^2). Generator: FL 36 % (27 %
+  with the burst: the unmodelled lag), discrete 21 % (as the burst). Variac: best step of every run (discrete FL rise
+  11.7 ms, 3.6 %; FL 15 %) but every law ends 0.25-0.31 A low (~2 %, never in the 2 % band) while the estimate sits on
+  the reference: estimate bias of ~0.3 A. Burst +0.02-0.04 A, generator DMA -0.01 A, so it comes from the rectifier
+  source model with the block mean as its measurement. Cause not checked (candidates: the mean of a 1 ms window of the
+  360 Hz ripple is not the rectifier model's mean; the unmodelled 0.5 ms lag).
+- Block algebraic: unbiased and lagless, but it follows the source ripple at the control instant (generator rectifier
+  ripple, variac 360 Hz): current used 2.0-2.9 A^2 (generator), 10.9-13.6 A^2 (variac, as the burst samples). Step
+  no better than the block mean (generator FL 68 %, discrete 52 %; variac FL 53 %, discrete 38 % and -1.05 A final).
+  With AC sources the ripple, not the ADC noise, dominates, so a lagless estimate of the instantaneous current does
+  not help: the laws need the ripple averaged out.
+- Model-free: same with burst and DMA (generator rise ~62 ms, 93 %; variac ~70 ms, 68 %).
+
+## Observer study remake: cases (2026-12-08, user; plan in task_plan.md Phase 11)
+
+| Axis | Cases | Why |
+|------|-------|-----|
+| Source (LV, Boost, R_load 5 Ohm, 43.9 V no-load) | Generator (3464 rpm), Variac | DC dropped: what works with the generator works with DC. Variac = bench only, its observer may differ |
+| ADC sampling | Burst (firmware), DMA 40 kHz per channel, block mean | block algebraic left out |
+| Control rate | 1 kHz (firmware), 2 kHz | 4 / 5 kHz gained nothing over 2 kHz in the old study |
+| Algorithm | ADC (raw; derivative by backward difference), KF (model-based, no load ID), KF + load ID (Kalman), KF + source model (rectifier) + load ID | per-signal (model-free) Kalman dropped; "model Kalman" is now "KF" |
+| Signals | IL1, V_LV, V_HV and their derivatives | derivatives were never compared; the load ID and the FBLIN laws use them |
+
+Facts behind it (checked 2026-12-08):
+- Generator at 3464 rpm, 5 pole pairs: f = 289 Hz, rectifier ripple 6f = 1.73 kHz. The first-order 1 kHz sensor RC
+  only halves it (|H| = 0.5), it does not remove it. Variac ripple 360 Hz: passes the RC.
+- The model KF always runs the load ID (control_task:155, "always on with the model-based filter"): "KF without load
+  ID" needs a code change (task_plan 11.1).
+- The KF's derivative output is a backward difference of its estimates (control_task:688; the model's own derivative
+  would make the load ID regress on its own prediction). The derivative comparison judges that choice.
+- Derivative of the PWM-period average: d/dt (1/T) int_{t-T/2}^{t+T/2} x = (x(t + T/2) - x(t - T/2))/T, exact from the
+  instantaneous waveform (no numerical differentiation of the averaged states).
+- KF load current (2026-12-08): option 2 = one more state, a random walk; option 1 = the capacitor balance
+  sum(a IL) - C dV_HV/dt as a known input. Option 1 on the KF's own estimates DIVERGED (synthetic constant samples:
+  IL 193 A, V_HV -378 V after 0.2 s): the KF's derivative (difference of its estimates) feeds its next prediction, a
+  positive feedback with no uncertainty on it. Option 1 is therefore on the measurements of the last period (V' = the
+  difference of the last two samples): stable.
+- Option 2 process noise (ModelKalmanLoadQ, generator, offline on filters_20261208_174842/data.mat, user 2026-12-08):
+  ramp RMS of I_load [A] for q = 1 / 3 / 5 / 10 / 30 A/sqrt(s): 1 kHz burst 0.90 / 0.83 / 0.93 / 1.26 / 1.93; 1 kHz DMA
+  0.55 / 0.39 / 0.40 / 0.49 / 0.73; 2 kHz burst 0.74 / 0.54 / 0.53 / 0.69 / 1.26; 2 kHz DMA 0.63 / 0.41 / 0.38 / 0.44 / 0.76.
+  Noise grows ~ sqrt(q) (1 kHz burst 0.03 / 0.07 / 0.10 / 0.17 / 0.32 A). q = 3 (default) is the minimum: a larger q cuts
+  the 63 % delay (4.5 -> 2.0 ms at q = 10) but not the ramp error. The ramp error is not lag: averaged over the ramps it
+  jumps at the ramp start (~ -0.7 A within 3 ms), stays during the ramp and flips sign at its end, and a larger q follows
+  it more (q = 30: -3 A / +2.6 A): an error proportional to the duty's rate, a model mismatch the load-current state
+  absorbs. Cause not found: not the duty alignment (checked: the Controller reads the profile at tk; one period later
+  made it worse), not the dead time (the GSSAM boost has none, only the gate delay). Sweep scripts in the scratchpad.
+- Derivative reference (2026-12-08): (x(t+T/2)-x(t-T/2))/T of the waveform (exact derivative of the period average) cancels
+  catastrophically on the ripple (-1500 A/s on a +700 A/s ramp); period_derivative (average first, centred difference over
+  T_ctrl) matches the gradient of y_dc (802 / 565 / 721 / 743 vs 798 / 621 / 689 / 721 A/s). Derivative noise, generator
+  1 kHz burst (filters_20261208_185028): dIL1/dt ADC 143 / KF 87 / KF + source model + load ID 51 A/s; dV_HV/dt 364 / 51 /
+  9.5 V/s (KF + load ID 11). Variac: only the source model removes the 360 Hz ripple (IL1 step 0.60 vs 6.66 A for the ADC).
+- DMA lag hypothesis (user, 2026-12-08; DROPPED the same day, user: at 40 kHz the DMA reads each channel twice per
+  PWM period, always at the same phases, not representative enough to fit the block; only the DMA mean is kept;
+  AdcBlockFit and compare_dma_fits removed; results/dma_fits_20261208_224950, generator, KF + load ID, IL1 step RMS [A]):
+  1 kHz burst 0.112 / DMA mean 0.153 / SG linear 0.271 / SG quadratic 0.136 (algebraic within 0.01 of SG); 2 kHz 0.080 /
+  0.125 / 0.090 / 0.111. The fits remove the mean's delay (+0.25 -> -0.5 ms at 1 kHz; the delay metric is quantized to
+  T_ctrl/8) and the quadratic fit brings the raw ADC sample to the burst's step error at 1 kHz (0.164 vs 0.167; mean 0.221):
+  the mean's extra error is mostly its lag. But extrapolating raises the noise (variance per reading: mean 0.025, linear
+  0.096, quadratic 0.204, burst 0.25) and the linear fit over a 1 ms block errs at the ramp corners (error spikes in the
+  figure; cause not checked further). No DMA reduction beats the burst on the KF's IL1 step; the 2 kHz linear fit comes close
+  (0.090 vs 0.080) with V_HV 0.037 V and I_load 0.020 A.
+  Whole-run RMS error (sqrt of ISE/T, start-up included; dma_fits_20261208_225555), KF + load ID, IL1 / V_HV: 1 kHz burst
+  0.094 A / 0.197 V, DMA mean 0.154 / 0.090, SG quadratic 0.104 / 0.166; 2 kHz burst 0.079 / 0.071, mean 0.103 / 0.052, SG
+  linear 0.082 / 0.050. Same ranking for the current as the step error.
+  Noise level and seeds (dma_noise_20261208_231241, burst vs DMA mean; same numbers as dma_noise_20261208_230608; generator, KF + load ID, 1 kHz; 5 seeds; IL1 step RMS [A], mean):
+  3 / 12 / 24 counts: burst 0.072 / 0.110 / 0.204, DMA mean 0.154 / 0.154 / 0.156, SG quadratic 0.099 / 0.133 / 0.221,
+  SG linear 0.267 / 0.270 / 0.306. Seed std <= 0.006 A: the rankings are not seed luck. The DMA mean's current error does
+  not depend on the noise (lag-dominated); the burst's grows with it: the burst wins the current up to 12 counts, the DMA
+  mean at 24 (crossover between, ~18 counts by linear interpolation, not run). V_HV whole-run RMS: the DMA mean wins from
+  12 counts (0.089 vs 0.205 V), SG linear at 3. So the DMA choice depends on the bench's real ADC noise.
+- The offline DMA scan (compare_filters adc_sample) starts at the PWM period start; the model's (adc_block_coeffs,
+  sensor_noise) puts the control instant on a tick of channel 1: align before the run (11.6).
+
+- Observer choice (user, 2026-12-08): KF + source model + load ID for every AC source; the sampling (burst / DMA mean)
+  waits on the bench's ADC noise (dma_noise_20261208_231241: burst better up to 12 counts, DMA mean at 24). Untested:
+  the default change ("Auto" now gives the rectifier model with a generator) in closed loop (current_control_test
+  generator runs; 11.15) and in the Simulink Controller block. Done 2026-12-09, see below.
+- Closed loop with the chosen observer (11.15, 2026-12-09; current_control_test, GSSAM_expint through the model's
+  Controller block, 1 kHz, same settings as the 2026-12-08 runs). Generator, rectifier source model against the
+  random walk: feedback linearization overshoot burst 27 -> 23 %, DMA mean 36 -> 31 %; discrete inversion burst
+  22 -> 19 %, DMA 21 -> 22 %; current variance the law uses (burst) 0.2 -> 0.05 A^2, (DMA) 0.029 -> 0.026 A^2;
+  all model-Kalman runs now settle (279 ms: inside the run, the slow start drift still dominates); PI unchanged
+  (6 / 5 %). Start deviation with DMA 3.9 -> 1.8 - 2.4 A. Variac: identical numbers (it already used the rectifier
+  model), incl. the DMA + model Kalman final error 0.25 - 0.31 A low. Runs: results/boost_LV-generator_HV-resistor_
+  20261208_233821 (burst), _20261209_000625 (DMA); boost_LV-variac_HV-resistor_20261209_003827 (burst), _005339 (DMA).
+
+## Control page tests remake (2026-12-09, results/boost_LV-dc_HV-resistor+boost_LV-generator_HV-resistor+boost_LV-variac_HV-resistor_20261209_124328)
+
+User: per source (DC, generator, variac) one figure per method (PI, FL, MF: all its variants) and a comparison
+of the best variant of each method; best by any metric (sortable table on the page); t_end 100 ms; model-free
+DMA only (burst MF dropped again). 24 runs, 7.2 min (tunable ctrl: compile 4 s first, then 0.5 - 6 s).
+Metrics on the plant's phase-mean current, PWM-period average (variac: 360 Hz average); rms_design_A new.
+
+- FL discrete is closest to the design everywhere: RMS 0.24 / 0.36 A DC, 0.51 / 0.50 A generator, 0.22 / 0.32 A
+  variac (burst / DMA); continuous FL overshoots 14 - 31 %.
+- PI: overshoot <= 5 %, DC jumps to ~14 A at once then creeps (settles 52 - 54 ms).
+- MF (DMA): overshoot 26 - 71 %, phase spread 0.3 - 2.0 A (others < 0.01 A), duty variance 2 - 80x FL's;
+  variac: phase current swings ~ +-6 A at 360 Hz (PWM-period average).
+- FL with burst sampling: pre-step error 2.3 - 5.9 A (the plant current, not only the estimate: ~10 A at
+  10 ms on DC instead of 8.2 A); DMA 0.02 A on DC, 1.4 - 2.4 A with AC sources; PI 0.02 A on DC either way.
+  Cause not checked (#25). With the generator no run settles into 2 % within 100 ms.
+- Comparison figures now plot the plant's averaged signals (plot_control_results PlantAverage): the
+  controller's raw DMA readings alias the variac ripple and made MF unreadable.
+
+### No prefilter variants (2026-12-09, results/..._20261209_131222, 42 runs, 14.7 min)
+
+User: FL, FL discrete and MF also without the reference prefilter (same gains Kp 267, Ki 3.56e4; the zero
+-Ki/Kp stays; designed overshoot 20.7 % vs 4.3 %). Runs with the prefilter identical to ..._124328.
+- Rise 1.4 - 3x faster (FL discrete 3.8 - 5.6 ms vs 9.4 - 13.3 ms); DC FL discrete settles 24 ms vs 30 ms.
+- Overshoot: FL 22 - 31 % (DC, variac 360 Hz avg), 36 - 46 % (generator); MF 30 - 88 %.
+- FL discrete no prefilter tracks its own design (gray dotted) like FL discrete with it tracks the black one.
+- rms_design_A is against the prefilter design for every run: no-prefilter runs rank lower by construction.
+
+## Simulation time: compile vs run (2026-12-09, from runs.mat timing)
+- GSSAM_expint, DC, 0.1 s runs, model Kalman (results ..._112511, ..._103006): init (compile) 137-191 s per run,
+  solver 8-60 s: compile is ~75-95 % of each run, and it is paid on every run.
+- Raw ADC runs (..._094543): init 18 s on the first run, then 0.8-1.5 s. Why the KF runs rebuild so much longer: cause not checked.
+- The Controller's `ctrl` parameter (Control logic, MATLAB Function) is non-tunable (Tunable = false), as is `gssam_p`:
+  a change in any value regenerates and recompiles that block's code. Model reference judged not worth it.
+- Done (user, 2026-12-09): `ctrl` tunable (Control logic), text fields (name, observer_name) left out of the model's copy in
+  simulate_converter (a tunable struct cannot hold text). 5 ms FL + model Kalman checks: fixed 128 s compile; tunable
+  first build 64 s, then gains x1.1, PI and FL again 0.6-1.5 s; results equal to the fixed build within 6e-14 A.
+  Burst <-> DMA alternated (DMA, Burst, DMA, Burst): 46, 1.4, 1.1, 0.8 s: no rebuild at the size change (why the
+  cache covers both: cause not checked).
+- Fast Restart (5 ms, ctrl tunable): needs the run's solver settings on the model first (simIn cannot change SolverType
+  under Fast Restart). Then FL 4.0 s, FL gains x1.1 1.5 s, PI 0.2 s vs 0.6-0.8 s without it; results identical; a
+  Burst -> DMA switch errors (ctrl data type changed); every run warns that `p` (non-tunable in several blocks) changed
+  and its new value is ignored: a changed operating point would be silently dropped. Not adopted (gain < 1 s/run).
+- MATLAB restart: the build does not survive. Fresh session: openProject 27 s, first run compile 108 s, then PI 0.7 s,
+  FL DMA 0.9 s. (Why the cold build takes 108 s vs 46-64 s in a warm session: cause not checked.)
+
 ## Technical Decisions
 
 Decided conventions live in `CLAUDE.md`; decisions of each work item in `task_plan.md`.
@@ -477,3 +676,82 @@ same without it (_165718):
 The start (0-20 ms) is worse: the current starts 3-6 A above the 8.2 A reference and falls to it by 20 ms (the
 load identification and the R_on mismatch at the start; not checked in detail).
 
+
+- Model-free window (2026-12-09, user): the window is now a time. controller_settings ModelFreeWindow default
+  max(1, round(25 ms/T_ctrl)) (as ObserverWindow); current_control_test mf_window / mf_windows in seconds (half
+  windows, m = round(t*f_ctrl)). Sweep DC, 1 kHz, FL gains (Kp 266.7, Ki 35556), raw ADC, results/boost_LV-dc_HV-
+  resistor_20261209_054914 (plots only, docs not updated): window 2 / 4 / 6 / 10 / 50 periods -> rise 21 / 26 / 31 /
+  37 / 80 ms, overshoot 29 / 37 / 42 / 49 / 62 %, settled 126 / 158 / 238 ms / not / not; current variance used
+  0.011 A^2 (2 periods) -> 0.66 A^2 (50). Shortest window best on every metric; algebraic = SG. Even 2 periods is
+  far from the FL design (ts 30 ms, zeta 0.707: about 4 % overshoot): the gains / F_hat lag in the loop to review
+  (cause not checked). current_control_test bug fixed: keep mask 5x5 with one observer row (reshape).
+- Model-free, prefilter off (2026-12-09, user: gains without zero cancellation, only pole placement; same Kp/Ki):
+  results/boost_LV-dc_HV-resistor_20261209_055711 (+ prefilter_vs_none_current.png). SG, windows 2 / 4 / 10 / 50:
+  rise 17 / 23 / 37 / 86 ms (with prefilter 21 / 26 / 37 / 80), overshoot 33 / 40 / 50 / 63 % (29 / 37 / 49 / 62),
+  settling 118 / 151 / - / - ms (126 / 158 / - / -). The prefilter is not the cause: both keep the slow, window-
+  dependent mode. Without it the P kick lifts IL at once, then IL sags back for a few ms (10 and 50 periods) as
+  if F_hat absorbed the kick (cause not checked).
+- Model-free F_hat vs true F (2026-12-09, user): F_hat replayed offline from res.est with the run's kernels
+  (scratch f_check.m), true F = slope of the PWM-averaged plant current over each control period - alpha*u (and
+  the averaged-model F, which agrees within 0.1 kA/s). Figure results/boost_LV-dc_HV-resistor_20261209_054914/
+  F_hat_vs_true.png. F ~ -(V_HV - V_LV)/L = -190 -> -330 kA/s over the step (it follows V_HV, i.e. the
+  controlled current). Window 2: F_hat tracks F (rms 2.5 kA/s vs the past period), but against F over the NEXT
+  hold (what the law needs) the miss is 3.6 kA/s rms (max 10), 5x the proportional action |Kp*err| (0.7 kA/s
+  rms; 2.1 kA/s right after an 8 A step). Window 50: F_hat ~10 kA/s behind (mean), 12 kA/s rms miss, 10x the
+  control action. So the F error, not the gains or the prefilter, sets the loop: Kp*err is ~1 % of |F|.
+- Model-free window 10 ms and F linear (2026-12-09, user): ModelFreeWindow default round(5 ms/T_ctrl) (11 samples
+  at 1 kHz); current_control_test mf_window = 5e-3 s. New option ModelFreeF "Linear" (modelFreeEstimatorCoeffs
+  F="Linear", SG only): F = a + b*t over the window, LS quadratic of y - alpha*integral(u), derivative at the middle
+  of the next hold (Ts/2 ahead); exact on a synthetic linear F; noise gain 387 vs 95 1/s (constant, m = 5).
+  DC 1 kHz (results/boost_LV-dc_HV-resistor_20261209_061033, plots only): constant F (10 ms) rise 37 ms, 49 %
+  overshoot, not settled (= sweep); F linear rise 14 ms (as the FL design), but 90 % overshoot and a lightly
+  damped ~65 ms oscillation, not settled at 300 ms, current variance 0.72 A^2 (constant 0.034). Cause not checked.
+- Model-free F linear window sweep (2026-12-09, user): current_control_test mf_sweep_f = true (ModelFreeWindow test:
+  SG with F constant vs F linear, windows 2-50 periods), DC 1 kHz, FL gains, results/boost_LV-dc_HV-resistor_
+  20261209_061943 (plots only). Plant metrics, linear (constant): 2 periods rise 8.6 ms (21), overshoot 18 % (29),
+  settled 231 ms (126; controller-side 45 vs 129 ms); 4 periods 9.9 ms (26), 39 % (37), 86 ms (158); 6 periods
+  10.8 ms, 58 %, 170 ms; 10 periods 14 ms, 90 %, not settled; 16+ periods unstable (growing oscillation, overshoot
+  180-620 %, final error up to 42 A). F linear wants the shortest window (2-4 periods); it is faster than constant F
+  at every window, unstable above ~10 periods. The 2-period plant settling (231 ms) vs controller-side (45 ms):
+  a slow tail, not checked.
+
+### Model-free F linear: evaluation time (2026-12-09, user)
+The fit's time origin is the newest sample (instant k); the model applies the duty computed at k from k to k+1
+(ADC ZOH, Controller and duty ZOH all at T_ctrl, no delay block; per-phase latch only shifts phases 2 / 3 by
+T_sw/3, 2T_sw/3), so F is evaluated at k + T/2. The user's a*(T + T/2) + b (origin one period earlier) is that
+default. 1 T and 1.5 T tried and dropped (oscillating / unstable); option removed. With a firmware computation
+delay of one period the match would move to k + 1.5 T (not modelled).
+
+### Model-free with the DMA block (2026-12-09, user)
+DC, 1 kHz, DMA (40 readings per channel per control period, raw ADC: block mean for the error), FL gains,
+results/boost_LV-dc_HV-resistor_20261209_091645, deleted; the FL and block rows rerun identical in results/boost_LV-dc_HV-resistor_20261209_094543 (plant metrics). Block coefficients checked: degree 2 exact
+at k + T/2 on a linear F; degree 1 gives F at the block middle.
+| law | rise ms | overshoot % | settling ms |
+| FL (raw ADC block mean) | 16.1 | 41 | not settled (+/-1 A wander) |
+| MF SG 2 periods, F constant | 20.4 | 30 | 121 |
+| MF SG 2 periods, F linear | 8.9 | 18 | 43 |
+| MF block, F constant | 17.9 | 26 | 99 |
+| MF block, F linear | 12.5 | 29 | not settled (+/-1 A wander) |
+FL duty variance 1.0e-5 vs 4e-9 (MF SG constant): measurement noise reaching the duty, source not checked
+(probably the raw V_HV / V_LV in the FL inversion). MF block linear noisy: degree-2 derivative over one block,
+cause not checked. Figure labels: the block = the DMA block of 40 readings per phase, the SG window 2 periods (3 samples).
+Correction (user, 2026-12-09): with the DMA the model-free window is the DMA block of the last period (now automatic);
+the "SG window 2 periods" DMA rows above (2 periods of block means) are not a valid setup and the conclusion drawn
+from them ("DMA + 2-period window best") is withdrawn. Derivative noise gain of the block kernels (norm of c_der,
+phase 1, 40 readings): 558 /s (degree 1, F constant) vs 4340 /s (degree 2, F linear), 7.8x: consistent with the
+noisy F-linear block run (the loop effect itself not checked). 2m+1 samples: only the SG kernel convention of
+modelFreeEstimatorCoeffs; alg_est_coeffs takes even counts (the block uses 40).
+Expected FL response vs the DMA runs (results/..._094543): all three laws (FL included) lag the designed curve by a few ms
+and overshoot to ~18 A against 16.3 A designed; a common cause, not the F estimate. Candidates (not checked): the 1 ms
+hold and the DMA block mean (about T/2 old) left out of the continuous design, the sensor RC.
+
+### Model-free with alpha from the KF (2026-12-09, user)
+DMA, DC, 1 kHz, Model Kalman, results/boost_LV-dc_HV-resistor_20261209_103006 (plant metrics; raw-alpha values of
+results/..._094543 in brackets): FL with the KF 15.0 ms rise, 20.7 % overshoot, 59 ms settling (FL raw: 16.1, 41 %,
+not settled); MF block F constant 17.9 ms, 26.3 %, 99 ms (17.9, 26.2 %, 99); MF block F linear 12.6 ms, 28.9 %, not
+settled (12.5, 29.1 %). Smoothing alpha changes the MF runs by < 0.2 points: the noise of alpha is not what limits
+them; the F-linear wander comes from the F estimate. In these runs res.est.IL is the KF's current (the figures'
+"current used by the controller"), while the MF law used the raw block mean.
+ModelFree test after the DMA-only refactor (results/..._112511, DMA, DC, 1 kHz, Model Kalman): FL 15.0 ms / 20.7 % / 59 ms;
+MF F constant alpha measured 17.9 / 26.3 / 99 (identical to ..._103006); alpha fixed 19.1 / 32.8 / 105; F linear 12.6 / 28.9 / not settled.
+Control page figures and tables (Laws runs of 2026-12-08/09) still have ADC rows and the old burst-window model-free: rerun needed.

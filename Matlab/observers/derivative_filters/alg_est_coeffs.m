@@ -1,7 +1,8 @@
 function [c_val, c_der] = alg_est_coeffs(m, x_eval, dx, d)
 %ALG_EST_COEFFS Algebraic estimator coefficients for the value and the first derivative.
 %   [c_val, c_der] = ALG_EST_COEFFS(m, x_eval, dx): first-order algebraic (integral)
-%   estimator on a window of 2m+1 samples (oldest first, spacing dx, length 2m*dx),
+%   estimator on a window of 2m+1 samples (oldest first, spacing dx, length 2m*dx; m may be a
+%   half-integer: an even number of samples, e.g. a DMA block),
 %   integrals by the trapezoidal rule; the value is evaluated at time x_eval from the start
 %   of the window (x_eval = 2m*dx: the newest sample).
 %   ALG_EST_COEFFS(m, x_eval, dx, d): ultra-local model of degree d (default 1: y = a t + b;
@@ -15,7 +16,7 @@ function [c_val, c_der] = alg_est_coeffs(m, x_eval, dx, d)
 %   controller's "AlgebraicEstimator" and modelFreeEstimatorCoeffs.
 
     arguments
-        m (1,1) double {mustBeInteger, mustBePositive}
+        m (1,1) double {mustBePositive, mustBeHalfInteger}
         x_eval (1,1) double
         dx (1,1) double {mustBePositive} = 1
         d (1,1) double {mustBeInteger, mustBePositive} = 1
@@ -31,4 +32,10 @@ function [c_val, c_der] = alg_est_coeffs(m, x_eval, dx, d)
     se = x_eval/T;
     c_val = (se.^(0:d))*B;
     c_der = ((1:d).*se.^(0:d - 1))*B(2:end, :)/T;     % d/dtau = (1/T) d/ds
+end
+
+function mustBeHalfInteger(m)
+    if m ~= round(2*m)/2
+        error("alg_est_coeffs: 2m must be an integer (window of 2m + 1 samples).");
+    end
 end

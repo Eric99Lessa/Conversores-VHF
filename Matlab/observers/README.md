@@ -3,7 +3,8 @@
 State observer and filter experiments: `kalman/` (KF, EKF, UKF), `wynda/`, `adaptive/`
 (MRAC, RLS), `derivative_filters/` (Savitzky-Golay, algebraic estimators).
 Every script gets its data from `observer_dataset.m`. Pages: `docs/index.html` (the estimators the
-controller runs, the filter study, identification) and `docs/experiments.html` (these experiments).
+controller runs, the filter study, identification), `docs/load_id.html` (load identification) and `docs/experiments.html` (these experiments). Page rules:
+`../../docs/README.md`.
 
 ## The dataset
 

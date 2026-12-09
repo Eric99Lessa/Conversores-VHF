@@ -6,11 +6,14 @@ function ctrl = controller_settings(p, options)
 %   firmware CTRL_CASCADE / CTRL_FBLIN); the gains come from the generated gain functions
 %   of control_design (see current_control_test). Mode="ModelFree" (simulation only):
 %   model-free feedback linearization (control_design/script_modelFree), the FL's gains;
-%   F of IL_dot = F + alpha*d estimated on the last 2*ModelFreeWindow control periods
-%   (default 25: 50 periods, 51 IL samples) with ModelFreeEstimator "Algebraic" or
-%   "SavitzkyGolay" (modelFreeEstimatorCoeffs); alpha from the measured voltages
-%   (ModelFreeAlpha="Measured") or fixed at the nominal V_HV (ModelFreeAlpha="Fixed",
-%   ModelFreeVHV=V_HV). The reference is a profile,
+%   needs the DMA (p.adc_mode = "DMA"; the burst windows dropped 2026-12-09, user): F of
+%   IL_dot = F + alpha*d estimated on each phase's DMA block of the last control period, all
+%   its readings under one duty (algebraic estimator, alg_est_coeffs): ModelFreeF "Constant"
+%   (default, the ultra-local model: degree 1) or "Linear" (F = a + b*t: degree 2, F predicted
+%   to the middle of the next hold). F and the current error use the raw readings (a
+%   model-based estimate would make the law model-based); alpha from the voltages
+%   (ModelFreeAlpha="Measured": the observer's V_HV when Observer is on, the raw sample
+%   otherwise) or fixed at the nominal V_HV (ModelFreeAlpha="Fixed", ModelFreeVHV=V_HV). The reference is a profile,
 %   ctrl.IL_ref_profile (profile_steps): the current of the initial steady state until the
 %   first of t_ref (simulate_converter sets it, ctrl.IL_ref0, so the start is bumpless),
 %   then IL_ref(k) per phase from t_ref(k) (+ T/2). Default one step at 20 ms; a staircase:
@@ -47,6 +50,11 @@ function ctrl = controller_settings(p, options)
 %     as tuned in SG_alg_est_filter_test; 6 at the firmware's 1 kHz). ObserverOrder: degree
 %     of their ultra-local model (default 1: y = a t + b; 2: y = a t^2 + b t + c), value and
 %     derivative of the fitted polynomial at the newest sample.
+%     "BlockAlgebraic" (simulation only, needs p.adc_mode = "DMA"): the algebraic estimator
+%     (alg_est_coeffs, degree ObserverOrder) on each channel's DMA block of the last control
+%     period, during which the duty was constant: value and derivative at the control instant,
+%     extrapolated over the channel's place in the scan, so neither lags. With the DMA the other
+%     observers, and the model-free law, take the block mean (lag T_ctrl/2, not modelled).
 %     "ModelKalman": one Kalman filter on the averaged converter model (control_task),
 %     x = [IL; V_LV; V_HV], load current G*V_load + IDC from the load identification (Adam,
 %     run with this filter even if LoadID is false). Process noise ModelKalmanQ = std per
@@ -54,7 +62,7 @@ function ctrl = controller_settings(p, options)
 %     (std of the averaged reading, p.var_*/p.adc_samples). ModelKalmanQ(2) NaN (default): 0.0005 V
 %     for a DC source, 0.05 V for a generator or variac (it follows their sag and ripple). ModelKalmanSensor (default true):
 %     the model includes the sensor RC filters (p.f_sensor), measured by the ADC.
-%     ModelKalmanSource: "Auto" (default since 2026-12-08: "Rectifier" with a variac on LV, else "RandomWalk"),
+%     ModelKalmanSource: "Auto" (default: "Rectifier" with a generator or variac on LV, else "RandomWalk"),
 %     the source-side voltage as a random walk ("RandomWalk") or the
 %     rectifier's average model ("Rectifier", source on LV; generation_system/scripts/
 %     rectifier_average_model; extended Kalman filter, simulation only):
@@ -69,12 +77,18 @@ function ctrl = controller_settings(p, options)
 %     Process noise ModelKalmanSourceQ = std per update of [i_g, V0] (generator) or [-, A]
 %     (variac); V_LV then gets ModelKalmanQ(3). ModelKalmanCurrentRipple (variac, default 1) scales
 %     the currents' ripple std (0: none, the currents weighted as with a DC source).
+%     ModelKalmanLoad, the load current of the model (simulation only; observer study 2026-12-08):
+%       "LoadId" (default): G*V_load + IDC from the load identification (LoadIdMethod);
+%       "RandomWalk": one more state, the load current, a random walk of std ModelKalmanLoadQ
+%         [A/sqrt(s)] (per update x sqrt(Ts)); no load identification in the filter;
+%       "Balance": the capacitor balance, I_load = sum(a IL) - C V_HV' (load on HV; on LV
+%         -sum(IL) - C V_LV'), on the measurements over the last period (V' = the difference of
+%         the last two samples), a known input of the model.
 
     arguments
         p (1,1) struct
         options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"])} = "Open"
-        options.ModelFreeEstimator (1,1) string {mustBeMember(options.ModelFreeEstimator, ["Algebraic", "SavitzkyGolay"])} = "Algebraic"
-        options.ModelFreeWindow (1,1) double {mustBeInteger, mustBePositive} = 25
+        options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear"])} = "Constant"
         options.ModelFreeAlpha (1,1) string {mustBeMember(options.ModelFreeAlpha, ["Measured", "Fixed"])} = "Measured"
         options.ModelFreeVHV (1,1) double = NaN
         options.Kp_i (1,1) double = 0
@@ -83,7 +97,7 @@ function ctrl = controller_settings(p, options)
         options.RefPrefilter (1,1) logical = false
         options.t_ref (1,:) double = 0.02
         options.Observer (1,1) logical = false
-        options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator", "ModelKalman"])} = "ModelKalman"
+        options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator", "ModelKalman", "BlockAlgebraic"])} = "ModelKalman"
         options.ObserverWindow (1,1) double {mustBeInteger, mustBePositive} = max(1, round(6e-3/p.T_ctrl))
         options.ObserverOrder (1,1) double {mustBeInteger, mustBePositive} = 1
         options.ModelKalmanQ (1,3) double = [0.05, NaN, 0.01]
@@ -92,6 +106,8 @@ function ctrl = controller_settings(p, options)
         options.ModelKalmanSource (1,1) string {mustBeMember(options.ModelKalmanSource, ["Auto", "RandomWalk", "Rectifier"])} = "Auto"
         options.ModelKalmanSourceQ (1,2) double = [0.2, 0.02]
         options.ModelKalmanCurrentRipple (1,1) double {mustBeNonnegative} = 1
+        options.ModelKalmanLoad (1,1) string {mustBeMember(options.ModelKalmanLoad, ["LoadId", "RandomWalk", "Balance"])} = "LoadId"
+        options.ModelKalmanLoadQ (1,1) double {mustBePositive} = 3
         options.PlantID (1,1) logical = false
         options.LoadID (1,1) logical = false
         options.LoadIdMethod (1,1) string {mustBeMember(options.LoadIdMethod, ["Adam", "Kalman"])} = "Kalman"
@@ -133,11 +149,23 @@ function ctrl = controller_settings(p, options)
 
     % Observer per signal [IL1..ILn, V_LOW, V_HIGH, I_HIGH]
     n_sig = p.n_phases + 3;
+    % The model-free law: F and the current error on the raw ADC readings (user, 2026-12-08: a
+    % model-free law fed by a model-based estimate is not model-free); the observer, when on,
+    % gives only alpha's V_HV (2026-12-09, user; control_task)
     ctrl.observer = options.Observer;
     methods = dictionary("Kalman", 0, "SavitzkyGolay", 1, "AlgebraicEstimator", 2, ...
-                         "ModelKalman", 4);   % 3: the low-pass, removed 2026-12-05
+                         "ModelKalman", 4, "BlockAlgebraic", 5);   % 3: the low-pass, removed 2026-12-05
     ctrl.observer_name = char(options.ObserverMethod);
     ctrl.observer_method = methods(options.ObserverMethod);
+    % ADC readings per channel and control period (control_task adc_read_states): the burst gives
+    % one; the DMA (p.adc_mode = "DMA", simulation only) a block of adc_block readings, reduced to
+    % their mean or, with ObserverMethod "BlockAlgebraic", to the algebraic estimate of the value
+    % and derivative at the control instant (per channel: its place in the scan)
+    [ctrl.adc_block, ctrl.blk_c_val, ctrl.blk_c_der] = adc_block_coeffs(p, ...
+        ctrl.observer && options.ObserverMethod == "BlockAlgebraic", options.ObserverOrder);
+    if options.Observer && options.ObserverMethod == "BlockAlgebraic" && ctrl.adc_block == 1
+        error("controller_settings: ObserverMethod ""BlockAlgebraic"" needs the DMA sampling (p.adc_mode = ""DMA"").");
+    end
     % Window estimators: [value; derivative] = fir_coeffs*window (window oldest first)
     m = options.ObserverWindow;
     switch options.ObserverMethod
@@ -149,8 +177,20 @@ function ctrl = controller_settings(p, options)
             c_val = zeros(1, 2*m + 1);  c_der = c_val;      % not used
     end
     ctrl.fir_coeffs = [c_val; c_der];
-    % Model-free law: F_hat = mf_c_y*IL_window - alpha*(mf_c_d*duty_window); alpha NaN: measured
-    [ctrl.mf_c_y, ctrl.mf_c_d] = modelFreeEstimatorCoeffs(options.ModelFreeEstimator, options.ModelFreeWindow, p.T_ctrl);
+    % Model-free law (DMA only, 2026-12-09, user): F_hat = mf_blk_c_der*IL_block - alpha*u_prev,
+    % the derivative over each phase's DMA block of the last control period (every reading under
+    % the duty u_prev) by the algebraic estimator (any number of readings) of degree 1 (F
+    % constant) or 2 (F linear, evaluated at the middle of the next hold); alpha NaN: measured
+    ctrl.mf_blk_c_der = zeros(p.n_phases, ctrl.adc_block);
+    if options.Mode == "ModelFree"
+        assert(ctrl.adc_block > 2, "controller_settings: Mode ""ModelFree"" needs the DMA sampling (p.adc_mode = ""DMA"").");
+        M = ctrl.adc_block;  T_dma = 1/p.f_dma;  n_ch = p.n_phases + 2;
+        lin = options.ModelFreeF == "Linear";
+        for c = 1:p.n_phases
+            tau = mod(1 - c, n_ch)*T_dma/n_ch;                 % age of the newest reading (adc_block_coeffs)
+            [~, ctrl.mf_blk_c_der(c, :)] = alg_est_coeffs((M - 1)/2, (M - 1)*T_dma + tau + lin*p.T_ctrl/2, T_dma, 1 + lin);
+        end
+    end
     ctrl.mf_alpha = NaN;
     if options.ModelFreeAlpha == "Fixed"
         assert(~isnan(options.ModelFreeVHV), "controller_settings: ModelFreeAlpha=""Fixed"" needs ModelFreeVHV.");
@@ -164,11 +204,11 @@ function ctrl = controller_settings(p, options)
     % noise of [IL (n); V_LV; V_HV] (std per update)
     q = options.ModelKalmanQ;
     [source_side, ~] = bus_sides(p);
-    % "Auto" (default, the filter study's choice, 2026-12-08): the rectifier model with a variac on LV (it
-    % removes the 360 Hz ripple), the random walk otherwise (DC; generator: a near tie, kept simple)
+    % "Auto" (default; the observer study's choice, user 2026-12-08: KF + source model + load ID for
+    % every AC source): the rectifier model with a generator or a variac on LV, the random walk otherwise (DC)
     src_lv = p.(lower(source_side) + "_circuit");
     gen_model = options.ModelKalmanSource == "Rectifier" || ...
-                (options.ModelKalmanSource == "Auto" && source_side == "LV" && src_lv == "Variac");
+                (options.ModelKalmanSource == "Auto" && source_side == "LV" && ismember(src_lv, ["Generator", "Variac"]));
     if isnan(q(2))                 % source voltage: nearly constant (DC) or following an AC
         q(2) = 0.0005;             %   source's sag and ripple (compare_filters 2026-12-05)
         if ismember(p.(lower(source_side) + "_circuit"), ["Generator", "Variac"])
@@ -218,9 +258,11 @@ function ctrl = controller_settings(p, options)
     q_V = [q(3), q(3)];  q_V(1 + (source_side == "HV")) = q(2);   % [LV, HV]
     ctrl.mkf_q = [q(1)*ones(p.n_phases, 1); q_V(:)];
     ctrl.mkf_sensor = options.ModelKalmanSensor;
+    ctrl.mkf_load = double(find(options.ModelKalmanLoad == ["LoadId", "RandomWalk", "Balance"]) - 1);   % 0 / 1 / 2
+    ctrl.mkf_load_q = options.ModelKalmanLoadQ*sqrt(p.T_ctrl);
     ctrl.f_sensor = p.f_sensor;
     r_min = 1e-3;                  % floor: no ADC noise would make the filter trust the samples blindly
-    ctrl.mkf_r = max(r_min, sqrt([p.var_IL*ones(p.n_phases, 1); p.var_LV; p.var_HV]/p.adc_samples));
+    ctrl.mkf_r = max(r_min, sqrt([p.var_IL*ones(p.n_phases, 1); p.var_LV; p.var_HV]/max(p.adc_samples, ctrl.adc_block)));
     % Kalman filter (calibration.h)
     ctrl.R_meas = 0.01*ones(n_sig, 1);
     ctrl.Q_val = 1e-4*options.KalmanQScale*ones(n_sig, 1);
@@ -255,4 +297,32 @@ function ctrl = controller_settings(p, options)
     ctrl.load_kf_r = options.LoadIdKalmanR;
     ctrl.load_kf_p0 = [0.05; 2];   % initial std of [G, IDC] (G starts at the measured conductance, IDC at 0)
     ctrl.load_max = [2.0, 150.0];
+end
+
+function [M, c_val, c_der] = adc_block_coeffs(p, block_alg, order)
+%ADC_BLOCK_COEFFS Reduction of each channel's ADC readings of one control period (control_task
+%   adc_read_states): value = sum(c_val.*block, 2), derivative = sum(c_der.*block, 2), one row
+%   per channel [IL_1..IL_n, V_LV, V_HV], one column per reading (oldest first).
+%   Burst (p.adc_mode "Burst"): one reading. DMA: M = f_dma/f_ctrl readings at T_dma = 1/f_dma,
+%   the channels converted in turn every T_dma/(n + 2) (sensor_noise, DMA scan: channel c at
+%   ticks c - 1, c - 1 + (n + 2), ...; the control instant is a tick of channel 1), so the newest
+%   reading of channel c is tau_c = mod(1 - c, n + 2)*T_dma/(n + 2) old. Mean (c_der = 0), or
+%   with block_alg the algebraic estimator of degree order, evaluated tau_c after the newest
+%   reading.
+    n_ch = p.n_phases + 2;
+    if ~isfield(p, 'adc_mode') || p.adc_mode ~= "DMA"      % (p saved before 2026-12-08: burst)
+        M = 1;  c_val = ones(n_ch, 1);  c_der = zeros(n_ch, 1);
+        return
+    end
+    M = round(p.f_dma*p.T_ctrl);
+    assert(abs(M - p.f_dma*p.T_ctrl) < 1e-9 && M >= 2, ...
+           "controller_settings: f_dma = %g Hz must be a multiple of the control rate (at least 2 readings).", p.f_dma);
+    c_val = ones(n_ch, M)/M;  c_der = zeros(n_ch, M);
+    if block_alg
+        T_dma = 1/p.f_dma;
+        tau = mod(1 - (1:n_ch), n_ch)*T_dma/n_ch;
+        for c = 1:n_ch
+            [c_val(c, :), c_der(c, :)] = alg_est_coeffs((M - 1)/2, (M - 1)*T_dma + tau(c), T_dma, order);
+        end
+    end
 end
