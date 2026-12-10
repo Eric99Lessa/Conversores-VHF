@@ -5,7 +5,8 @@ GSSAM study, control design, firmware. Start from `Matlab/README.md`. HTML pages
 (shared `docs/style.css`, `docs/site.js`, site bar in every page) and one per study: `Matlab/gssam/docs/`,
 `Matlab/observers/docs/index.html` (Observers), `Matlab/converter_control/docs/` (Current Control Laws),
 `Matlab/generation_system/docs/` (Generation Subsystem), `Matlab/observers/docs/load_id.html` (Load Identification);
-not in the site bar: `Matlab/observers/docs/experiments.html`, `docs/signal_conditioning.html` (skeleton). Keep them up
+not in the site bar: `Matlab/observers/docs/experiments.html`, `Matlab/gssam/docs/sossam.html` (SOSSAM vs GSSAM), `Matlab/dcm/docs/index.html` (DCM Modelling),
+`docs/signal_conditioning.html` (skeleton). Keep them up
 to date with the code and results. How to write them (bilingual EN / PT-BR, derivations, widgets, checks in headless
 Chrome): `docs/README.md`.
 

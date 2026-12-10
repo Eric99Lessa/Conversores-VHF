@@ -215,6 +215,24 @@ sampling and the rate are applied offline to the same waveforms).
   (2026-12-09: generator burst / DMA and variac burst / DMA rerun, control page updated; findings)
 - **Status:** in_progress
 
+### Phase 12: DCM modelling study, standalone (user, 2026-12-09 night: "take decisions on your own")
+
+Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the logs. Serves #1, #2, #5, #18.
+- [x] 12.1 Literature: local `Artigos/DCM/` + web search; d2 constraint (Sun 2001 via Mao 2018 eq. 19)
+- [x] 12.2 Exact switched model (event-driven, zero-current events, dead time with the diode of the current's sign)
+- [x] 12.3 Harmonic model with per-period intervals (order 0 = full-order averaged model), two interval predictors
+- [x] 12.4 Validate the exact model against Simscape (cases at R_load <= 5 Ohm, 12 V)
+- [x] 12.5 Study: errors and cost of each model per case; results/ + figures
+- [x] 12.6 Page `Matlab/dcm/docs/index.html` (articles, method, results), links, README
+- [ ] #28 User decision: port the interval indicators + "edge" predictor into `gssam_matrices` (fixes #1, #2; one
+  expm per step). Learnings: `Matlab/dcm/LEARNINGS.md`
+- [ ] #29 User decision: per-phase dead-time compensation sign makes the Bidirectional (HV, 5 Ohm, d 0.383) bistable;
+  common sign or deadband around zero (controller convention; with #18, #19)
+- [ ] #30 Exact model pre-step period-mean error 21-25 mA (boost, Bidirectional LV; waveform 0.05 mA): not investigated
+- [ ] #31 DCM study only with ideal DC source + resistor: generator, variac, ZIP load not covered
+- [ ] #32 "average" predictor in the Bidirectional is 30-50x slower (bisection per prediction): closed form or "edge" only
+- **Status:** study done 2026-12-10 (results/20261209_233748); #28-#32 open (#28, #29 await the user)
+
 ## Key Questions
 
 1. #3: what gain threshold (per Gflop) picks the GSSAM order, and should it scale with the run's cost?

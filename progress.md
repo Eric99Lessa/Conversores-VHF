@@ -523,3 +523,19 @@ appended at the end, oldest first.
   = FL (continuous) within 2 points of overshoot; the DMA-block estimate adds +6 ms rise / +6-8 points overshoot / 0.35 A
   phase spread (F constant), 2 A phase spread (F linear). Remaining overshoot: the continuous inversion (FL discrete
   8-14 %). README, findings.md. Defaults unchanged; page not updated.
+- 2026-12-09: SOSSAM page (user): `Matlab/gssam/docs/sossam.html` explains Huang et al., *Second-order Extended
+  State-space Model* (in `Artigos/DCM/`, but CCM only) and compares it with the GSSAM. New `gssam/tools/sossam_check.m`
+  (in the project): reproduces the article's Table I (6/6 cases, 3 digits) and Table II; our 3-phase boost: rho(A)T 0.063,
+  log(Phi)/T vs A_avg 0.8 / 1.3 %, CSSAM vs exact period mean -4.8 / -10 mA, +0.8 / +2.6 mV at d 0.383 / 0.617.
+  Widget (article's boost, T slider) checked against MATLAB at 5/10/20 us, both loads. Linked from the GSSAM page notes;
+  docs/README.md, CLAUDE.md, Artigos/DCM/README.md, findings.md (#2). Rendered EN light / PT dark.
+- 2026-12-10: DCM study (user, overnight, autonomous): SOSSAM article moved to `Artigos/` (README rows, sossam.html
+  paths). New `Matlab/dcm/` (in the project, results/ and reference/ git-ignored): dcm_leg / dcm_gates (5 conduction
+  states, gates with dead time and its compensation), dcm_exact (event-driven exact switched model), dcm_harmonic /
+  dcm_harmonic_matrices / dcm_intervals (GSSAM with one indicator per conduction interval; predictors ccm, edge,
+  average + Sun order-0 correction; Substeps), dcm_cases (7 cases, R <= 5 Ohm), dcm_reference (Simscape, cached),
+  run_dcm_study, dcm_plot_case. Results/20261209_233748 (findings.md). Page `Matlab/dcm/docs/index.html` (articles,
+  derivation, per-case tabs, cost, conclusions), rendered EN light / PT dark; docs/README.md, CLAUDE.md,
+  Matlab/README.md, dcm/README.md. Project GSSAM, Simulink model and controller unchanged.
+- 2026-12-10: `Matlab/dcm/LEARNINGS.md` (physics, modelling, implementation lessons); open items #28-#32 in task_plan.md
+  Phase 12, untested parts in findings.md.

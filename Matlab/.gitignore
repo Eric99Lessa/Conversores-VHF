@@ -24,3 +24,7 @@ converter_control/results/
 
 # generation_system outputs (rectifier_average_model.m)
 generation_system/results/
+
+# DCM study outputs (dcm/run_dcm_study.m, dcm/dcm_reference.m)
+dcm/results/
+dcm/reference/

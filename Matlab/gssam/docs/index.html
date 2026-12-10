@@ -1072,6 +1072,7 @@ run_gssam_study</code></pre>
       <li>ode45 needs <code>MaxStep = T/10</code> (poles at \(\pm jk\omega\)); the exact step does not. Order 10, 1.5 s: 135 s with ode45 against ≈ 5 s.</li>
       <li>Switching-model solver tolerances: with the default 10<sup>−4</sup> the 60 kHz load-side ripple (≈ 10<sup>−5</sup> of the voltage) came out 13 % low and 17° shifted.</li>
       <li>Tried and removed: a reduced load-side voltage (only multiples of 3; ≤ 25 % fewer states, worse right after duty updates), a truncated-Taylor <code>expm</code> (unstable at h = T/3), the discrete per-update model, the lookup-table variant (git history).</li>
+      <li>The second-order averaged model (SOSSAM) of Huang et al., a series in \(T\) for the period-start samples, compared with the GSSAM: <a href="sossam.html">SOSSAM vs GSSAM</a>.</li>
       <li>Equations are typeset with MathJax (loaded from the web); offline they show as LaTeX source.</li>
     </ul>
     <ul style="margin:0;padding-left:20px" lang="pt-BR">
@@ -1079,6 +1080,7 @@ run_gssam_study</code></pre>
       <li>O ode45 precisa de <code>MaxStep = T/10</code> (polos em \(\pm jk\omega\)); o passo exato não. Ordem 10, 1,5 s: 135 s com ode45 contra ≈ 5 s.</li>
       <li>Tolerâncias do solver do modelo chaveado: com o padrão 10<sup>−4</sup> a ondulação de 60 kHz do lado da carga (≈ 10<sup>−5</sup> da tensão) saía 13 % menor e defasada de 17°.</li>
       <li>Testados e removidos: tensão do lado da carga reduzida (só múltiplos de 3; ≤ 25 % menos estados, pior logo após atualizações de razão), <code>expm</code> por Taylor truncado (instável com h = T/3), o modelo discreto por atualização, a variante com tabelas (histórico do git).</li>
+      <li>O modelo médio de segunda ordem (SOSSAM) de Huang et al., uma série em \(T\) para as amostras de início de período, comparado com o GSSAM: <a href="sossam.html">SOSSAM vs GSSAM</a>.</li>
       <li>As equações são compostas com MathJax (carregado da web); offline aparecem como código LaTeX.</li>
     </ul>
   </div>

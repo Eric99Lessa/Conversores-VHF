@@ -36,6 +36,10 @@ were not redone (their runs were deleted on 2026-12-02).
    - Validation: the step window 21–40 ms (DC error now 109 mV / 0.59 A RMS), an R_load sweep from the
      continuous-conduction case (0.5 Ω) to deep DCM, and a light-load boost, which reaches DCM the same way.
    - Until then, the validity flag of item 1.
+   - Read 2026-12-09: Huang et al., *Second-order Extended State-space Model* (CSEE JPES 2025, now in `Artigos/`): CCM
+     only, no DCM method; a series in T of the exact period map (commutator term), state = period-start samples.
+     Reproduced its Table I/II (`gssam/tools/sossam_check.m`); our boost has rho(A)T = 0.063 and the averaged model is
+     within 10 mA / 2.6 mV of the exact period mean, so nothing to adopt (page `gssam/docs/sossam.html`).
 3. **Order choice: agree the threshold** of `gssam_order_gain`, now per operation (since 2026-12-02,
    `gssam_ops`: default 0.05 %-point of ripple error per Gflop of the 0.1 s study run, about the earlier
    1 %-point/s at this PC's speed). With it (studies 2026-12-02, orders 1–45) the boost suggests 36 (V_HV 36,
@@ -106,7 +110,24 @@ were not redone (their runs were deleted on 2026-12-02).
   compile-time block setting, not re-read by a loaded model. Fix: simulate_converter reload_if_impedance_changed closes
   the (unmodified) model when the option differs from the last run's (root appdata).
 
+### DCM study results (2026-12-10, Matlab/dcm, results/20261209_233748; page Matlab/dcm/docs/index.html)
+- Exact event-driven switched model (`dcm_exact`) vs Simscape, 7 cases: period means <= 0.39 mA / 0.07 mV RMS after the
+  step and at the end, waveform <= 0.17 mA; 1-3 s per 0.1 s (Simscape 37-286 s). Pre-step mean error 21-25 mA in the boost
+  and Bidirectional LV cases (waveform 0.05 mA there): not investigated.
+- Harmonic model with interval indicators (`dcm_harmonic`), averaged IL error after the step: GSSAM 0.57-1.94 A (buck),
+  10.7 A (boost), 4.3 A (Bidir LV) -> "edge" 0.026-0.073 / 0.23 / 0.083 A, "average" 0.009-0.023 / 0.019 / 0.13 A.
+  Waveform after the step: GSSAM 1.95-10.5 A -> "edge" 6-31 mA. Order 6 "edge": waveform error 2-4x order 12's.
+- The "average" predictor (Sun's d2) held for a period oscillates (buck 3 Ohm phases -0.89/-0.42/-0.69 A vs exact
+  -0.82 A each); 3 predictions per T/3 step fix it (`Substeps=3`).
+- Learnings summary: `Matlab/dcm/LEARNINGS.md`; open items #28-#32 in task_plan.md.
+- Bidirectional HV 5 Ohm, d 0.383: two steady states through the per-phase dead-time compensation sign: symmetric
+  (4.853 V, exact and harmonic agree) and phase 2 reversed (+0.83/-0.76/+0.83 A, 4.41-4.47 V, where Simscape is).
+  The harmonic models start symmetric: 0.73 A pre / 0.82 A step error in that case only.
+
 ## Untested changes
+- 2026-12-10 `Matlab/dcm` (study code, standalone): tested on the 7 `dcm_cases` (DC source, resistor). Untested:
+  `dcm_harmonic` with `x0=` given, `DeadTimeComp=false`, LogPoints other than 99, generator / variac / ZIP circuits
+  (not supported: `dcm_leg` assumes a DC source and resistor). Check: a run against `dcm_exact` from the same state.
 - 2026-12-09 `ModelFreeF="Model"` (control_task model_free_estimate, diagnostic): tested Boost (pwm_mode 0), DC, GSSAM.
   Untested: Buck (F = -(VD + V_LV + IL R_L)/L) and complementary (F = (V_LV - IL R_L - V_HV)/L) branches; check by a
   Buck / Bidirectional MF run with "Model" against FL (they should match, as in the Boost).

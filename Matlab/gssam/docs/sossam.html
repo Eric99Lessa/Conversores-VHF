@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="SOSSAM vs GSSAM" data-pt="SOSSAM vs GSSAM">SOSSAM vs GSSAM</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="index.html" class="on">GSSAM</a>
+  <a href="../../observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="../../converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../../observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
+
+<header class="hero">
+  <div class="wrap">
+    <h1><span lang="en">Second-order state-space averaged model (SOSSAM) and the GSSAM</span><span lang="pt-BR">Modelo médio de segunda ordem em espaço de estados (SOSSAM) e o GSSAM</span></h1>
+    <p lang="en">Huang, Ma, Wang and Xiao [<a href="#ref1">1</a>] add to the classic averaged model a term proportional to the switching period
+      \(T\), chosen so that the model's state matches the switching circuit's state at the start of each period to second order in \(T\).
+      This page derives the model, reproduces the article's boost results, and compares the method with the project's GSSAM. The article was
+      first filed with the DCM papers, but it does not model DCM: both of its intervals are continuous-conduction topologies.</p>
+    <p lang="pt-BR">Huang, Ma, Wang e Xiao [<a href="#ref1">1</a>] somam ao modelo médio clássico um termo proporcional ao período de
+      chaveamento \(T\), escolhido para que o estado do modelo coincida com o estado do circuito chaveado no início de cada período até a
+      segunda ordem em \(T\). Esta página deduz o modelo, reproduz os resultados do boost do artigo e compara o método com o GSSAM do
+      projeto. O artigo foi
+      arquivado primeiro com os artigos de DCM, mas não modela DCM: os seus dois intervalos são topologias de condução contínua.</p>
+    <div class="stats">
+      <div><b>O(T³)</b><span lang="en">error of the state after one period (CSSAM: O(T²))</span><span lang="pt-BR">erro do estado após um período (CSSAM: O(T²))</span></div>
+      <div><b>6 / 6</b><span lang="en">cases of the article's Table I reproduced to its 3 digits</span><span lang="pt-BR">casos da Tabela I do artigo reproduzidos nos seus 3 dígitos</span></div>
+      <div><b>0.063</b><span lang="en">\(\rho(\bar A)\,T\) of our boost, against 0.21–0.98 in the article</span><span lang="pt-BR">\(\rho(\bar A)\,T\) do nosso boost, contra 0,21–0,98 no artigo</span></div>
+      <div><b>≤ 10 mA</b><span lang="en">averaged model against the exact period average, our boost</span><span lang="pt-BR">modelo médio contra a média exata do período, nosso boost</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#article"><span lang="en">The article</span><span lang="pt-BR">O artigo</span></a>
+  <a href="#exact"><span lang="en">1 · Exact period map</span><span lang="pt-BR">1 · Mapa exato do período</span></a>
+  <a href="#order"><span lang="en">2 · n-th order average</span><span lang="pt-BR">2 · Média de ordem n</span></a>
+  <a href="#second"><span lang="en">3 · Second order</span><span lang="pt-BR">3 · Segunda ordem</span></a>
+  <a href="#repro"><span lang="en">4 · Article's boost</span><span lang="pt-BR">4 · Boost do artigo</span></a>
+  <a href="#compare"><span lang="en">Comparison with the GSSAM</span><span lang="pt-BR">Comparação com o GSSAM</span></a>
+  <a href="#ours" class="sub"><span lang="en">Our converter</span><span lang="pt-BR">Nosso conversor</span></a>
+  <a href="#dcm"><span lang="en">And DCM?</span><span lang="pt-BR">E o DCM?</span></a>
+  <a href="#verdict"><span lang="en">Verdict</span><span lang="pt-BR">Conclusão</span></a>
+  <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
+
+<main>
+
+<!-- ===================================================================== ARTICLE -->
+<section id="article">
+  <h2><span lang="en">The article in one paragraph</span><span lang="pt-BR">O artigo em um parágrafo</span></h2>
+  <div class="split">
+    <div class="card">
+      <p lang="en">The classic state-space averaged model (CSSAM, Middlebrook and Ćuk [<a href="#ref2">2</a>]) replaces the two topologies of
+        a PWM converter by their duty-weighted mean. It does not depend on \(T\), so it cannot show how the period changes the converter's
+        behaviour, and it is known to have steady-state errors and a delayed transient when \(T\) is not small against the circuit's time
+        constants [<a href="#ref3">3</a>]. The article (CSEE JPES 11(5), 2025) defines an <i>n-th order</i> averaged model as one whose state,
+        started from the same value, matches the exact state one period later up to \(o(T^{n+1})\); shows that the CSSAM is the first-order
+        one; and derives the second-order one (SOSSAM) by expanding the exact solution in powers of \(T\). The result keeps the CSSAM's form
+        (a linear time-invariant model for a given duty) with corrected matrices \(A_e\), \(B_e\) and a corrected duty equation. It is
+        tested on a boost from [<a href="#ref3">3</a>] at \(T\) = 5, 10, 20 µs against PSCAD, and applied to single- and three-phase
+        inverters.</p>
+      <p lang="pt-BR">O modelo médio clássico em espaço de estados (CSSAM, Middlebrook e Ćuk [<a href="#ref2">2</a>]) troca as duas
+        topologias de um conversor PWM pela sua média ponderada pela razão cíclica. Ele não depende de \(T\), então não mostra como o
+        período muda o comportamento do conversor, e é sabido que tem erros de regime e transitório atrasado quando \(T\) não é pequeno
+        diante das constantes de tempo do circuito [<a href="#ref3">3</a>]. O artigo (CSEE JPES 11(5), 2025) define um modelo médio <i>de
+        ordem n</i> como aquele cujo estado, partindo do mesmo valor, coincide com o estado exato um período depois a menos de
+        \(o(T^{n+1})\); mostra que o CSSAM é o de primeira ordem; e deduz o de segunda ordem (SOSSAM) expandindo a solução exata em
+        potências de \(T\). O resultado mantém a forma do CSSAM (um modelo linear invariante no tempo para uma razão cíclica dada) com
+        matrizes corrigidas \(A_e\), \(B_e\) e uma equação de razão cíclica corrigida. Ele é testado num boost de [<a href="#ref3">3</a>]
+        com \(T\) = 5, 10, 20 µs contra o PSCAD, e aplicado a inversores monofásico e trifásico.</p>
+    </div>
+    <div>
+      <div class="callout warn"><b><span lang="en">Not a DCM model</span><span lang="pt-BR">Não é um modelo de DCM</span></b>
+        <span lang="en">The article has two topologies per period, both with the inductor conducting. A third interval with zero current,
+          whose length depends on the state, is not treated. See <a href="#dcm">And DCM?</a> for what that would take.</span>
+        <span lang="pt-BR">O artigo tem duas topologias por período, ambas com o indutor conduzindo. Um terceiro intervalo com corrente nula,
+          cuja duração depende do estado, não é tratado. Ver <a href="#dcm">E o DCM?</a> para o que isso exigiria.</span></div>
+      <div class="callout"><b><span lang="en">What its state means</span><span lang="pt-BR">O que o seu estado significa</span></b>
+        <span lang="en">The SOSSAM's state follows the samples \(X(kT)\) at the start of each period, not the period average. That is the
+          key to reading its results (step 4) and to comparing it with the GSSAM.</span>
+        <span lang="pt-BR">O estado do SOSSAM segue as amostras \(X(kT)\) no início de cada período, não a média do período. Essa é a chave
+          para ler os seus resultados (passo 4) e para compará-lo com o GSSAM.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== EXACT -->
+<section id="exact">
+  <h2><span class="step">1</span><span lang="en">The switched model and its exact period map</span><span lang="pt-BR">O modelo chaveado e o seu mapa exato do período</span></h2>
+  <p class="lead" lang="en">Two linear topologies per period and a duty fixed by the state at the switching instant. Over one period the
+    solution is a product of matrix exponentials: the periodic-orbit model (POM) of the article, exact for this circuit.</p>
+  <p class="lead" lang="pt-BR">Duas topologias lineares por período e uma razão cíclica fixada pelo estado no instante de comutação. Num
+    período a solução é um produto de exponenciais de matriz: o modelo de órbita periódica (POM) do artigo, exato para esse circuito.</p>
+  <div class="split l60">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Write the two topologies</b> (article eq. 1), with the duty equation of a comparator-type modulator: the duty is
+          set by the state at the switching instant \(kT + dT\).</p>
+        <p lang="pt-BR"><b>Escreva as duas topologias</b> (eq. 1 do artigo), com a equação de razão cíclica de um modulador do tipo
+          comparador: a razão cíclica é dada pelo estado no instante de comutação \(kT + dT\).</p>
+        <div class="eq">\[ \dot X = \begin{cases} A_1 X + B_1 U, & t \in [kT,\ kT + dT) \\ A_2 X + B_2 U, & t \in [kT + dT,\ (k+1)T) \end{cases} \]
+          \[ F\,X(kT + dT) + g + d = 0 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Integrate each interval exactly</b> and chain them. With \(H_1 = e^{A_1 dT}\), \(H_2 = e^{A_2 (1-d) T}\):</p>
+        <p lang="pt-BR"><b>Integre cada intervalo exatamente</b> e encadeie-os. Com \(H_1 = e^{A_1 dT}\), \(H_2 = e^{A_2 (1-d) T}\):</p>
+        <div class="eq">\[ \begin{aligned} X\big((k+1)T\big) = H_2 H_1\,X(kT) &+ H_2\,(H_1 - I)A_1^{-1}B_1U \\ &+ (H_2 - I)A_2^{-1}B_2U \end{aligned} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The steady state is a fixed point</b> of this map, \(X((k+1)T) = X(kT)\), together with the duty equation: three
+          nonlinear equations in \(X(kT)\) and \(d\) for a second-order circuit, solved by Newton's method. Its transient is the
+          iteration of the map (a Poincaré map).</p>
+        <p lang="pt-BR"><b>O regime é um ponto fixo</b> desse mapa, \(X((k+1)T) = X(kT)\), junto com a equação de razão cíclica: três
+          equações não lineares em \(X(kT)\) e \(d\) para um circuito de segunda ordem, resolvidas pelo método de Newton. O seu transitório
+          é a iteração do mapa (um mapa de Poincaré).</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><b><span lang="en">The project already does this</span><span lang="pt-BR">O projeto já faz isso</span></b>
+        <span lang="en">The GSSAM's exact step (<a href="index.html#sim">GSSAM page, step 6</a>) is the same idea applied to the harmonic
+          model: one matrix exponential per step \(h = T/3\), exact for the (truncated) GSSAM between duty latches.</span>
+        <span lang="pt-BR">O passo exato do GSSAM (<a href="index.html#sim">página do GSSAM, passo 6</a>) é a mesma ideia aplicada ao modelo
+          harmônico: uma exponencial de matriz por passo \(h = T/3\), exata para o GSSAM (truncado) entre as travas de razão cíclica.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== ORDER -->
+<section id="order">
+  <h2><span class="step">2</span><span lang="en">The n-th order averaged model</span><span lang="pt-BR">O modelo médio de ordem n</span></h2>
+  <p class="lead" lang="en">An averaged model is a time-invariant system whose state, after one period, lands where the switched circuit's
+    state lands. How close it lands, in powers of \(T\), is its order.</p>
+  <p class="lead" lang="pt-BR">Um modelo médio é um sistema invariante no tempo cujo estado, após um período, cai onde cai o estado do circuito
+    chaveado. Quão perto ele cai, em potências de \(T\), é a sua ordem.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 3">
+      <div class="st">
+        <p lang="en"><b>Pose the equivalent model</b> (eq. 7) with unknown \(A_e\), \(B_e\), \(F_e\), \(g_e\), independent of the initial
+          state, and an equivalent duty \(d'\):</p>
+        <p lang="pt-BR"><b>Proponha o modelo equivalente</b> (eq. 7) com \(A_e\), \(B_e\), \(F_e\), \(g_e\) desconhecidos, independentes do
+          estado inicial, e uma razão cíclica equivalente \(d'\):</p>
+        <div class="eq">\[ \dot X' = A_e X' + B_e U,\qquad F_e X' + g_e + d' = 0 \]
+        \[ X'(kT) = X(kT) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Define the order</b> (eq. 8): the model is of order \(n\) if, from the same start,</p>
+        <p lang="pt-BR"><b>Defina a ordem</b> (eq. 8): o modelo é de ordem \(n\) se, partindo do mesmo ponto,</p>
+        <div class="eq">\[ X'\big((k+1)T\big) - X\big((k+1)T\big) = o\!\left(T^{\,n+1}\right) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Expand the difference</b> of the two exact solutions, \(P X_0 + Q U\) (eq. 9), in powers of \(T\) (eq. 12):</p>
+        <p lang="pt-BR"><b>Expanda a diferença</b> das duas soluções exatas, \(P X_0 + Q U\) (eq. 9), em potências de \(T\) (eq. 12):</p>
+        <div class="eq">\[ \begin{aligned} P &= \big[A_e - (A_1 d + A_2(1-d))\big]\,T + O(T^2) \\ Q &= \big[B_e - (B_1 d + B_2(1-d))\big]\,T + O(T^2) \end{aligned} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>First order: cancel the \(T\) term.</b> That gives the duty-weighted means, the CSSAM, with \(F_e = F\),
+          \(g_e = g\); its duty is right to zero order only, \(d' = d + O(T)\) (eq. 11).</p>
+        <p lang="pt-BR"><b>Primeira ordem: anule o termo em \(T\).</b> Isso dá as médias ponderadas pela razão cíclica, o CSSAM, com
+          \(F_e = F\), \(g_e = g\); a sua razão cíclica só está certa na ordem zero, \(d' = d + O(T)\) (eq. 11).</p>
+        <div class="eq">\[ \bar A = A_1 d + A_2(1-d),\qquad \bar B = B_1 d + B_2(1-d) \]</div>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><b><span lang="en">Where it ends</span><span lang="pt-BR">Onde isso termina</span></b>
+        <span lang="en">Cancelling every power of \(T\) gives \(A_e = \log(H_2H_1)/T\) (with \(B_e\) from the same logarithm of the
+          augmented matrix): the exact period map of step 1 written as a continuous model. Every finite order is a truncation of that
+          logarithm. This is our reading, not a statement of the article.</span>
+        <span lang="pt-BR">Anular todas as potências de \(T\) dá \(A_e = \log(H_2H_1)/T\) (com \(B_e\) do mesmo logaritmo da matriz
+          aumentada): o mapa exato do período do passo 1 escrito como modelo contínuo. Toda ordem finita é um truncamento desse logaritmo.
+          Esta é a nossa leitura, não uma afirmação do artigo.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== SECOND -->
+<section id="second">
+  <h2><span class="step">3</span><span lang="en">The second-order model (SOSSAM)</span><span lang="pt-BR">O modelo de segunda ordem (SOSSAM)</span></h2>
+  <p class="lead" lang="en">Add a term linear in \(T\) to every coefficient and cancel the \(T^2\) terms. The correction of \(A\) is the
+    commutator of the two topologies: zero if they commute, and it is what the average misses about their order within the period.</p>
+  <p class="lead" lang="pt-BR">Some um termo linear em \(T\) a cada coeficiente e anule os termos em \(T^2\). A correção de \(A\) é o comutador
+    das duas topologias: zero se elas comutam, e é o que a média perde sobre a ordem delas dentro do período.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 7">
+      <div class="st">
+        <p lang="en"><b>Extend each coefficient by one order</b>, with unknowns \(k_A, k_B, k_F, k_g, k_d\) independent of \(X_0\):</p>
+        <p lang="pt-BR"><b>Estenda cada coeficiente em uma ordem</b>, com incógnitas \(k_A, k_B, k_F, k_g, k_d\) independentes de \(X_0\):</p>
+        <div class="eq">\[ A_e = \bar A + k_A T,\quad B_e = \bar B + k_B T,\quad d' = d + k_d T \]
+        \[ F_e = F + k_F T,\quad g_e = g + k_g T \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Collect the \(T^2\) terms</b> of \(P\) and \(Q\) (eq. 13). The cross term of \(H_2H_1\) is the commutator, the
+          second term of the Baker–Campbell–Hausdorff series \(\log(e^Xe^Y) = X + Y + \tfrac12[X,Y] + \dots\) with
+          \(X = A_2(1-d)T\), \(Y = A_1dT\):</p>
+        <p lang="pt-BR"><b>Reúna os termos em \(T^2\)</b> de \(P\) e \(Q\) (eq. 13). O termo cruzado de \(H_2H_1\) é o comutador, o segundo
+          termo da série de Baker–Campbell–Hausdorff \(\log(e^Xe^Y) = X + Y + \tfrac12[X,Y] + \dots\) com \(X = A_2(1-d)T\),
+          \(Y = A_1dT\):</p>
+        <div class="eq">\[ \log(H_2H_1) = \bar A\,T - \frac{A_1A_2 - A_2A_1}{2}\,d(1-d)\,T^2 + O(T^3) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Cancel them</b> with \(k_d = 0\) and the article's eq. 16, the SOSSAM:</p>
+        <p lang="pt-BR"><b>Anule-os</b> com \(k_d = 0\) e a eq. 16 do artigo, o SOSSAM:</p>
+        <div class="eq">\[ \begin{aligned} \dot X' &= \Big[\bar A - \tfrac12(A_1A_2 - A_2A_1)\,d'(1-d')\,T\Big]X' \\
+          &\quad + \Big[\bar B - \tfrac12(A_1B_2 - A_2B_1)\,d'(1-d')\,T\Big]U \\
+          0 &= \big[F - FA_2(1-d')T\big]X' + g - FB_2(1-d')\,U\,T + d' \end{aligned} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Read the result</b> (eq. 15): the state one period later is right to \(O(T^3)\), the duty to \(O(T^2)\). The duty
+          correction \(-FA_2(1-d')T\,X'\) moves the state from \(kT\) toward the switching instant, where the duty equation reads it.</p>
+        <p lang="pt-BR"><b>Leia o resultado</b> (eq. 15): o estado um período depois está certo a menos de \(O(T^3)\), a razão cíclica a menos
+          de \(O(T^2)\). A correção da razão cíclica \(-FA_2(1-d')T\,X'\) leva o estado de \(kT\) em direção ao instante de comutação, onde a
+          equação de razão cíclica o lê.</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout warn"><b><span lang="en">A sign in the text</span><span lang="pt-BR">Um sinal no texto</span></b>
+        <span lang="en">The sentence after eq. 14 sets \(k_A = +\tfrac12(A_1A_2 - A_2A_1)d'(1-d')\); eq. 16 has the minus sign, which is the
+          one that cancels eq. 13 and agrees with the BCH series. With the minus sign the steady states of Table I and the norm ratios of
+          Table II come out exactly (step 4).</span>
+        <span lang="pt-BR">A frase depois da eq. 14 põe \(k_A = +\tfrac12(A_1A_2 - A_2A_1)d'(1-d')\); a eq. 16 tem o sinal de menos, que é o
+          que anula a eq. 13 e concorda com a série BCH. Com o sinal de menos os regimes da Tabela I e as razões de norma da Tabela II saem
+          exatos (passo 4).</span></div>
+      <div class="callout"><b><span lang="en">Same cost as the CSSAM</span><span lang="pt-BR">Mesmo custo do CSSAM</span></b>
+        <span lang="en">Same number of states and the same structure; only the matrices change. The article's Table V: 1.3–4.6 s for CSSAM
+          and SOSSAM, 2.8–10.7 s for the POM (0.1 s of transient).</span>
+        <span lang="pt-BR">Mesmo número de estados e mesma estrutura; só as matrizes mudam. Tabela V do artigo: 1,3–4,6 s para CSSAM e
+          SOSSAM, 2,8–10,7 s para o POM (0,1 s de transitório).</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== REPRO -->
+<section id="repro">
+  <h2><span class="step">4</span><span lang="en">The article's boost, reproduced</span><span lang="pt-BR">O boost do artigo, reproduzido</span> <span class="tag">2026-12-09 · MATLAB</span></h2>
+  <p class="lead" lang="en">The boost of [<a href="#ref3">3</a>]: \(L\) = 50 µH, \(C\) = 4.4 µF, \(V_0\) = 5 V, \(R_T\) = 5 mΩ, \(R_D\) = 10 mΩ,
+    duty equation \(0.3 - 0.4\,i_L + 0.1\,u_c - 2.3\,d = 0\) at the switching instant. POM, CSSAM and SOSSAM steady states computed from
+    the equations above; every value equals the article's Table I to its three digits, and \(\|k_AT\|_2/\|\bar A\|_2\) equals its Table II.</p>
+  <p class="lead" lang="pt-BR">O boost de [<a href="#ref3">3</a>]: \(L\) = 50 µH, \(C\) = 4,4 µF, \(V_0\) = 5 V, \(R_T\) = 5 mΩ,
+    \(R_D\) = 10 mΩ, equação de razão cíclica \(0{,}3 - 0{,}4\,i_L + 0{,}1\,u_c - 2{,}3\,d = 0\) no instante de comutação. Regimes de POM, CSSAM e
+    SOSSAM calculados pelas equações acima; todo valor é igual ao da Tabela I do artigo nos seus três dígitos, e
+    \(\|k_AT\|_2/\|\bar A\|_2\) é igual à sua Tabela II.</p>
+  <div class="card">
+      <table class="coef">
+        <tr><th class="num">R (Ω)</th><th class="num">T (µs)</th><th class="num">\(\rho(\bar A)T\) (SOSSAM d)</th><th class="num">d POM</th><th class="num">d CSSAM</th><th class="num">d SOSSAM</th>
+          <th class="num">\(i_L(kT)\) POM (A)</th><th class="num">\(i_L\) CSSAM</th><th class="num">\(i_L\) SOSSAM</th><th class="num"><span lang="en">orbit mean \(\langle i_L\rangle\)</span><span lang="pt-BR">média da órbita \(\langle i_L\rangle\)</span></th></tr>
+        <tr><td class="num">28</td><td class="num">20</td><td class="num">0.87</td><td class="num">0.313</td><td class="num">0.409</td><td class="num">0.355</td><td class="num">0.054</td><td class="num">0.511</td><td class="num">0.084</td><td class="num">0.373</td></tr>
+        <tr><td class="num">28</td><td class="num">10</td><td class="num">0.43</td><td class="num">0.356</td><td class="num">0.409</td><td class="num">0.368</td><td class="num">0.249</td><td class="num">0.511</td><td class="num">0.266</td><td class="num">0.428</td></tr>
+        <tr><td class="num">28</td><td class="num">5</td><td class="num">0.21</td><td class="num">0.381</td><td class="num">0.409</td><td class="num">0.384</td><td class="num">0.369</td><td class="num">0.511</td><td class="num">0.375</td><td class="num">0.465</td></tr>
+        <tr><td class="num">14</td><td class="num">20</td><td class="num">0.98</td><td class="num">0.251</td><td class="num">0.315</td><td class="num">0.274</td><td class="num">0.368</td><td class="num">0.761</td><td class="num">0.416</td><td class="num">0.629</td></tr>
+        <tr><td class="num">14</td><td class="num">10</td><td class="num">0.48</td><td class="num">0.280</td><td class="num">0.315</td><td class="num">0.287</td><td class="num">0.544</td><td class="num">0.761</td><td class="num">0.562</td><td class="num">0.686</td></tr>
+        <tr><td class="num">14</td><td class="num">5</td><td class="num">0.24</td><td class="num">0.297</td><td class="num">0.315</td><td class="num">0.299</td><td class="num">0.646</td><td class="num">0.761</td><td class="num">0.652</td><td class="num">0.721</td></tr>
+      </table>
+      <p class="muted" lang="en"><code>gssam/tools/sossam_check.m</code> (first table; the widget below runs the same
+        computation). The orbit mean is the exact orbit averaged over one period (trapezoid, 2001 points).</p>
+      <p class="muted" lang="pt-BR"><code>gssam/tools/sossam_check.m</code> (primeira tabela; o widget abaixo faz o mesmo cálculo).
+        A média da órbita é a órbita exata promediada num período (trapézio, 2001 pontos).</p>
+  </div>
+  <div class="grid g2" style="grid-template-columns:1fr 1fr;margin:14px 0">
+      <div class="callout"><b><span lang="en">Where the CSSAM's large errors come from</span><span lang="pt-BR">De onde vêm os erros grandes do CSSAM</span></b>
+        <span lang="en">Two things, neither of them the averaging of the state equation. (a) The table compares a period average with the
+          valley \(i_L(kT)\): at the POM's own duty the CSSAM gives 0.378 A against an orbit mean of 0.373 A (R = 28 Ω, 20 µs), 0.465 against
+          0.465 at 5 µs. (b) The duty equation reads the state at \(kT + dT\), which the CSSAM replaces by the average, so the ripple's
+          effect on the modulator is lost and the duty comes out 0.409 instead of 0.313.</span>
+        <span lang="pt-BR">Duas coisas, nenhuma delas a média da equação de estado. (a) A tabela compara uma média do período com o vale
+          \(i_L(kT)\): na razão cíclica do próprio POM o CSSAM dá 0,378 A contra uma média da órbita de 0,373 A (R = 28 Ω, 20 µs), 0,465
+          contra 0,465 em 5 µs. (b) A equação de razão cíclica lê o estado em \(kT + dT\), que o CSSAM troca pela média, então o efeito do
+          ripple no modulador se perde e a razão cíclica sai 0,409 em vez de 0,313.</span></div>
+      <div class="callout warn"><b><span lang="en">Where the SOSSAM stops</span><span lang="pt-BR">Onde o SOSSAM para</span></b>
+        <span lang="en">At \(\rho(\bar A)T\) ≈ 0.9 (20 µs) the SOSSAM's valley current is still 55 % off (0.084 against 0.054 A): a
+          second-order series in \(T\) needs \(\rho(\bar A)T \ll 1\). At 20 µs, R = 28 Ω, the valley is 54 mA: the circuit is at the edge of
+          DCM, which no model here includes.</span>
+        <span lang="pt-BR">Em \(\rho(\bar A)T\) ≈ 0,9 (20 µs) a corrente de vale do SOSSAM ainda erra 55 % (0,084 contra 0,054 A): uma série de
+          segunda ordem em \(T\) precisa de \(\rho(\bar A)T \ll 1\). Em 20 µs, R = 28 Ω, o vale é 54 mA: o circuito está na beira do DCM, que
+          nenhum modelo aqui inclui.</span></div>
+  </div>
+
+  <div class="card widget" id="sw">
+    <div class="ctl">
+      <label><span lang="en">load</span><span lang="pt-BR">carga</span>
+        <select id="sw-r"><option value="28">R = 28 Ω</option><option value="14">R = 14 Ω</option></select></label>
+      <label><span lang="en">period</span><span lang="pt-BR">período</span> T <input type="range" id="sw-t" min="2" max="25" step="0.5" value="10"> <b id="sw-tv"></b></label>
+    </div>
+    <div class="grid g2" style="grid-template-columns:1fr 1fr;gap:10px">
+      <canvas id="sw-i" style="height:280px" aria-label="Inductor current over two periods: exact orbit and the models' values"></canvas>
+      <canvas id="sw-u" style="height:280px" aria-label="Capacitor voltage over two periods: exact orbit and the models' values"></canvas>
+    </div>
+    <div class="readout">
+      <div>\(\rho(\bar A)T\)<b id="sw-rho"></b></div>
+      <div>d POM / CSSAM / SOSSAM<b id="sw-d"></b></div>
+      <div>\(i_L(kT)\) POM<b id="sw-i0"></b></div>
+      <div><span lang="en">error \(i_L(kT)\) CSSAM / SOSSAM</span><span lang="pt-BR">erro \(i_L(kT)\) CSSAM / SOSSAM</span><b id="sw-ie"></b></div>
+      <div><span lang="en">error \(u_c(kT)\) CSSAM / SOSSAM</span><span lang="pt-BR">erro \(u_c(kT)\) CSSAM / SOSSAM</span><b id="sw-ue"></b></div>
+    </div>
+    <p class="muted" style="margin:8px 0 0"><span lang="en">Steady state of the article's boost for the chosen load and period. Solid: the exact
+      periodic orbit (POM: Newton on \(X(kT)\) and \(d\), matrix exponentials of step 1) over two periods; thin: its period mean. Dashed: the
+      CSSAM's constant state (\(\bar A X + \bar BU = 0\) with the duty equation). Dots at \(kT\): the SOSSAM's state (eq. 16). The SOSSAM
+      targets the dots on the orbit at the period starts, the CSSAM the mean, but with its own (wrong) duty. Errors against the POM. At 5, 10 and 20 µs the
+      readout equals Table I.</span><span lang="pt-BR">Regime do boost do artigo para a carga e o período escolhidos. Cheia: a órbita periódica exata (POM:
+      Newton em \(X(kT)\) e \(d\), exponenciais de matriz do passo 1) em dois períodos; fina: a sua média no período. Tracejada: o estado
+      constante do CSSAM (\(\bar A X + \bar BU = 0\) com a equação de razão cíclica). Pontos em \(kT\): o estado do SOSSAM (eq. 16). O SOSSAM
+      mira os pontos da órbita no início dos períodos, o CSSAM a média, mas com a sua própria razão cíclica (errada). Erros contra o POM. Em 5, 10 e 20 µs a leitura
+      é igual à Tabela I.</span></p>
+  </div>
+</section>
+
+<!-- ===================================================================== COMPARE -->
+<section id="compare">
+  <h2><span lang="en">Comparison with the GSSAM</span><span lang="pt-BR">Comparação com o GSSAM</span></h2>
+  <p class="lead" lang="en">Both improve the averaged model, along different axes. The SOSSAM truncates a series in powers of \(T\) and keeps
+    one value per state: the sample at the period start. The GSSAM (Azer and Emadi [<a href="#ref4">4</a>]; <a href="index.html">GSSAM
+    page</a>) truncates the Fourier series of the waveform and keeps \(2N+1\) coefficients per state: the whole waveform within the period.</p>
+  <p class="lead" lang="pt-BR">Os dois melhoram o modelo médio, em eixos diferentes. O SOSSAM trunca uma série em potências de \(T\) e guarda
+    um valor por estado: a amostra no início do período. O GSSAM (Azer e Emadi [<a href="#ref4">4</a>]; <a href="index.html">página do
+    GSSAM</a>) trunca a série de Fourier da forma de onda e guarda \(2N+1\) coeficientes por estado: a forma de onda inteira dentro do período.</p>
+  <div class="card">
+    <table lang="en">
+      <tr><th></th><th>SOSSAM [1]</th><th><span>GSSAM (project, exact step)</span></th></tr>
+      <tr><td>State</td><td>\(X(kT)\), one value per variable</td><td>Fourier coefficients \(\langle x\rangle_0 \dots \langle x\rangle_N\) of a sliding period; \(x(t)\) rebuilt at any instant</td></tr>
+      <tr><td>Approximation</td><td>series in \(T\), error \(O(T^3)\) per period; needs \(\rho(\bar A)T \ll 1\)</td><td>harmonics truncated at order \(N\) (12 in use); then an exact step for that model</td></tr>
+      <tr><td>Size (our boost)</td><td>4 states, like the CSSAM</td><td>100 states at order 12 (4 at order 0, which is the CSSAM)</td></tr>
+      <tr><td>Ripple</td><td>not modelled (only its effect on \(X(kT)\))</td><td>modelled: \(I_L\) ripple error 0.26 % at order 12</td></tr>
+      <tr><td>Duty</td><td>state-dependent duty equation (analog comparator modulator)</td><td>an input, latched per phase (digital PWM, as in the firmware)</td></tr>
+      <tr><td>Topologies per period</td><td>2 in the derivation; more intervals need the longer BCH series (not in the article)</td><td>any number: the 3 interleaved phases are 3 switching functions</td></tr>
+      <tr><td>Control design</td><td>a small LTI model per duty, sampled-data meaning</td><td>large; the project designs on the averaged model</td></tr>
+      <tr><td>DCM</td><td>no</td><td>no (#1, #2 of the plan)</td></tr>
+    </table>
+    <table lang="pt-BR">
+      <tr><th></th><th>SOSSAM [1]</th><th>GSSAM (projeto, passo exato)</th></tr>
+      <tr><td>Estado</td><td>\(X(kT)\), um valor por variável</td><td>coeficientes de Fourier \(\langle x\rangle_0 \dots \langle x\rangle_N\) de um período deslizante; \(x(t)\) reconstruído em qualquer instante</td></tr>
+      <tr><td>Aproximação</td><td>série em \(T\), erro \(O(T^3)\) por período; precisa de \(\rho(\bar A)T \ll 1\)</td><td>harmônicos truncados na ordem \(N\) (12 em uso); depois um passo exato para esse modelo</td></tr>
+      <tr><td>Tamanho (nosso boost)</td><td>4 estados, como o CSSAM</td><td>100 estados na ordem 12 (4 na ordem 0, que é o CSSAM)</td></tr>
+      <tr><td>Ripple</td><td>não modelado (só o seu efeito em \(X(kT)\))</td><td>modelado: erro de ripple de \(I_L\) 0,26 % na ordem 12</td></tr>
+      <tr><td>Razão cíclica</td><td>equação de razão cíclica dependente do estado (modulador analógico por comparador)</td><td>uma entrada, travada por fase (PWM digital, como no firmware)</td></tr>
+      <tr><td>Topologias por período</td><td>2 na dedução; mais intervalos pedem a série BCH mais longa (fora do artigo)</td><td>qualquer número: as 3 fases intercaladas são 3 funções de chaveamento</td></tr>
+      <tr><td>Projeto de controle</td><td>um modelo LTI pequeno por razão cíclica, com sentido de dados amostrados</td><td>grande; o projeto projeta sobre o modelo médio</td></tr>
+      <tr><td>DCM</td><td>não</td><td>não (#1, #2 do plano)</td></tr>
+    </table>
+  </div>
+
+  <h3 id="ours"><span lang="en">Our converter: how much would the second-order term add?</span><span lang="pt-BR">Nosso conversor: quanto o termo de segunda ordem acrescentaria?</span></h3>
+  <div class="split">
+    <div class="card">
+      <p lang="en">The 3-phase interleaved boost of <code>converter_params("Boost")</code>: \(L\) = 80 µH, \(R_L + R_{on}\) = 0.1001 Ω,
+        \(C_{HV}\) = 12 mF, \(R_{load}\) = 1 Ω, \(V_{LV}\) = 12 V, diode 0.8 V, \(T\) = 50 µs, at the study's two duties. Piecewise-linear
+        phases (no dead time, no gate delay), six intervals per period, steady state of the exact period map against the averaged model
+        (MATLAB, 2026-12-09, <code>gssam/tools/sossam_check.m</code>, second table).</p>
+      <p lang="pt-BR">O boost trifásico intercalado de <code>converter_params("Boost")</code>: \(L\) = 80 µH, \(R_L + R_{on}\) = 0,1001 Ω,
+        \(C_{HV}\) = 12 mF, \(R_{load}\) = 1 Ω, \(V_{LV}\) = 12 V, diodo 0,8 V, \(T\) = 50 µs, nas duas razões cíclicas do estudo. Fases
+        lineares por partes (sem tempo morto, sem atraso de gate), seis intervalos por período, regime do mapa exato do período contra o
+        modelo médio (MATLAB, 09/12/2026, <code>gssam/tools/sossam_check.m</code>, segunda tabela).</p>
+      <table class="coef">
+        <tr><th class="num">d</th><th class="num">\(\rho(\bar A)T\)</th><th class="num">\(\|\log\Phi/T - \bar A\|_2/\|\bar A\|_2\)</th>
+          <th class="num"><span lang="en">CSSAM − orbit mean, \(i_U\) / \(V_{HV}\)</span><span lang="pt-BR">CSSAM − média da órbita, \(i_U\) / \(V_{HV}\)</span></th>
+          <th class="num">\(i_U(kT)\) − <span lang="en">mean</span><span lang="pt-BR">média</span></th></tr>
+        <tr><td class="num">0.383</td><td class="num">0.063</td><td class="num">0.80 %</td><td class="num">−4.8 mA / +0.8 mV</td><td class="num">−1.32 A</td></tr>
+        <tr><td class="num">0.617</td><td class="num">0.063</td><td class="num">1.28 %</td><td class="num">−10 mA / +2.6 mV</td><td class="num">−1.90 A</td></tr>
+      </table>
+      <p class="muted" lang="en">\(\Phi\): the exact period map (product of the six intervals' exponentials). Its logarithm is the
+        infinite-order limit of the series (step 2 callout), so its gap to \(\bar A\) bounds what any finite order can correct; the article's
+        boost at R = 28 Ω, 10 µs gives 1.47 % in the same measure.</p>
+      <p class="muted" lang="pt-BR">\(\Phi\): o mapa exato do período (produto das exponenciais dos seis intervalos). O seu logaritmo é o limite
+        de ordem infinita da série (nota do passo 2), então a sua distância a \(\bar A\) limita o que qualquer ordem finita pode corrigir; o
+        boost do artigo em R = 28 Ω, 10 µs dá 1,47 % na mesma medida.</p>
+    </div>
+    <div>
+      <div class="callout ok"><b><span lang="en">The averaging error is already small</span><span lang="pt-BR">O erro da média já é pequeno</span></b>
+        <span lang="en">Our \(\rho(\bar A)T\) is 0.063, 3–15× smaller than in the article's tests, and the averaged model's steady state is
+          within 10 mA / 2.6 mV of the exact period mean, the size of the GSSAM's DC errors before the step (boost 1.6 mA / 0.28 mV,
+          <a href="index.html#results">GSSAM results</a>). The second-order term has little to fix here.</span>
+        <span lang="pt-BR">O nosso \(\rho(\bar A)T\) é 0,063, 3–15× menor que nos testes do artigo, e o regime do modelo médio fica a 10 mA /
+          2,6 mV da média exata do período, o tamanho dos erros CC do GSSAM antes do degrau (boost 1,6 mA / 0,28 mV,
+          <a href="index.html#results">resultados do GSSAM</a>). O termo de segunda ordem tem pouco a corrigir aqui.</span></div>
+      <div class="callout"><b><span lang="en">The difference is the ripple</span><span lang="pt-BR">A diferença é o ripple</span></b>
+        <span lang="en">Phase U's sample at the period start sits 1.3–1.9 A below its mean: that is what the SOSSAM would follow and the
+          CSSAM would not. The GSSAM rebuilds the whole ripple (0.26 % error), so it gives \(x(kT)\), \(x(kT + dT)\) or any ADC sampling
+          instant, which a period-start model cannot.</span>
+        <span lang="pt-BR">A amostra da fase U no início do período fica 1,3–1,9 A abaixo da sua média: é isso que o SOSSAM seguiria e o
+          CSSAM não. O GSSAM reconstrói o ripple inteiro (erro de 0,26 %), então dá \(x(kT)\), \(x(kT + dT)\) ou qualquer instante de
+          amostragem do ADC, o que um modelo de início de período não dá.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== DCM -->
+<section id="dcm">
+  <h2><span lang="en">And DCM?</span><span lang="pt-BR">E o DCM?</span></h2>
+  <div class="split">
+    <div class="card">
+      <p lang="en">In DCM a third topology \(A_3\) (inductor current zero, diode off) holds for a time \(d_2T\) that ends the current's fall,
+        so \(d_2\) depends on the state each period. The SOSSAM route would need (a) the three-factor product
+        \(e^{A_3(1-d-d_2)T}e^{A_2d_2T}e^{A_1dT}\) expanded to second order, with commutators of every pair, and (b) a constraint for \(d_2\)
+        (the current reaching zero), which makes the matrices depend on the state, so the model is no longer linear for a given duty. The
+        article does neither. For the project's DCM study (#2) the article brings no method beyond what the plan already lists: a third
+        interval with \(d_2\) found each period. The exact period-map counterpart for DCM is in Fang [<a href="#ref5">5</a>], and the
+        classic averaged \(d_2\) relations in Ćuk and Middlebrook [<a href="#ref6">6</a>] and the review of Mao et al.
+        [<a href="#ref7">7</a>].</p>
+      <p lang="pt-BR">No DCM uma terceira topologia \(A_3\) (corrente do indutor nula, diodo bloqueado) vale por um tempo \(d_2T\) que encerra
+        a descida da corrente, então \(d_2\) depende do estado a cada período. O caminho do SOSSAM exigiria (a) o produto de três fatores
+        \(e^{A_3(1-d-d_2)T}e^{A_2d_2T}e^{A_1dT}\) expandido até a segunda ordem, com comutadores de cada par, e (b) uma restrição para \(d_2\)
+        (a corrente chegando a zero), que faz as matrizes dependerem do estado, então o modelo deixa de ser linear para uma razão cíclica
+        dada. O artigo não faz nenhum dos dois. Para o estudo de DCM do projeto (#2) o artigo não traz método além do que o plano já lista:
+        um terceiro intervalo com \(d_2\) achado a cada período. A contraparte de mapa exato do período para o DCM está em Fang
+        [<a href="#ref5">5</a>], e as relações médias clássicas de \(d_2\) em Ćuk e Middlebrook [<a href="#ref6">6</a>] e na revisão de Mao
+        et al. [<a href="#ref7">7</a>].</p>
+    </div>
+    <div>
+      <div class="callout warn"><b><span lang="en">Not checked</span><span lang="pt-BR">Não verificado</span></b>
+        <span lang="en">No DCM version of the SOSSAM was built or run here; the paragraph says what its derivation would need, not how well it
+          would work.</span>
+        <span lang="pt-BR">Nenhuma versão DCM do SOSSAM foi montada ou rodada aqui; o parágrafo diz o que a sua dedução exigiria, não quão bem
+          ela funcionaria.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== VERDICT -->
+<section id="verdict">
+  <h2><span lang="en">Verdict</span><span lang="pt-BR">Conclusão</span></h2>
+  <div class="grid g2" style="grid-template-columns:1fr 1fr">
+    <div class="callout"><b><span lang="en">What the SOSSAM is good for</span><span lang="pt-BR">Para que o SOSSAM serve</span></b>
+      <span lang="en">A small, linear, \(T\)-aware model of the period-start samples, for converters with a comparator modulator and
+        \(\rho(\bar A)T\) up to about 0.2–0.5 (valley-current errors of 1–7 % there, step 4): the article's single-leg boost and inverters. It is cheap and keeps the CSSAM's structure for
+        control design.</span>
+      <span lang="pt-BR">Um modelo pequeno, linear, sensível a \(T\), das amostras de início de período, para conversores com modulador por
+        comparador e \(\rho(\bar A)T\) até uns 0,2–0,5 (erros de 1–7 % na corrente de vale ali, passo 4): o boost de uma perna e os inversores do artigo. É barato e mantém a estrutura do CSSAM
+        para o projeto de controle.</span></div>
+    <div class="callout warn"><b><span lang="en">Why not for this project</span><span lang="pt-BR">Por que não para este projeto</span></b>
+      <span lang="en">Our duty is a latched digital input, not a state-dependent comparator; our \(\rho(\bar A)T\) is 0.063, where the averaged
+        model is already within 10 mA of the exact mean; the GSSAM's exact step already uses the exact exponential that the series
+        approximates; and the article does not cover DCM. If a sampled-data control model is ever needed, the exact period map \(\Phi\) costs
+        one matrix exponential and has no truncation.</span>
+      <span lang="pt-BR">A nossa razão cíclica é uma entrada digital travada, não um comparador dependente do estado; o nosso
+        \(\rho(\bar A)T\) é 0,063, onde o modelo médio já fica a 10 mA da média exata; o passo exato do GSSAM já usa a exponencial exata que a
+        série aproxima; e o artigo não cobre DCM. Se um dia for preciso um modelo de controle de dados amostrados, o mapa exato do período
+        \(\Phi\) custa uma exponencial de matriz e não tem truncamento.</span></div>
+  </div>
+</section>
+
+<section id="files">
+  <h2><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></h2>
+  <div class="card"><table>
+    <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+    <tr><td><code>Artigos/Second-order Extended State-space Model of Switching Converters.pdf</code></td><td><span lang="en">the article (local only, see <code>Artigos/README.md</code>)</span><span lang="pt-BR">o artigo (só local, ver <code>Artigos/README.md</code>)</span></td></tr>
+    <tr><td><code>gssam/tools/sossam_check.m</code></td><td><span lang="en">the numbers of steps 4 and <a href="#ours">Our converter</a>: <code>[article, ours] = sossam_check()</code></span><span lang="pt-BR">os números do passo 4 e de <a href="#ours">Nosso conversor</a>: <code>[article, ours] = sossam_check()</code></span></td></tr>
+    <tr><td><code>common/converter_params.m</code></td><td><span lang="en">our boost's values used in <a href="#ours">Our converter</a></span><span lang="pt-BR">os valores do nosso boost usados em <a href="#ours">Nosso conversor</a></span></td></tr>
+    <tr><td><code>gssam/docs/sossam.html</code></td><td><span lang="en">this page; its widget reproduces the article's Table I</span><span lang="pt-BR">esta página; o seu widget reproduz a Tabela I do artigo</span></td></tr>
+  </table></div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">R. Huang, F. Ma, G. Wang, R. Xiao, <i>Second-order Extended State-space Model of Switching Converters</i>, CSEE Journal of Power and Energy Systems 11(5), 2314–2324, 2025. <a href="https://doi.org/10.17775/CSEEJPES.2021.07070">doi:10.17775/CSEEJPES.2021.07070</a></li>
+      <li id="ref2">R. D. Middlebrook, S. Ćuk, <i>A general unified approach to modelling switching-converter power stages</i>, IEEE PESC 1976, 18–34.</li>
+      <li id="ref3">B. Lehman, R. M. Bass, <i>Switching frequency dependent averaged models for PWM DC-DC converters</i>, IEEE Trans. Power Electronics 11(1), 89–98, 1996.</li>
+      <li id="ref4">P. Azer, A. Emadi, <i>Generalized State Space Average Model for Multi-Phase Interleaved Buck, Boost and Buck-Boost DC-DC Converters: Transient, Steady-State and Switching Dynamics</i>, IEEE Access 8, 77735–77745, 2020. <a href="https://doi.org/10.1109/ACCESS.2020.2987277">doi:10.1109/ACCESS.2020.2987277</a></li>
+      <li id="ref5">C.-C. Fang, <i>Discrete-Time Poles and Dynamics of Discontinuous Mode Boost and Buck Converters Under Various Control Schemes</i>, 2012 (rev. 2024). <a href="https://arxiv.org/abs/1211.4415">arXiv:1211.4415</a></li>
+      <li id="ref6">S. Ćuk, R. D. Middlebrook, <i>A General Unified Approach to Modelling Switching DC-to-DC Converters in Discontinuous Conduction Mode</i>, IEEE PESC 1977. <a href="https://authors.library.caltech.edu/records/2ha1v-m0h85">Caltech</a></li>
+      <li id="ref7">Y.-J. Mao, C.-S. Lam, S.-W. Sin, M.-C. Wong, R. P. Martins, <i>Review and Selection Strategy for High-Accuracy Modeling of PWM Converters in DCM</i>, J. Electrical and Computer Engineering 2018, 3901693. <a href="https://doi.org/10.1155/2018/3901693">doi:10.1155/2018/3901693</a></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+
+<script>
+// Article's boost (Huang et al., Lehman & Bass): POM (exact orbit), CSSAM and SOSSAM steady states, as in section 4.
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const pt = () => document.documentElement.dataset.lang === 'pt';
+  const fmt = (v, n) => { const s = v.toFixed(n); return pt() ? s.replace('.', ',') : s; };
+  const L = 50e-6, C = 4.4e-6, RT = 0.005, RD = 0.01, V0 = 5, F = [0.4 / 2.3, -0.1 / 2.3], g = -0.3 / 2.3;
+  // small dense matrix helpers (arrays of rows)
+  const mul = (A, B) => A.map(r => B[0].map((_, j) => r.reduce((s, a, k) => s + a * B[k][j], 0)));
+  const add = (A, B, b = 1) => A.map((r, i) => r.map((a, j) => a + b * B[i][j]));
+  const scl = (A, s) => A.map(r => r.map(a => a * s));
+  const eye = n => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => +(i === j)));
+  function expm(A) {                       // scaling and squaring + Taylor (3x3 here)
+    const nrm = Math.max(...A.map(r => r.reduce((s, a) => s + Math.abs(a), 0)));
+    const s = Math.max(0, Math.ceil(Math.log2(nrm / 0.25))); const B = scl(A, 2 ** -s);
+    let E = eye(A.length), P = eye(A.length);
+    for (let k = 1; k <= 18; k++) { P = scl(mul(P, B), 1 / k); E = add(E, P); }
+    for (let k = 0; k < s; k++) E = mul(E, E);
+    return E;
+  }
+  const solve2 = (M, b) => { const det = M[0][0] * M[1][1] - M[0][1] * M[1][0];
+    return [(b[0] * M[1][1] - M[0][1] * b[1]) / det, (M[0][0] * b[1] - b[0] * M[1][0]) / det]; };
+  function model(R) {
+    const A1 = [[-RT / L, 0], [0, -1 / (R * C)]], A2 = [[-RD / L, -1 / L], [1 / C, -1 / (R * C)]], B1 = [1 / L, 0], B2 = [1 / L, 0];
+    const aug = (A, B) => [[A[0][0], A[0][1], B[0] * V0], [A[1][0], A[1][1], B[1] * V0], [0, 0, 0]];
+    return { A1, A2, B1, B2, M1: aug(A1, B1), M2: aug(A2, B2) };
+  }
+  const xat = (m, X0, d, t, T) => { const z = [[X0[0]], [X0[1]], [1]];
+    if (t <= d * T) return mul(expm(scl(m.M1, t)), z).map(r => r[0]);
+    const z1 = mul(expm(scl(m.M1, d * T)), z); return mul(expm(scl(m.M2, t - d * T)), z1).map(r => r[0]); };
+  function pom(m, T, z0) {                 // Newton on [iL, uc, d]
+    const res = z => { const X = [z[0], z[1]], xd = xat(m, X, z[2], z[2] * T, T), xT = xat(m, X, z[2], T, T);
+      return [xT[0] - X[0], xT[1] - X[1], F[0] * xd[0] + F[1] * xd[1] + g + z[2]]; };
+    let z = z0.slice();
+    for (let it = 0; it < 40; it++) {
+      const r = res(z); if (Math.hypot(...r) < 1e-12) break;
+      const J = [[], [], []];
+      for (let j = 0; j < 3; j++) { const dz = 1e-7 * Math.max(1, Math.abs(z[j])), zz = z.slice(); zz[j] += dz;
+        const rr = res(zz); for (let i = 0; i < 3; i++) J[i][j] = (rr[i] - r[i]) / dz; }
+      // 3x3 solve (Cramer)
+      const det3 = M => M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0]) + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+      const D = det3(J); const dx = [0, 1, 2].map(k => det3(J.map((row, i) => row.map((a, j) => j === k ? r[i] : a))) / D);
+      z = z.map((v, i) => v - dx[i]);
+    }
+    return z;
+  }
+  function avgSS(m, d, T, second) {        // CSSAM (second = false) or SOSSAM state for duty d
+    const { A1, A2, B1, B2 } = m; let A = add(scl(A1, d), scl(A2, 1 - d)), B = [B1[0] * d + B2[0] * (1 - d), B1[1] * d + B2[1] * (1 - d)];
+    if (second) { const c = d * (1 - d) * T / 2, K = add(mul(A1, A2), mul(A2, A1), -1); A = add(A, K, -c);
+      const kb = [A1[0][0] * B2[0] + A1[0][1] * B2[1] - A2[0][0] * B1[0] - A2[0][1] * B1[1], A1[1][0] * B2[0] + A1[1][1] * B2[1] - A2[1][0] * B1[0] - A2[1][1] * B1[1]];
+      B = [B[0] - c * kb[0], B[1] - c * kb[1]]; }
+    return solve2(A, [-B[0] * V0, -B[1] * V0]);
+  }
+  function dutyRes(m, d, T, second) {
+    const X = avgSS(m, d, T, second);
+    if (!second) return F[0] * X[0] + F[1] * X[1] + g + d;
+    const FA2 = [F[0] * m.A2[0][0] + F[1] * m.A2[1][0], F[0] * m.A2[0][1] + F[1] * m.A2[1][1]], FB2 = F[0] * m.B2[0] + F[1] * m.B2[1];
+    return (F[0] - FA2[0] * (1 - d) * T) * X[0] + (F[1] - FA2[1] * (1 - d) * T) * X[1] + g - FB2 * (1 - d) * V0 * T + d;
+  }
+  function solveDuty(m, T, second) {       // secant from 0.4 (MATLAB fzero start)
+    let a = 0.4, b = 0.41, fa = dutyRes(m, a, T, second), fb = dutyRes(m, b, T, second);
+    for (let i = 0; i < 60 && Math.abs(fb) > 1e-14; i++) { const c = b - fb * (b - a) / (fb - fa); a = b; fa = fb; b = c; fb = dutyRes(m, b, T, second); }
+    return b;
+  }
+  function setup(cv) { const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    c.font = '12px system-ui, sans-serif'; return [c, W, H]; }
+  function plot(cv, k, unit, label, orbit, mean, cs, so, ndig) {
+    const [c, W, H] = setup(cv), Lm = 52, Rm = 12, Tm = 22, Bm = 26;
+    const vals = orbit.map(p => p[1]).concat([mean, cs, so]); let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = 0.08 * (hi - lo || 1); lo -= pad; hi += pad;
+    const x = t => Lm + (W - Lm - Rm) * t / 2, y = v => Tm + (H - Tm - Bm) * (hi - v) / (hi - lo);
+    const muted = css('--muted'), line = css('--line'), acc = css('--accent'), txt = css('--text'), org = css('--amber'), grn = css('--green');
+    c.strokeStyle = line; c.fillStyle = muted; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
+    for (let j = 0; j <= 4; j++) { const v = lo + (hi - lo) * j / 4; c.beginPath(); c.moveTo(Lm, y(v)); c.lineTo(W - Rm, y(v)); c.stroke(); c.fillText(fmt(v, ndig) + ' ' + unit, Lm - 4, y(v)); }
+    c.textAlign = 'center'; c.textBaseline = 'top'; ['0', 'T', '2T'].forEach((s, i) => c.fillText(s, x(i), H - Bm + 6));
+    c.textAlign = 'left'; c.fillText(label, Lm + 4, 4);
+    c.strokeStyle = txt; c.lineWidth = 2; c.beginPath(); orbit.forEach((p, i) => i ? c.lineTo(x(p[0]), y(p[1])) : c.moveTo(x(p[0]), y(p[1]))); c.stroke();
+    c.strokeStyle = muted; c.lineWidth = 1; c.beginPath(); c.moveTo(x(0), y(mean)); c.lineTo(x(2), y(mean)); c.stroke();
+    c.strokeStyle = org; c.lineWidth = 2; c.setLineDash([6, 4]); c.beginPath(); c.moveTo(x(0), y(cs)); c.lineTo(x(2), y(cs)); c.stroke(); c.setLineDash([]);
+    c.fillStyle = acc; [0, 1, 2].forEach(t => { c.beginPath(); c.arc(x(t), y(so), 5, 0, 7); c.fill(); });
+    // legend
+    const items = [['POM', txt, 'l'], [pt() ? 'média' : 'mean', muted, 'l'], ['CSSAM', org, 'd'], ['SOSSAM', acc, 'o']];
+    let lx = W - Rm - 310; c.textBaseline = 'middle';
+    items.forEach(([n, col, kind]) => { c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 2;
+      if (kind === 'o') { c.beginPath(); c.arc(lx + 9, 10, 4, 0, 7); c.fill(); }
+      else { c.setLineDash(kind === 'd' ? [5, 3] : []); c.beginPath(); c.moveTo(lx, 10); c.lineTo(lx + 18, 10); c.stroke(); c.setLineDash([]); }
+      c.fillStyle = muted; c.fillText(n, lx + 22, 10); lx += 78; });
+  }
+  function draw() {
+    const R = +$('sw-r').value, T = +$('sw-t').value * 1e-6, m = model(R);
+    const dc = solveDuty(m, T, false), Xc = avgSS(m, dc, T, false), ds = solveDuty(m, T, true), Xs = avgSS(m, ds, T, true);
+    const z = pom(m, T, [Xs[0], Xs[1], ds]), X0 = [z[0], z[1]], dp = z[2];
+    const n = 200, orbit = []; let si = 0, su = 0;
+    for (let k = 0; k <= n; k++) { const t = k / n, x = xat(m, X0, dp, t * T, T); orbit.push([t, x]); if (k < n) { si += x[0]; su += x[1]; } }
+    const full = orbit.concat(orbit.slice(1).map(p => [p[0] + 1, p[1]]));
+    const A = add(scl(m.A1, ds), scl(m.A2, 1 - ds)), tr = A[0][0] + A[1][1], det = A[0][0] * A[1][1] - A[0][1] * A[1][0];
+    const disc = tr * tr / 4 - det, rho = disc < 0 ? Math.sqrt(det) : Math.max(Math.abs(tr / 2 + Math.sqrt(disc)), Math.abs(tr / 2 - Math.sqrt(disc)));
+    $('sw-tv').textContent = fmt(T * 1e6, 1) + ' µs';
+    $('sw-rho').textContent = fmt(rho * T, 2);
+    $('sw-d').textContent = [dp, dc, ds].map(v => fmt(v, 3)).join(' / ');
+    $('sw-i0').textContent = fmt(X0[0], 3) + ' A';
+    const pe = (a, b) => fmt(100 * (a - b) / Math.abs(b), 1) + ' %';
+    $('sw-ie').textContent = pe(Xc[0], X0[0]) + ' / ' + pe(Xs[0], X0[0]);
+    $('sw-ue').textContent = pe(Xc[1], X0[1]) + ' / ' + pe(Xs[1], X0[1]);
+    plot($('sw-i'), 0, 'A', 'i_L', full.map(p => [p[0], p[1][0]]), si / n, Xc[0], Xs[0], 2);
+    plot($('sw-u'), 1, 'V', 'u_c', full.map(p => [p[0], p[1][1]]), su / n, Xc[1], Xs[1], 2);
+  }
+  ready(() => {
+    ['sw-r', 'sw-t'].forEach(id => $(id).addEventListener('input', draw));
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
+</body>
+</html>
