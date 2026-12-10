@@ -77,8 +77,8 @@ will rewrite it later (#20).
   (DMA 0.02 A on DC; the PI 0.02 A either way); cause not checked (findings: Control page tests 2026-12-09)
 - [ ] #26 Model-free law: discrete-time inversion over the hold (as FL discrete) would remove most of its overshoot
   (findings: Model-free law worse at the shared 32.5 V point); a law change, user's decision
-- [ ] #27 `runChecks(currentProject)` fails AllFilesUnderSourceControlInProject on `observers/docs/img/obs_*.png`
-  (since commit 87dba03, not fixed)
+- [x] #27 `runChecks(currentProject)` fails AllFilesUnderSourceControlInProject on `observers/docs/img/obs_*.png`
+  (since commit 87dba03; fixed 2026-12-10: the 69 PNGs added to the project, runChecks 11/11)
 - **Status:** pending
 
 ### Phase 6: converter_control folder cleanup (asked 2026-12-05)
@@ -267,8 +267,11 @@ Compile-time settings, scales, period ticks: a header message at start / on requ
 - [x] #45 Firmware PI start kept unloaded (user); strict anti-windup limits fixed in both codes (conditional
   integration); firmware complementary PI sign fixed (2026-12-10)
 - [x] #46 `ControllerCode="Firmware"` on every plant: `control_task.m` dispatches on `ctrl.code` (2026-12-10)
-- [ ] #47 FL settles ~1 A under the reference in both codes (Boost, Bidirectional, CasADi, 80 ms): check
-- **Status:** in progress (#37, #47 open; bench run of #33-#42 pending)
+- [x] #48 Code comparison on every plant (CasADi, GSSAM_expint, Simscape, SPS x 3 converters x open / PI / FL);
+  firmware estimator start fixed (KF from the first measurement, ID / integral skip the first period) (2026-12-10)
+- [ ] #47 FL poorly damped at 1 kHz in both codes (wanders ±2 A about the reference with noise, 0.9 A swing
+  without; FL + plant ID unstable): gains / design check
+- **Status:** in progress (#37, #47 open; bench run of #33-#42 pending; docs of #44-#48 done)
 
 ## Key Questions
 

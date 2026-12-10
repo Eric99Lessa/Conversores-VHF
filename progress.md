@@ -569,3 +569,14 @@ appended at the end, oldest first.
   `control_task.m` calls the firmware MEX when `ctrl.code = 1` (Controller block via coder.extrinsic), so
   `simulate_converter(..., ControllerCode="Firmware")` runs on every plant. Boost PI CasADi 8.02 / 8.04 A, GSSAM same
   steady state; Bidirectional PI 8.02 / 8.04 A. xtensa-gcc clean (14 variants). #47 (FL offset) opened.
+- 2026-12-10: committed 4e88801. #48 code comparison control_task.m vs firmware C on CasADi, GSSAM_expint,
+  Simscape, SPS (3 converters, open / PI / FL; ID on CasADi): open loop and PI match everywhere (Bidirectional open
+  loop on switching plants: the simulation's dead-time compensation); FL laws identical to 1e-7. Firmware fix: the
+  estimator start (KF from the first measurement, ID and integral skip the first period); ID then matches to 4e-4.
+  #47 rewritten: FL poorly damped at 1 kHz, not an offset.
+- 2026-12-10: docs for #44-#48: control page (`converter_control/docs`) section "The firmware's C code in the
+  simulation" (comparison table on 4 plants), section 6 cards updated (conditional anti-windup; bumpless start
+  simulation only; first period only initializes the observer), files table; project page: `ControllerCode` and
+  roadmap row; READMEs point to `control_step.c`. Learnings: CLAUDE.md (integrator start / anti-windup convention,
+  firmware core in the simulation), findings.md (how to compare the two codes). 69 `observers/docs/img` PNGs added
+  to the project: runChecks 11/11. Pages rendered in headless Chrome (EN light, PT dark).

@@ -48,6 +48,7 @@ typedef struct
     float err_I[PHASES_COUNT], err_I_ant[PHASES_COUNT], int_err_I[PHASES_COUNT];
     float err_V_ant, int_err_V;
     float IL_ref;                  // reference used by the last step
+    bool started;                  // false until the first step is done
 } control_state_t;
 
 void control_params_default(control_params_t *p);

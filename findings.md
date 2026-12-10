@@ -192,7 +192,7 @@ Comparison (Boost, LV DC, HV 5 Ohm, Kalman, CasADi, 80 ms, reference 9.26 -> 8 A
 - Open loop: plant current within 1.2e-6 A; estimates within 0.012 (IL, V) / 0.04 A (I_HV) after 10 periods,
   the start differs (the first KF steps), 1e-7 after 200 periods (step-level test, random measurements).
 - Feedback linearization (Kp_i 440, Ki_i 9.87e4): IL 6.9 (MATLAB) vs 7.0 A (firmware), duty 0.272 / 0.278.
-  Both settle ~1 A below the 8 A reference: same in both codes, not from the port (not investigated).
+  Both settle ~1 A below the 8 A reference: same in both codes, not from the port (later: not an offset, see #47).
 - PI (Kp_i 6.3e-4, Ki_i 0.04): MATLAB 9.17 A (duty 0.38), firmware 3.75 A (duty 0.018). Not a port error: the
   firmware has **no bumpless start** (duty 0, integrators 0 at boot and when the mode switches from open loop,
   the integrator does not run in open loop), and `duty_in_range` is strict (`d > DUTY_MIN`), so at duty 0 the
@@ -212,19 +212,71 @@ User: keep the firmware's start (duty 0, integrator 0: no preload, as on the ben
   where raising d_top lowers IL). No other strict limit comparison in the firmware or `control_task.m`.
 - Similar sign bug: the firmware's complementary PI wrote `duty_top = u` (positive feedback); now `1 - u`, as
   `control_task`. (Unnoticed so far because Kp_pi there is 3.8e-6.)
-- Not changed, start differences kept as real: the firmware's KF starts at x = 0 (`control_task` at the first
-  measurement): a few ms of estimate transient.
+- The firmware's KF started at x = 0 (`control_task` at the first measurement): changed the same day, see
+  *Code comparison on every plant* (it steered the identification).
 - #46: `control_task.m` dispatches on `ctrl.code` (coder.extrinsic in the Controller block); no `.slx` change.
   GSSAM_expint Boost PI: steady state 8.03 / 8.04 / 7.96 (firmware) vs 7.99 / 8.05 / 8.06 A; the start differs
   (plant at the d0 = 0.38 steady state, firmware at duty 0: IL swings to -22.5 A in the GSSAM, below the zero
   current a diode boost can't reach, #1). FL in both codes settles ~1 A under the reference (Boost 6.9 / 7.0,
-  Bidirectional 6.4 / 7.1 A with ref 8): shared by both codes, not investigated.
+  Bidirectional 6.4 / 7.1 A with ref 8): shared by both codes (later: a poorly damped loop, not an offset, #47).
+
+### Code comparison on every plant (2026-12-10)
+
+`control_task.m` vs the firmware C code (`ControllerCode`), 80 ms, reference at 85 % of the open-loop current at
+20 ms (Boost / Bidirectional 7.9 A, Buck 1.1 A), PI gains 180 Hz / -60 deg, FL pole placement (ts 20 ms, zeta 0.7),
+Kalman observer, load ID Adam in both. Mean phase current over the last 20 ms, MATLAB / firmware [A]:
+
+| Plant | Converter | Open | PI | FL |
+|---|---|---|---|---|
+| CasADi | Boost | 9.264 / 9.264 | 7.948 / 7.923 | 6.758 / 6.817 |
+| CasADi | Buck | 1.323 / 1.323 | 1.127 / 1.110 | 1.647 / 1.214 |
+| CasADi | Bidirectional | 9.264 / 9.264 | 7.947 / 7.923 | 6.238 / 6.800 |
+| GSSAM_expint | Boost | 9.268 / 9.268 | 7.937 / 7.913 | 6.592 / 6.737 |
+| GSSAM_expint | Buck | 1.323 / 1.323 | 1.130 / 1.116 | 0.525 / 0.980 |
+| GSSAM_expint | Bidirectional | 9.268 / 9.268 | 7.936 / 7.913 | 5.953 / 6.544 |
+| Simscape | Boost | 9.269 / 9.271 | 7.936 / 7.896 | 6.598 / 6.748 |
+| Simscape | Buck | 1.326 / 1.326 | 1.126 / 1.068 | 0.668 / 0.988 |
+| Simscape | Bidirectional | 9.268 / 8.229 | 7.935 / 7.902 | 5.961 / 6.799 |
+| SPS | Boost | 9.269 / 9.270 | 7.936 / 7.893 | - |
+| SPS | Buck | 1.329 / 1.329 | 1.127 / 1.069 | - |
+| SPS | Bidirectional | 9.270 / 8.230 | 7.934 / 7.899 | - |
+
+- Open loop identical (CasADi / GSSAM within 1e-6 A) except Bidirectional on the switching plants: the
+  simulation's dead-time compensation (complementary gating on Simscape / SPS only, `simulate_converter`
+  t_dead), which the firmware does not have (convention). PI: same steady state everywhere (within 0.06 A).
+- FL: the laws are the same (the firmware's duty rebuilt by `control_task`'s FL formulas from its own telemetry:
+  within 1e-7 in the three modes) and without noise Boost / Buck FL agree to 1e-5 A once settled; the FL rows
+  differ because the FL loop is poorly damped at 1 kHz (#47) and the two codes start differently (bumpless
+  preload vs duty 0).
+- Firmware fix found here: the estimator start. The firmware's KF started at x = 0 (first derivative ~z/Ts) and
+  the identification took its first Adam step on that; with beta1 = 0.94 it set the direction for many steps
+  (Boost R_L went down to 0.057 while the simulation's went up to 0.126). Now as `control_task`: the prediction
+  starts at the first measurement, identification and integration skip the first period (`s->started`). After
+  it, open loop with plant + load ID: theta within 4e-4, estimates within 5e-6 in the three converters.
+- Load ID (both codes): IDC ~15 A (Boost) / 3.6 A (Buck) for a pure resistor after 80 ms (still converging).
+- FL + plant ID unstable in both codes (R_L, VD at their lower bounds, Boost IL 2.6 A at 80 ms in MATLAB).
+
+#47 (FL "offset"): not an offset: the FL current wanders about the reference (Boost CasADi 9.5 -> 6.2 -> 8.7 ->
+5.5 -> 6.5 A over 300 ms with ADC noise; without noise still 9.56 A against 7.9 at 150 ms, swing 0.9 A); the
+estimate follows the plant current. Poorly damped FL loop at 1 kHz with these gains (Kp 400, Ki 8.16e4).
+
+How to compare the two controller codes (learned in #44-#48):
+- Same law check, independent of the trajectory: rebuild the firmware's duty from its own telemetry (`tv`:
+  estimates, theta, integral) with `control_task.m`'s formulas; a closed-loop difference alone does not tell a
+  port bug from a different start on a poorly damped loop.
+- Remove the noise (`p.adc_noise_counts = 0`) to separate code differences from noise-driven wander.
+- Compare open loop with identification on first: it checks the observer and the identification without the
+  loop's feedback, and it is what exposed the estimator-start bug.
+- Gains: pass designed gains (`current_control_gains`) explicitly; `controller_settings` leaves them at 0.
+- The MEX keeps state in C statics: `clear firmware_control_task` before each run (`simulate_converter` does it;
+  a `SimulationInputOnly` caller must). `build_firmware_control` rebuilds when any source or header is newer.
+- Pass MEX commands as char (`'step'`), not string.
+- The Buck has no steady state at the Boost's 8 A per phase: take the reference relative to the open-loop current.
 
 ## Untested changes
 
-- `ControllerCode="Firmware"` on the Simscape / SPS plants (only the GSSAM_expint and CasADi were run), on Buck
-  (MEX built, not simulated), with load / plant ID on, and with `SimulationInputOnly` (the caller must
-  `clear firmware_control_task` before each sim).
+- `ControllerCode="Firmware"` with `SimulationInputOnly` (the caller must `clear firmware_control_task` before
+  each sim); AC sources (generator, variac) and the ZIP load; DMA sampling (refused by the firmware wrapper).
 
 - Firmware: `control_step` split (2026-12-10) is xtensa-gcc clean in 14 variants and runs as the MEX (Boost);
   not run on the ESP32: check on the bench that control_task's timing (t_exec_us) did not grow (the state is a

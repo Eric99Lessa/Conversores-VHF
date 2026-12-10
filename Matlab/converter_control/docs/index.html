@@ -26,11 +26,11 @@
   <div class="wrap">
     <h1><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></h1>
     <p lang="en">The current-control laws of the interleaved converter, as the firmware's control task runs them
-      (<code>Firmware/main/control.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>). This page
+      (<code>Firmware/main/control_step.c</code>) and as the simulation reproduces it (<code>controller/control_task.m</code>). This page
       derives each law from the averaged model of one leg, shows how the gains are chosen, and compares the laws in closed loop
       with three sources.</p>
     <p lang="pt-BR">As leis de controle de corrente do conversor intercalado, como a tarefa de controle do firmware as executa
-      (<code>Firmware/main/control.c</code>) e como a simulação a reproduz (<code>controller/control_task.m</code>). Esta página
+      (<code>Firmware/main/control_step.c</code>) e como a simulação a reproduz (<code>controller/control_task.m</code>). Esta página
       deduz cada lei a partir do modelo médio de um braço, mostra como os ganhos são escolhidos e compara as leis em malha fechada
       com três fontes.</p>
     <div class="stats">
@@ -57,6 +57,7 @@
   <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=dc]').click()"><span lang="en">DC source</span><span lang="pt-BR">Fonte CC</span></a>
   <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=generator]').click()"><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></a>
   <a href="#tests" class="sub" onclick="document.querySelector('#ct-src [data-value=variac]').click()"><span lang="en">Variac</span><span lang="pt-BR">Variac</span></a>
+  <a href="#fwcode"><span lang="en">Firmware C code</span><span lang="pt-BR">Código C do firmware</span></a>
   <a href="#simulink"><span lang="en">Simulink model</span><span lang="pt-BR">Modelo Simulink</span></a>
   <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
   <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
@@ -535,12 +536,20 @@
   <div class="grid g2" style="grid-template-columns:1fr 1fr">
     <div class="card">
       <h4 style="margin-top:0"><span lang="en">Integral (Tustin) with anti-windup</span><span lang="pt-BR">Integral (Tustin) com anti-windup</span></h4>
-      <div lang="en" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{only if } D_{MIN} < d_k[n-1] < D_{MAX} \]</div>
-      <div lang="pt-BR" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{só se } D_{MIN} < d_k[n-1] < D_{MAX} \]</div>
+      <div lang="en" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{unless } \big(d_k[n-1] \ge D_{MAX},\ \sigma e_k > 0\big) \text{ or } \big(d_k[n-1] \le D_{MIN},\ \sigma e_k < 0\big) \]</div>
+      <div lang="pt-BR" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{exceto se } \big(d_k[n-1] \ge D_{MAX},\ \sigma e_k > 0\big) \text{ ou } \big(d_k[n-1] \le D_{MIN},\ \sigma e_k < 0\big) \]</div>
       <p style="margin:0" lang="en">Every law is affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
-        <code>duty_fb_lin</code> in <code>control_task.m</code>): the error is not integrated while the previous duty sat on a limit.</p>
+        <code>duty_fb_lin</code> in <code>control_task.m</code> and <code>control_step.c</code>). Conditional integration
+        (<code>integrator_free</code>, 2026-12-10): the integral stops only while the driven duty (\(d_{bot}\) in Boost, \(d_{top}\)
+        otherwise) sits on a limit and the error would push it further out; \(\sigma = -1\) in complementary mode (raising
+        \(d_{top}\) lowers \(i_L\)), \(+1\) otherwise. The earlier rule (integrate only if \(D_{MIN} < d < D_{MAX}\), strictly) froze the
+        integral for good when it started at \(d = 0\).</p>
       <p style="margin:0" lang="pt-BR">Toda lei é afim na integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
-        <code>duty_fb_lin</code> em <code>control_task.m</code>): o erro não é integrado enquanto a razão anterior estava num limite.</p>
+        <code>duty_fb_lin</code> em <code>control_task.m</code> e <code>control_step.c</code>). Integração condicional
+        (<code>integrator_free</code>, 10/12/2026): a integral só para enquanto a razão comandada (\(d_{bot}\) no Boost, \(d_{top}\)
+        nos outros) está num limite e o erro a empurraria mais para fora; \(\sigma = -1\) no modo complementar (aumentar
+        \(d_{top}\) reduz \(i_L\)), \(+1\) nos outros. A regra anterior (integrar só se \(D_{MIN} < d < D_{MAX}\), estrito) congelava a
+        integral de vez quando ela partia de \(d = 0\).</p>
     </div>
     <div class="card">
       <h4 style="margin-top:0"><span lang="en">Limits</span><span lang="pt-BR">Limites</span></h4>
@@ -553,12 +562,18 @@
         \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), limitada de novo.</p>
     </div>
     <div class="card">
-      <h4 style="margin-top:0"><span lang="en">Bumpless start</span><span lang="pt-BR">Partida sem solavanco</span></h4>
+      <h4 style="margin-top:0"><span lang="en">Bumpless start (simulation only)</span><span lang="pt-BR">Partida sem solavanco (só na simulação)</span></h4>
       <div class="eq">\[ I_k[0] = \frac{d_{cmd,k} - f_{0,k}}{g_k} \]</div>
-      <p style="margin:0" lang="en">At the first closed-loop update the integral is preloaded so that the duty equals the open-loop
-        command: switching from open to closed loop does not kick the duty.</p>
-      <p style="margin:0" lang="pt-BR">Na primeira atualização em malha fechada a integral é pré-carregada para que a razão cíclica seja
-        igual ao comando de malha aberta: passar de malha aberta para fechada não dá um salto na razão.</p>
+      <p style="margin:0" lang="en">At the first closed-loop update <code>control_task.m</code> preloads the integral so that the duty
+        equals the open-loop command: switching from open to closed loop does not kick the duty. The firmware does not (user,
+        2026-12-10): its integral starts at 0, as on the bench, and the conditional integration above lets it wind up from there.
+        In both codes the first period only initializes the observer (Kalman state = first measurement): no identification
+        step and no integration.</p>
+      <p style="margin:0" lang="pt-BR">Na primeira atualização em malha fechada o <code>control_task.m</code> pré-carrega a integral para
+        que a razão cíclica seja igual ao comando de malha aberta: passar de malha aberta para fechada não dá um salto na razão. O
+        firmware não faz isso (usuário, 10/12/2026): a sua integral parte de 0, como na bancada, e a integração condicional acima a
+        deixa crescer a partir daí. Nos dois códigos o primeiro período só inicializa o observador (estado do Kalman = primeira
+        medida): sem passo de identificação e sem integração.</p>
     </div>
     <div class="card">
       <h4 style="margin-top:0"><span lang="en">What the controller sees</span><span lang="pt-BR">O que o controlador vê</span></h4>
@@ -932,6 +947,73 @@
 </script>
 
 
+<!-- ===================================================================== FIRMWARE CODE -->
+<section id="fwcode">
+  <h2><span lang="en">The firmware's C code in the simulation</span><span lang="pt-BR">O código C do firmware na simulação</span> <span class="tag"><span lang="en">2026-12-10</span><span lang="pt-BR">10/12/2026</span></span></h2>
+  <p lang="en">The firmware's control core is hardware-free C (<code>Firmware/main/control_step.c</code>: observer, identification,
+    integral, laws, limits; <code>control.c</code> keeps only the ESP32 glue: ADC, MCPWM, telemetry). The same file is compiled into
+    a MEX (<code>controller/firmware/</code>, one binary per PWM mode and control rate, rebuilt when a source changes), and
+    <code>control_task.m</code> hands each period to it when <code>ctrl.code = 1</code>:
+    <code>simulate_converter(p, Plant=..., Controller=ctrl, ControllerCode="Firmware")</code> runs the firmware's own code on any
+    plant, with no change to the Simulink model. <code>current_control_test.m</code> picks it with <code>controller_code</code>.
+    The wrapper refuses what the firmware does not have (DMA blocks, the model-free law, per-phase references, closed loop without
+    gains) and warns about simulation-only settings it ignores.</p>
+  <p lang="pt-BR">O núcleo de controle do firmware é C sem hardware (<code>Firmware/main/control_step.c</code>: observador,
+    identificação, integral, leis, limites; o <code>control.c</code> guarda só a cola do ESP32: ADC, MCPWM, telemetria). O mesmo
+    arquivo é compilado num MEX (<code>controller/firmware/</code>, um binário por modo de PWM e taxa de controle, recompilado quando
+    uma fonte muda), e o <code>control_task.m</code> passa cada período a ele quando <code>ctrl.code = 1</code>:
+    <code>simulate_converter(p, Plant=..., Controller=ctrl, ControllerCode="Firmware")</code> roda o próprio código do firmware em
+    qualquer planta, sem mudar o modelo Simulink. O <code>current_control_test.m</code> escolhe com <code>controller_code</code>.
+    O invólucro recusa o que o firmware não tem (blocos DMA, a lei livre de modelo, referências por fase, malha fechada sem ganhos)
+    e avisa sobre ajustes só da simulação que ele ignora.</p>
+  <p lang="en">Comparison, <code>control_task.m</code> / firmware C: 80 ms, reference at 85 % of the open-loop current (Boost and
+    Bidirectional 7.9 A, Buck 1.1 A), PI 180 Hz / −60°, feedback linearization by pole placement (\(t_s\) 20 ms, \(\zeta\) 0.7),
+    Kalman observer. Mean phase current over the last 20 ms [A]:</p>
+  <p lang="pt-BR">Comparação, <code>control_task.m</code> / firmware C: 80 ms, referência em 85 % da corrente de malha aberta (Boost e
+    Bidirecional 7,9 A, Buck 1,1 A), PI 180 Hz / −60°, linearização por realimentação por alocação de polos (\(t_s\) 20 ms,
+    \(\zeta\) 0,7), observador de Kalman. Corrente média de fase nos últimos 20 ms [A]:</p>
+  <div class="card" style="overflow-x:auto"><table>
+    <tr><th>Plant</th><th><span lang="en">Converter</span><span lang="pt-BR">Conversor</span></th><th><span lang="en">Open loop</span><span lang="pt-BR">Malha aberta</span></th><th>PI</th><th><span lang="en">Feedback lin.</span><span lang="pt-BR">Lin. por realim.</span></th></tr>
+    <tr><td>CasADi</td><td>Boost</td><td>9.264 / 9.264</td><td>7.948 / 7.923</td><td>6.758 / 6.817</td></tr>
+    <tr><td>CasADi</td><td>Buck</td><td>1.323 / 1.323</td><td>1.127 / 1.110</td><td>1.647 / 1.214</td></tr>
+    <tr><td>CasADi</td><td>Bidirectional</td><td>9.264 / 9.264</td><td>7.947 / 7.923</td><td>6.238 / 6.800</td></tr>
+    <tr><td>GSSAM_expint</td><td>Boost</td><td>9.268 / 9.268</td><td>7.937 / 7.913</td><td>6.592 / 6.737</td></tr>
+    <tr><td>GSSAM_expint</td><td>Buck</td><td>1.323 / 1.323</td><td>1.130 / 1.116</td><td>0.525 / 0.980</td></tr>
+    <tr><td>GSSAM_expint</td><td>Bidirectional</td><td>9.268 / 9.268</td><td>7.936 / 7.913</td><td>5.953 / 6.544</td></tr>
+    <tr><td>Simscape</td><td>Boost</td><td>9.269 / 9.271</td><td>7.936 / 7.896</td><td>6.598 / 6.748</td></tr>
+    <tr><td>Simscape</td><td>Buck</td><td>1.326 / 1.326</td><td>1.126 / 1.068</td><td>0.668 / 0.988</td></tr>
+    <tr><td>Simscape</td><td>Bidirectional</td><td><b>9.268 / 8.229</b></td><td>7.935 / 7.902</td><td>5.961 / 6.799</td></tr>
+    <tr><td>SPS</td><td>Boost</td><td>9.269 / 9.270</td><td>7.936 / 7.893</td><td>–</td></tr>
+    <tr><td>SPS</td><td>Buck</td><td>1.329 / 1.329</td><td>1.127 / 1.069</td><td>–</td></tr>
+    <tr><td>SPS</td><td>Bidirectional</td><td><b>9.270 / 8.230</b></td><td>7.934 / 7.899</td><td>–</td></tr>
+  </table></div>
+  <ul lang="en">
+    <li><b>Open loop and PI match</b> on every plant (PI steady state within 0.06 A). The bold Bidirectional open-loop gap is the
+      dead-time compensation, which only the simulation's controller has, with the switching plants (convention).</li>
+    <li><b>Feedback linearization: same law, different trajectories.</b> The firmware's duty rebuilt with <code>control_task.m</code>'s
+      formulas from its own telemetry agrees to \(10^{-7}\) in the three PWM modes, and without ADC noise Boost and Buck agree to
+      \(10^{-5}\) A once settled. The rows differ because, with these gains, the loop is poorly damped at 1 kHz (the current wanders
+      about ±2 A around the reference with noise, #47) and the two codes start differently (bumpless preload vs duty 0).</li>
+    <li><b>Found by the comparison</b>: the firmware's feedback-linearization sign in Boost / complementary (positive feedback, fixed),
+      the complementary PI sign, the strict anti-windup test (section 6), and the estimator start (Kalman from 0: the first
+      derivative ≈ \(z/T_s\) steered the identification for many steps; now from the first measurement, identification then within
+      \(4\cdot10^{-4}\)).</li>
+  </ul>
+  <ul lang="pt-BR">
+    <li><b>Malha aberta e PI coincidem</b> em toda planta (regime do PI dentro de 0,06 A). A diferença em negrito do Bidirecional em
+      malha aberta é a compensação de tempo morto, que só o controlador da simulação tem, com as plantas chaveadas (convenção).</li>
+    <li><b>Linearização por realimentação: mesma lei, trajetórias diferentes.</b> A razão do firmware refeita com as fórmulas do
+      <code>control_task.m</code> a partir da sua própria telemetria coincide até \(10^{-7}\) nos três modos de PWM, e sem ruído do ADC
+      Boost e Buck coincidem até \(10^{-5}\) A em regime. As linhas diferem porque, com esses ganhos, a malha é pouco amortecida em
+      1 kHz (a corrente vagueia cerca de ±2 A em torno da referência com ruído, #47) e os dois códigos partem de forma diferente
+      (pré-carga sem solavanco vs razão 0).</li>
+    <li><b>Achados pela comparação</b>: o sinal da linearização no firmware em Boost / complementar (realimentação positiva,
+      corrigido), o sinal do PI complementar, o teste estrito do anti-windup (seção 6) e a partida do estimador (Kalman a partir de 0:
+      a primeira derivada ≈ \(z/T_s\) guiava a identificação por muitos passos; agora a partir da primeira medida, identificação
+      então dentro de \(4\cdot10^{-4}\)).</li>
+  </ul>
+</section>
+
 <!-- ===================================================================== SIMULINK -->
 <section id="simulink">
   <h2><span lang="en">Simulink model</span><span lang="pt-BR">Modelo Simulink</span></h2>
@@ -978,7 +1060,8 @@
     <tr><td><code>../simulink/simulate_converter.m</code></td><td><span lang="en">closed-loop simulation on any plant; <code>res.est</code>: what the controller used, every \(T_s\)</span><span lang="pt-BR">simulação em malha fechada em qualquer planta; <code>res.est</code>: o que o controlador usou, a cada \(T_s\)</span></td></tr>
     <tr><td><code>current_control_test.m</code></td><td><span lang="en">every closed-loop test: the tests above (<code>docs = true</code>: the figures and <code>docs/tests_data.js</code>, the table's data, written by <code>tools/write_tests_data.m</code>) and the studies of <code>README.md</code>; saves the runs, metrics.csv (<code>tools/step_metrics.m</code>), best.csv and the figures</span><span lang="pt-BR">todo teste em malha fechada: os testes acima (<code>docs = true</code>: as figuras e <code>docs/tests_data.js</code>, os dados da tabela, escritos por <code>tools/write_tests_data.m</code>) e os estudos do <code>README.md</code>; salva as simulações, metrics.csv (<code>tools/step_metrics.m</code>), best.csv e as figuras</span></td></tr>
     <tr><td><code>tools/plot_control_results.m</code></td><td><span lang="en">figures of closed-loop runs (plant vs controller, or several controllers)</span><span lang="pt-BR">figuras das simulações em malha fechada (planta vs controlador, ou vários controladores)</span></td></tr>
-    <tr><td><code>Firmware/main/control.c</code>, <code>config.h</code></td><td><span lang="en">the firmware the simulation reproduces</span><span lang="pt-BR">o firmware que a simulação reproduz</span></td></tr>
+    <tr><td><code>controller/firmware/</code></td><td><span lang="en">the firmware's C control core as a MEX: <code>firmware_control_task.m</code> (interface of <code>control_task</code>), <code>build_firmware_control.m</code>, <code>firmware_control_mex.c</code> (gateway)</span><span lang="pt-BR">o núcleo de controle em C do firmware como MEX: <code>firmware_control_task.m</code> (interface do <code>control_task</code>), <code>build_firmware_control.m</code>, <code>firmware_control_mex.c</code> (gateway)</span></td></tr>
+    <tr><td><code>Firmware/main/control_step.c</code>, <code>control.c</code>, <code>config.h</code></td><td><span lang="en">the firmware the simulation reproduces: the hardware-free control step and the ESP32 glue</span><span lang="pt-BR">o firmware que a simulação reproduz: o passo de controle sem hardware e a cola do ESP32</span></td></tr>
   </table>
 </section>
 

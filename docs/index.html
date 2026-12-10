@@ -510,10 +510,14 @@
       </table>
       <p style="margin:12px 0 0" lang="en">Open loop: the duty command <code>p.duty_profile</code>; closed loop:
         <code>controller_settings</code> and the current reference <code>ctrl.IL_ref_profile</code>. Component values come
-        from the data dictionaries (<code>Matlab/components/*.sldd</code>).</p>
+        from the data dictionaries (<code>Matlab/components/*.sldd</code>). <code>ControllerCode="Firmware"</code> runs the
+        firmware's own C control core (<code>Firmware/main/control_step.c</code>, compiled as a MEX) instead of
+        <code>control_task.m</code>, on any plant (<a href="../Matlab/converter_control/docs/index.html#fwcode">comparison</a>).</p>
       <p style="margin:12px 0 0" lang="pt-BR">Malha aberta: o comando de razão cíclica <code>p.duty_profile</code>; malha
         fechada: <code>controller_settings</code> e a referência de corrente <code>ctrl.IL_ref_profile</code>. Os valores
-        dos componentes vêm dos dicionários de dados (<code>Matlab/components/*.sldd</code>).</p>
+        dos componentes vêm dos dicionários de dados (<code>Matlab/components/*.sldd</code>). <code>ControllerCode="Firmware"</code>
+        roda o próprio núcleo de controle em C do firmware (<code>Firmware/main/control_step.c</code>, compilado como MEX) no lugar do
+        <code>control_task.m</code>, em qualquer planta (<a href="../Matlab/converter_control/docs/index.html#fwcode">comparação</a>).</p>
     </div>
     <figure><img src="../Matlab/simulink/prints/interleaved_3ph_converter.png" alt="interleaved_3ph_converter top level">
       <figcaption><span lang="en">Top level of <code>interleaved_3ph_converter</code> (prints of every subsystem:
@@ -535,10 +539,14 @@
       <tr><th><span lang="en">Area</span><span lang="pt-BR">Área</span></th><th><span lang="en">Open</span><span lang="pt-BR">Em aberto</span></th></tr>
       <tr><td><span lang="en">Estimation and firmware port</span><span lang="pt-BR">Estimação e porte para o firmware</span></td>
         <td><span lang="en">filter chosen (model-based Kalman + Kalman load ID); next: AC-source runs not starting at rest, the
-          load ID's ~7 % low load current, the ADC sampling (burst / DMA) for the firmware, then the port</span>
+          load ID's ~7 % low load current, the ADC sampling (burst / DMA) for the firmware, then the port; the firmware's
+          C control core already runs in the simulation and matches <code>control_task.m</code> (open loop, PI); feedback
+          linearization poorly damped at 1 kHz with the current gains</span>
           <span lang="pt-BR">filtro escolhido (Kalman baseado no modelo + identificação da carga por Kalman); próximo: simulações
           com fonte CA que não partem do repouso, corrente de carga ~7 % baixa na identificação, a amostragem do ADC (burst /
-          DMA) para o firmware, depois o porte</span></td></tr>
+          DMA) para o firmware, depois o porte; o núcleo de controle em C do firmware já roda na simulação e coincide com o
+          <code>control_task.m</code> (malha aberta, PI); linearização por realimentação pouco amortecida em 1 kHz com os ganhos
+          atuais</span></td></tr>
       <tr><td><span lang="en">GSSAM at zero current</span><span lang="pt-BR">GSSAM com corrente zero</span></td>
         <td><span lang="en">zero current / DCM not modelled (main averaged error after the step); DCM study; dead-time edges with zero crossings</span>
           <span lang="pt-BR">corrente zero / DCM não modelados (principal erro médio após o degrau); estudo de DCM; bordas do tempo morto com cruzamentos por zero</span></td></tr>

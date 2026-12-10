@@ -235,7 +235,10 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
         z[SIG_I_HIGH] = model_estimate_i_high(s->x_hat, s->duty_bot, s->duty_top, s->x_dot_hat[SIG_V_HIGH], C);
     }
 
-    // Kalman Filter Update
+    // Kalman Filter Update; first period: the prediction starts at the measurement (from 0 the first derivative
+    // estimate is ~z/Ts and the identification took its first, lasting Adam step on it; as the simulation)
+    if (!s->started)
+        memcpy(s->x_pred, z, sizeof(z));
     kf_update_states(s->x_pred, s->x_dot_pred, s->p11, s->p12, s->p22, z, p->R_meas, s->x_hat, s->x_dot_hat, SIG_COUNT);
 
     // Evaluate derivatives by model
@@ -244,13 +247,13 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
 
     // Identify plant parameters (RL, VD)
 #if PLANT_ID == PLANT_ID_ON
-    if (p->plant_id)
+    if (p->plant_id && s->started) // not in the first period (no derivative estimate yet)
         plant_id_update(&s->plant_id_state, s->theta_sys, s->x_hat, s->x_dot_hat, s->duty_bot, s->duty_top, p->L);
 #endif
 
     // Identify load parameters (G, IDC)
 #if LOAD_ID == LOAD_ID_ON
-    if (p->load_id)
+    if (p->load_id && s->started)
         load_id_update(&s->load_id_state, s->theta_load, s->x_hat, s->x_dot_hat, C);
 #endif
 
@@ -273,7 +276,7 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     for (int i = 0; i < PHASES_COUNT; i++)
     {
         s->err_I[i] = get_error(s->x_hat[SIG_IL1 + i], IL_ref);
-        if (r->ctrl_mode != CTRL_OPEN)
+        if (r->ctrl_mode != CTRL_OPEN && s->started)
         {
             if (integrator_free(s->duty_bot, s->duty_top, s->err_I[i], i))
             {
@@ -305,6 +308,8 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     // Note that the prediction step does not depend on Z, so it's the same for load current even if it's not measured
     kf_predict_states(s->x_pred, s->x_dot_pred, s->x_hat, s->x_dot_hat, s->p11, s->p12, s->p22, p->Q_val, p->Q_dot,
                       p->Ts, SIG_COUNT);
+
+    s->started = true;
 
     // Telemetry: every group's values this step knows (the SPI slave sends the ones selected)
     tv->state = (float)(PWM_MODE | (r->ctrl_mode & 0xF) << 2);

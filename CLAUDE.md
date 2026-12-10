@@ -48,16 +48,21 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - MCPWM output A drives the LOW IGBT; dead time 2 µs; phases U at 0, V at T/3, W at 2T/3.
 - Gate-driver delay `gate_driver.t_delay` (placeholder 50 ns) in every plant. Dead-time compensation
   only in the simulation's Controller with switching plants; not in the firmware until bench tests.
+- Integrator start: bumpless preload only in `control_task.m`; the firmware starts at 0 (as on the bench,
+  user 2026-12-10). Anti-windup in both: conditional integration (`integrator_free`), never a strict range test.
 - The GSSAM gets the measured load current (or the side circuits' averages), never load parameters.
 - Placeholder values awaiting the bench: `BENCH_MEASUREMENTS.md` (update it when one is measured).
 - Measurements: noiseless `meas` for logging; the controller sees `sensor_noise` (discrete RC at
   `p.T_sensor`, ADC noise / `p.adc_samples`) + ZOH. No algebraic loops (diagnostic = error).
 
 ## Firmware (`Firmware/`, ESP-IDF 4.4)
-- Modes in `main/config.h`; keep the simulation's Controller and MCPWM matching `control.c` / `pwm.c`.
+- Modes in `main/config.h`; keep the simulation's Controller and MCPWM matching `control_step.c` / `pwm.c`.
 - `idf.py` does not run here: syntax-check with xtensa-gcc and the flags of
   `Firmware/build/compile_commands.json` (paths point to `/home/eric/Documents/Poli/VHF/Conversores`;
   map them), once per `PWM_MODE`.
+- The control core is hardware-free (`main/control_step.c`; `control.c` is the ESP32 glue) and runs in the
+  simulation as a MEX: `simulate_converter(..., ControllerCode="Firmware")`. After changing it, compare with
+  `control_task.m` (`findings.md`, *Code comparison on every plant*: how).
 
 ## Simulink models
 - Before touching any `.slx`, load the skills `simulink-diagram-design` and `conversores-simulink`
