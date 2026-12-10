@@ -1,15 +1,15 @@
 # Converter control – closed-loop simulation
 
 Equations of the control laws (PI, feedback linearization), their gains and the closed-loop tests:
-[`docs/index.html`](docs/index.html). Its tests: `current_control_test.m` with `docs = true` (2026-12-09: Boost, 12 V, 2.5 ohm,
-8.2 -> 16 A per phase at 20 ms, t_end 100 ms, 1 kHz, GSSAM_expint; sources `sides.LV` = DC, generator, variac; PI, FL
+[`docs/index.html`](docs/index.html). Its tests: `current_control_test.m` with `docs = true` (2026-12-09: Boost, 12 V (generator: 3000 rpm, 37.8 V), 2.5 ohm,
+open loop from ~8 A until 20 ms, then closed loop at 16 A per phase, t_end 100 ms, 1 kHz, GSSAM_expint; sources `sides.LV` = DC, generator, variac; PI, FL
 and FL discrete with burst and DMA sampling and the model Kalman filter, model-free F constant / F linear on the DMA;
 `no_prefilter`: every FL / MF run also without the reference prefilter, same gains, the PI's zero kept, dashed in the
 figures with the gray dotted designed response `expected_current(..., false)`).
 The page plots the runs itself (interactive: the table's checkboxes pick the runs; source / method set the default pick,
 Comparison the best run of each method by the sorted metric) from `docs/tests_data.js` (`tools/write_tests_data.m`:
 metrics, best sets and the time series, the plant's phase-U current and voltages averaged as the metrics, PWM period
-or the variac's 360 Hz period, `tools/plant_average.m`, and the duty). The figures of `tools/plot_control_results.m`
+or the variac's 360 Hz period, `tools/plant_average.m`, with the true signal's min / max per 0.1 ms for the page's y switch, and the duty). The figures of `tools/plot_control_results.m`
 (`PlantAverage`) stay in the results folder.
 
 ## Current-control comparison on the switching model
@@ -26,9 +26,23 @@ current-control law derived in `../control_design`:
 | FeedbackLinearization | `controlLawFeedbackLinearizationExpr` | `FeedbackLinearization_duty_*`, `FeedbackLinearization_gains` |
 | ModelFree (simulation only) | `controlLawModelFreeExpr` (the controller: the DMA block, `controller_settings`; `modelFreeEstimatorCoeffs`: the windows of `script_modelFree`) | `ModelFree_duty`, `ModelFree_alpha_*` (the FL's gains) |
 
-Test: start in the open-loop steady state of `p.d0`, the controller holds that current
-(bumpless start: the integrator is preloaded), then the reference steps to `IL_ref` per
-phase at 20 ms (`ctrl.IL_ref_profile`, `controller_settings(..., IL_ref=, t_ref=)`). Operating point: LV 24 V, HV 48 V (Boost and Bidirectional by default: source on
+Test: start in the open-loop steady state of `p.d0` and run open loop (duty `p.d0`, the observer
+running) until 20 ms, when the controller takes over with the reference `IL_ref` per phase
+(`controller_settings(..., IL_ref=, t_ref=, OpenLoopStart=true)`: `control_task` closes the loop at
+the first change of the reference, bumpless: the integrator is preloaded with the open-loop duty).
+The step's start (metrics, designed response) is the plant's mean current over the last 5 ms before
+the switch. Every source at the same loaded LV voltage (2026-12-09): the generator runs at `rpm_gen` =
+3000 rpm (37.8 V no-load; never below the engine's idle, `p.rpm_min` = 1800 rpm: `converter_params`
+raises a lower `V_src` to the no-load voltage there) and sags under the start load to V_op = 32.5 V
+(found with d0 together: d0 = 0.58 at 12 V scaled for the same start current, 0.309); the DC source
+is set to V_op and the variac's position (0.115) gives the same loaded mean; V_HV = 60.4 V (2.5 ohm
+equivalent). The AC sources start at their loaded operating point (`tools/loaded_start.m`:
+open-loop pre-runs, a whole number of AC periods long; `p.V_src_start`, the mean bus voltage, and
+`p.src_op`, the source's Simscape state at the end of the last pre-run: winding currents, rectifier,
+bus capacitor; `simulate_converter` starts from both), so the open-loop phase current is flat from
+t = 0 (generator: 8.67-8.69 A until the switch). After the step to
+16 A the sources differ again (the drop depends on the power): V_LV 32.5 V DC, 32.0 V variac,
+30.0 V generator. `only_runs`: a subset of the runs by label. Operating point: LV 24 V, HV 48 V (Boost and Bidirectional by default: source on
 LV, load on HV; Buck: source on HV, load on LV), load resistor sized for these voltages at
 `IL_ref`; `t_end` = 0.3 s.
 
@@ -94,9 +108,22 @@ Gains (`design.method` in the script):
   Boost DC, Model Kalman: 9.4 % instead of 22 %, rise 9.3 ms instead of 15.9 (`results/..._20261205_180126`,
   details in `findings.md` and the control page). Their PI
   assumes a frozen load-side voltage, wrong here: the PI barely moves (study 2026-11-29).
+  FL, FL discrete and the model-free law share these gains, which do not depend on the operating point: they
+  differ only in how they turn u_IL into a duty. The model-free law is the continuous FL with F estimated: with the
+  model's F (`ModelFreeF="Model"`) it gives the FL's numbers. In velocity form it is
+  u(k) = u(k-1) + (u_IL - IL_dot measured)/alpha, so an error in the measured slope holds the duty back. The DMA-block
+  estimate costs (Boost DC, 2026-12-09) +6 ms rise, +6-8 points of overshoot and 0.35 A phase spread (F constant),
+  2 A phase spread (F linear). The continuous inversion's overshoot grows with V_HV (FL 20 % at 12 V, 32 % at
+  32.5 V; FL discrete 8 / 14 %).
 
 Output: `results/<stamp>/` (`metrics.csv`: rise / settling time, overshoot,
 steady-state error, phase spread, load voltage; `results.mat`; figures). Not tracked by git.
+`ss_error_A` is the mean of the last 10 ms minus the reference: with `settling_ms` NaN the response is still moving
+and it is not a steady-state error. `runs.mat`: `runs` (cell, case x run: the `simulate_converter` result, `t_dc` /
+`IL_avg` the PWM-period averages, `est` what the controller used at the control rate: `t`, `IL`, `V_LV`, `V_HV`,
+`IL_ref`, `D_bot`, `D_top`, `duty`), `rows` (the metrics table, same order), `P`, `best`, `settings`. Quick check at
+the shared point without the generator pre-runs (minutes): a copy of the script with `V_op = 32.508; d0_op = 0.3087`
+and `src = struct('DC', struct())` in place of the operating-point section (DC only; reproduces the full run).
 
 The model's controller is *Controller > Control logic*, a MATLAB Function written as the
 firmware control task (`Firmware/main/control.c`): measurements → Kalman filter (optional)
@@ -119,16 +146,18 @@ the load.
 
 | File | What it does |
 |---|---|
-| `current_control_test.m` | Every closed-loop test: PI, FL, FL discrete with each ADC sampling of `adc_modes` and each observer, model-free (F constant / linear) with the DMA (settings at the top: `plant` (any of `simulate_converter`, CasADi included), converters, side circuits, operating point, observers, identification, ADC noise, gains); metrics of both the plant and the controller (`tools/step_metrics`) and `rms_design_A` (RMS of the plant's current minus the designed FL response), `metrics.csv`, `best.csv` (best run of each method by each metric of `rank_by`), `runs.mat`, figures in the results folder (`docs = true`: also `docs/tests_data.js`, the control page's data). To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its gains in `current_control_gains` and its runs in the script |
-| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `Mode="FeedbackLinearizationDiscrete"` (control mode 2, simulation only): feedback linearization with the duty corrected so that the averaged model (the model Kalman's, exact over the 1 ms hold) reaches the commanded current change, `IL(k+1) - IL(k) = T_ctrl*u_IL` (Newton, 2 iterations; switches the load identification on). `Mode="ModelFree"` (control mode 3, simulation only, needs `p.adc_mode = "DMA"`): F of IL_dot = F + alpha*u estimated on each phase's DMA block of the last control period (all its readings under one duty; algebraic estimator, `ModelFreeF` `"Constant"` degree 1 | `"Linear"` degree 2, F at the middle of the next hold), F and the current error on the raw readings, alpha from the observer's V_HV when `Observer` is on, `ModelFreeAlpha` `"Measured"` | `"Fixed"` (at `ModelFreeVHV`). `ObserverMethod`: `"ModelKalman"` (default since 2026-12-08, the filter study's choice; with `LoadIdMethod="Kalman"` and `ModelKalmanSource="Auto"`, the rectifier model with a variac on LV: see below), `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, ultra-local model of degree `ObserverOrder`, `../observers/derivative_filters`; simulation only, out of the filter comparisons), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the load identification (Kalman by default, or the firmware's Adam), exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only), `"BlockAlgebraic"` (2026-12-08, needs `p.adc_mode = "DMA"`: algebraic estimator on each channel's DMA block of the last control period, value and derivative at the control instant; simulation only). The model-free law uses the raw DMA readings for F and the current error; the observer (when on) gives only alpha's V_HV (2026-12-09). ADC sampling: `p.adc_mode` = `"Burst"` (firmware) or `"DMA"` (`p.f_dma` = 40 kHz per channel, the channels in turn; the controller gets the blocks, `ctrl.adc_block` readings; simulation only) |
+| `current_control_test.m` | Every closed-loop test: PI, FL, FL discrete with each ADC sampling of `adc_modes` and each observer, model-free (F constant / linear) with the DMA (settings at the top: `plant` (any of `simulate_converter`, CasADi included), converters, side circuits, operating point, observers, identification, ADC noise, gains); metrics of both the plant and the controller (`tools/step_metrics`) and `rms_design_A` (RMS of the plant's current minus the designed FL response), `metrics.csv`, `best.csv` (best run of each method by each metric of `rank_by`), `runs.mat`, figures in the results folder (`docs = true`: also `docs/tests_data.js`, the control page's data). `only_runs` (labels or methods, e.g. `"PI"`) reruns some laws; `merge_from` (default `"latest"`) takes the others from the newest results folder of the same cases, so the best sets, figures and page data still cover every run. To add a controller: a law in `current_control_duty`, a mode in `controller_settings`, its gains in `current_control_gains` and its runs in the script |
+| `controller/controller_settings.m` | Settings struct `ctrl` of the model's controller (mode, gains, reference, nominal model, observer / identification flags and settings from the firmware's `calibration.h`, `observer.c`). Default: open loop (what the GSSAM study uses). `Mode="FeedbackLinearizationDiscrete"` (control mode 2, simulation only): feedback linearization with the duty corrected so that the averaged model (the model Kalman's, exact over the 1 ms hold) reaches the commanded current change, `IL(k+1) - IL(k) = T_ctrl*u_IL` (Newton, 2 iterations; switches the load identification on). `Mode="ModelFree"` (control mode 3, simulation only, needs `p.adc_mode = "DMA"`): F of IL_dot = F + alpha*u estimated on each phase's DMA block of the last control period (all its readings under one duty; algebraic estimator, `ModelFreeF` `"Constant"` degree 1 | `"Linear"` degree 2, F at the middle of the next hold | `"Model"`: diagnostic, F of the averaged model from the observer's state instead of the estimate, 2026-12-09), F and the current error on the raw readings, alpha from the observer's V_HV when `Observer` is on, `ModelFreeAlpha` `"Measured"` | `"Fixed"` (at `ModelFreeVHV`). `ObserverMethod`: `"ModelKalman"` (default since 2026-12-08, the filter study's choice; with `LoadIdMethod="Kalman"` and `ModelKalmanSource="Auto"`, the rectifier model with a variac on LV: see below), `"Kalman"` (firmware), `"SavitzkyGolay"` or `"AlgebraicEstimator"` (sliding windows of `2*ObserverWindow + 1` samples, ultra-local model of degree `ObserverOrder`, `../observers/derivative_filters`; simulation only, out of the filter comparisons), `"ModelKalman"` (one Kalman filter on the averaged converter model with the applied duty, x = [IL; V_LV; V_HV] plus the sensor RC outputs, load current G·V_load + IDC from the load identification (Kalman by default, or the firmware's Adam), exact discretization every period; `ModelKalmanQ` process noise, measurement noise from the ADC noise of `p`; simulation only), `"BlockAlgebraic"` (2026-12-08, needs `p.adc_mode = "DMA"`: algebraic estimator on each channel's DMA block of the last control period, value and derivative at the control instant; simulation only). The model-free law uses the raw DMA readings for F and the current error; the observer (when on) gives only alpha's V_HV (2026-12-09). ADC sampling: `p.adc_mode` = `"Burst"` (firmware) or `"DMA"` (`p.f_dma` = 40 kHz per channel, the channels in turn; the controller gets the blocks, `ctrl.adc_block` readings; simulation only) |
 | `controller/control_task.m` | The controller algorithm (one update of the firmware control task, state in persistent variables), written as `Firmware/main`: the loop of `control.c` in the same order, one local function per C function with its name (`kf_update_states`, `plant_id_update`, `model_estimate_i_high`, `adam_update`, `duty_open` / `duty_cascade` / `duty_fb_lin` (the laws: main-switch duty, affine in the error integral), `pwm_update_duty`, ...), then the simulation-only ones (other observers, model-free law, bumpless start, dead-time compensation); differences from the firmware marked "Firmware:". The *Control logic* block only calls it, and `simulate_converter(p, Plant="CasADi")` runs the same function, so both always use the same code (`clear control_task` before a run outside Simulink) |
 | `compare_filters.m` | The observer study (remade 2026-12-08), open loop: one Boost run per LV source (generator at 3464 rpm, variac; same no-load V_LV 43.9 V; HV resistor 5 Ω) and control rate (1, 2 kHz) on the GSSAM, duty staircase 0.3 → 0.7 → 0.3 (20 ms ramps); the waveforms with the ripple and the true PWM-period averages saved (`data.mat`; `load_data=` reruns offline); ADC samples made offline per sampling (burst of 4, or the DMA mean at 40 kHz per channel, `tools/filter_adc_sample`); the filters ADC / KF (load current a state) / KF + load ID / KF + source model + load ID / KF + balance run through `control_task`; signals IL1, V_LV, V_HV, I_load as values and derivatives (the derivative reference: period average, then the centred difference over one control period); metrics (`tools/filter_metrics`) bias, noise, step RMS, delay per duty change, and `ise_norm` = (1/T)∫e² dt over the run with `rms_run` = its root (`metrics.csv`, `metrics_steps.csv`); figures per rate, source, signal and sampling, and `load_current_*` (option 1 vs 2). Observers page `#study` |
+| `pi_design_sweep.m` | PI design sweep (crossover x PI phase) at the DC test point: linear loop (margins, poles, settling) and the candidates on the GSSAM; `results/pi_sweep_*`, figure `docs/img/pi_sweep.png` (control page, step 2). Chose 180 Hz / -60 deg (2026-12-09) |
 | `compare_dma_noise.m` | Burst vs DMA mean against the ADC noise (3 / 12 / 24 counts) over 5 noise seeds: generator, KF + load ID, 1 kHz, offline on the study's `data.mat` (`results/dma_noise_*`). Observers page `#adcnoise` |
-| `tools/current_control_gains.m` | Gains of a law (frequency response or pole placement) |
+| `tools/current_control_gains.m` | Gains of a law (frequency response or pole placement); `current_control_test` designs every source's gains at the DC source's point |
 | `tools/current_test_point.m` | `p` at a test operating point (source voltage, load resistor for `IL_ref`, `f_ctrl`) |
 | `tools/filter_scorecard.m` | `filter_scorecard(result_dir, page)`: from one `compare_filters` run's `metrics.csv` writes the observers page's "Best options" block (between the `scorecard` markers): a switch picks the criterion that chooses the winner (IL1 step error, IL1 or V_HV √(ISE/T)); per criterion the best option per source and rate and one scorecard per rate (KF + balance left out) |
 | `tools/filter_adc_sample.m` | ADC samples of a `compare_filters` run per sampling (burst, DMA mean), sensor RC and noise per reading; optional noise seed |
 | `tools/filter_metrics.m` | Per duty change: noise before it, RMS error during the ramp and 10 ms after, 63 % delay |
+| `tools/loaded_start.m` | Loaded start of an AC source: open-loop pre-runs at `p.d0` until the mean source-bus voltage settles; sets `p.V_src_start` and `p.src_op` (the source's Simscape state at the end of the pre-run; `simulate_converter` starts from both) |
 | `tools/step_metrics.m` | Step response of a run: the plant's true phase-mean current (PWM-period averages) and what the controller used (`res.est`, 5 ms moving mean, noise variances) |
 | `tools/plot_control_results.m` | Figures of closed-loop runs (plant vs controller, or several controllers: what each used, or with `PlantAverage=T` the plant's signals averaged over T); the current plots always show the designed FL response (gains `Expected=[Kp Ki]`, default the first FL / model-free run's) |
 | `tools/write_tests_data.m` | `docs/tests_data.js` for the control page's test widget: each source's metrics per run, per metric the best run of each method, and the time series the page plots |

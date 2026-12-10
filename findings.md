@@ -107,6 +107,21 @@ were not redone (their runs were deleted on 2026-12-02).
   the (unmodified) model when the option differs from the last run's (root appdata).
 
 ## Untested changes
+- 2026-12-09 `ModelFreeF="Model"` (control_task model_free_estimate, diagnostic): tested Boost (pwm_mode 0), DC, GSSAM.
+  Untested: Buck (F = -(VD + V_LV + IL R_L)/L) and complementary (F = (V_LV - IL R_L - V_HV)/L) branches; check by a
+  Buck / Bidirectional MF run with "Model" against FL (they should match, as in the Boost).
+
+- **current_control_test `merge_from`** (2026-12-09): tested only with a rerun of runs that exist in the old folder
+  (PI, same cases). Untested: a new label (appended after the old runs), a folder whose settings differ (design,
+  observers, noise: merged as is, nothing checks them), or cases that differ (asserts). Check: run with `only_runs` set
+  to a new variant and compare labels / rows of the merged metrics.csv.
+
+- 2026-12-09 `p.src_op` (AC source started from the pre-run's Simscape operating point) on the Simscape plant (path
+  Plant/Simscape/<side> side, the bus capacitor left at V_src0) and ignored on SPS / CasADi: only GSSAM_expint runs
+  made. Check: a short Simscape-plant generator run with p from loaded_start, phase current flat from t = 0.
+- Variac R / L placeholders (2026-12-09): not run on the Simscape / SPS switching plants (impedance option 4 with the
+  variac's values, same block path as the generator) nor on the CasADi plant (variac kept on the peak model with 2 R
+  added). Check: one short Boost + variac run per plant (simulate_converter(p, Plant=...), p.t_end = 5e-3).
 - KF load current options (2026-12-08): controller_settings ModelKalmanLoad "RandomWalk" / "Balance" (control_task
   mkf_update, load_balance; z_old persistent). Tested: Boost, load on HV, generator / variac, open loop offline
   (compare_filters), Simulink Controller compile (generator, PI, 10 ms). Not tested: load on LV (Buck, Bidirectional
@@ -465,8 +480,7 @@ and variac panes (figures docs/img/{generator,variac}_*).
   overshoot with either observer. Shorter window (6-10 periods, the DC study) not rerun at 1 kHz.
 - Start not at rest with AC sources: simulate_converter's initial state is the GSSAM steady state of p.d0 with the ideal
   source voltage (source_voltage(p)), without the generator / rectifier impedance, so the current drifts before the step
-  (start deviation: generator 2.9-9.3 A, variac 0.5-7.8 A; already seen 2026-12-05, 3.7 A). Not fixed (initial-state
-  change: ask).
+  (start deviation: generator 2.9-9.3 A, variac 0.5-7.8 A; already seen 2026-12-05, 3.7 A). Fixed 2026-12-09 (below).
 
 ## Burst vs DMA in closed loop, generator and variac (2026-12-08)
 
@@ -755,3 +769,132 @@ them; the F-linear wander comes from the F estimate. In these runs res.est.IL is
 ModelFree test after the DMA-only refactor (results/..._112511, DMA, DC, 1 kHz, Model Kalman): FL 15.0 ms / 20.7 % / 59 ms;
 MF F constant alpha measured 17.9 / 26.3 / 99 (identical to ..._103006); alpha fixed 19.1 / 32.8 / 105; F linear 12.6 / 28.9 / not settled.
 Control page figures and tables (Laws runs of 2026-12-08/09) still have ADC rows and the old burst-window model-free: rerun needed.
+
+## AC-source loaded start and shared operating point (2026-12-09)
+
+- Open-loop probe (generator 3000 rpm, d0 0.255, 2.5 ohm): from the no-load start (37.75 V, 8.7 A) the bus sags to
+  32.90 V and the current to 7.62 A in ~20 ms; the variac's PWM-period current swings ~4-11 A (360 Hz ripple, ideal source).
+- Fix: `p.V_src_start` (opt-in) = the loaded mean source-bus voltage, from open-loop pre-runs (`tools/loaded_start`, 10 ms
+  settle + 2 AC periods averaged, repeated until it moves < 20 mV); `simulate_converter` starts the bus capacitor
+  (`V_src0`), the GSSAM `x0`, `side_avg_ic` and `V0` there. The AC inductor currents still start at zero: generator
+  dip to 4.4 A in the first 4 ms, back to 8.71 A by 16 ms (drift < 0.05 A in the last 4 ms before the switch).
+- Diode-bridge chatter: start value 32.994 V stopped ode23t with 1000 consecutive zero crossings at 1.67 ms (Diode
+  rectifier, Generator); 32.91-33.2 V run fine. loaded_start retries 10 mV higher; the returned start has run.
+- Shared point: generator and d0 solved together (V 32.89 -> 32.53 -> 32.49 V, d0 0.255 -> 0.309), variac position
+  0.1106 (no-load formula) -> 31.18 V loaded, 0.1150 -> 32.49 V. After the step to 16 A: V_LV 32.49 (DC), 31.98
+  (variac), 30.04 V (generator); duty 0.496 / 0.502 / 0.515.
+- FL discrete (burst) only (results/boost_LV-dc..._20261209_173950), vs the 16:15 run (12 V / generator 37.8 V no-load):
+  pre-step error generator 2.98 -> 0.78 A (largest deviation 5-20 ms: mostly the start dip and the 1.5 kHz ripple), variac
+  (360 Hz average) 0.88 -> 0.45 A; overshoot DC 6.0 -> 11.6 %, generator 31 -> 31 %, variac 6.5 -> 12.4 %; RMS vs design
+  DC 0.30 -> 0.44, generator 0.91 -> 0.77, variac 0.33 -> 0.45 A. The higher DC / variac overshoot comes with the new
+  32.5 V point (same pole-placement design), not with the start.
+
+## PI design sweep: crossover x PI phase (2026-12-09)
+
+- Linear (discrete small-signal loop, DC test point 32.5 V / 16 A design, ZOH + sensor RC; scratchpad pi_sweep_linear.m):
+  fc 40-200 Hz x pi_phase -88..-10 deg. The plant's phase near the crossover is ~0 deg (-2.9 deg at 100 Hz), so
+  PM = 180 + angle(G) + pi_phase rises as pi_phase -> 0 while Ki (prop. to -sin(pi_phase)) falls: a less negative
+  pi_phase is slower, not faster (my earlier suggestion of a PI zero near 10-30 Hz was wrong). Faster only with a higher fc;
+  GM < 6 dB at fc >= 180 Hz with pi_phase -88/-80. Unstable: 40 Hz with pi_phase >= -30.
+- Cause of the slow tail: plant zero at 10.5 Hz (tau 15 ms = R_load C_HV / 2; others at 199 Hz); every PI leaves one
+  closed-loop pole between the integrator and that zero, |z| 0.955-0.963 (tau 22-27 ms, 100 -> 200 Hz), the next at <= 3.3 ms.
+- GSSAM, DC, burst, test settings (scratchpad pi_sweep_sim.m): rise / settling 2 % / ss error / error at 70 ms / duty var:
+  100/-88 (now) 48 ms / not in 100 ms / -0.25 A / 0.74 A / 2.3e-4; 140/-88 38 / 72 / -0.12 / 0.45; 140/-70 41 / 78 / -0.15 /
+  0.52; 160/-80 33 / 67 / -0.07 / 0.33; 160/-70 34 / 67 / -0.08 / 0.37; 180/-60 (PM 54, GM: no -180 crossing below Nyquist)
+  31 / 63 / -0.06 / 0.30 / 1.3e-4; 200/-50 (PM 52) 30 / 62 / -0.04 / 0.26 / 1.2e-4, 0.17 % overshoot; 200/-40 35 / 70.
+  No overshoot except 200/-50. Not run: generator / variac, other operating points, a one-period computation delay
+  (would cost 65-72 deg at 180-200 Hz; the GSSAM runs have the controller's real timing).
+
+## Full control rerun at the shared point (2026-12-09)
+
+- results/boost_LV-dc_HV-resistor+boost_LV-generator_HV-resistor+boost_LV-variac_HV-resistor_20261209_185307 (42 runs,
+  16 min, docs = true): V_op 32.508 V, d0 0.3087, V_HV 62.5 V design (60.5 V at the start); variac 0.120 with R/L
+  placeholders; AC sources from their pre-run op. After the step: V_LV 32.51 DC, 31.17 variac, 30.04 V generator.
+- Pre-step error: DC 0, generator 0.054 A (every law), variac 0.37-0.98 A (its 360 Hz average window reaches past the
+  switch; the plant is flat before it).
+- FL discrete (burst / DMA): RMS vs design DC 0.44 / 0.47, generator 0.76 / 0.75, variac 0.47 / 0.52 A; overshoot 11.6 /
+  14.3, 30.1 / 29.7, 18.8 / 20.1 %; settling 36.6 / 31.7, 78.6, 52.4 / 51.4 ms. vs the 16:15 run (12 V DC): DC overshoot
+  6-8 -> 12-14 %, variac 4-6.5 -> 19-20 % (new point and the variac's R/L), generator unchanged.
+- FL continuous: overshoot 32-38 % (DC, variac), 42-47 % (generator); with the prefilter 0.65-1.0 A above the reference
+  (was 16-21 % at 12 V). PI: rise 48-51 ms, -0.25 to -0.32 A at 100 ms with every source (DC at 12 V settled in 52-54 ms).
+- MF F linear with the variac (burst and no prefilter): duty 0.31 -> 0.39 at 20.5 ms, 0.50 at 22 ms, 0.77 at 30 ms; plant
+  IL peaks ~72 A at 30 ms, back to ~12 A by 60 ms, ends -2.4 A (overshoot 727 / 818 %, V_LV down to 23 V). The same
+  law with DC / generator: 31-39 % overshoot. Cause not investigated (F-linear estimate vs the variac's 360 Hz ripple
+  and the loaded start are candidates); was 42-106 % in the 16:15 run (ideal variac, no-load start).
+- No diode-bridge chatter in the 42 runs.
+
+## Variac impedance placeholders (2026-12-09)
+
+- No published typical value found (manufacturers give load ratings / "negligible regulation"). Estimate (user agreed,
+  until measured, BENCH_MEASUREMENTS.md #1): output side R 20 mOhm, L 30 uH per phase (3-8 % short-circuit impedance at
+  14.6 V phase, ~39 A RMS line; grid impedance x ratio^2 = 0.013 is negligible). Input: 127 V phase / 220 V line-line,
+  60 Hz, 3-phase 50 A breaker (user).
+- Bridge short-circuit current at 30 uH ~1.6 kA >> ~50 A load: conduction stays in pulses, so the controller keeps the
+  peak-charging curve (var_R = 2 R_on + 2 R, L left out; assert for an ideal source removed) and the CasADi plant keeps
+  the peak model for the variac (continuous-conduction model only for the generator; CasADi variac with R not run:
+  untested).
+- Control test, FL discrete (burst), variac only (results/boost_LV-variac_HV-resistor_20261209_181328), vs ideal (_173950):
+  position for 32.49 V loaded 0.1204 (ideal 0.1150); pre-step PWM-average current swing 1.7-15.4 A (ideal -1.3-17.3);
+  after the step V_LV 31.31 V (pp 2.8 V; ideal 32.08, pp 4.0); 360 Hz metrics: pre-step 0.48 A, overshoot 12.2 %,
+  ss error -0.42 A (ideal +0.14), RMS vs design 0.43 A, not settled in 2 %. The controller's estimate sits at 16.00 A
+  while the plant's mean is 15.56 A: the variac model's bias without L (-0.44 A).
+- Pages still describing the ideal variac (their results were made with it): observers page, generation page,
+  generation_system README.
+
+## AC source started from the pre-run's operating point (2026-12-09)
+
+- The dip came from the source block's series L (Programmable Voltage Source (abc), impedance option 4): its winding
+  currents start at 0 whatever V_src0 is. Fix (user: option 2): `loaded_start` runs whole AC periods (ceil(10 ms) + 2
+  periods), `simulate_converter(..., SourceOperatingPoint=true)` returns `res.src_op` (simscape.op.create of the log at
+  t_end: the source's side circuit and, GSSAM plant, C_src; the integrators of the coupling are left out), and
+  `p.src_op` is applied as the model's Simscape operating point at the plant's path (GSSAM: Inputs u/Circuits/Source
+  side + C_src; Simscape plant: LV/HV side; SPS: ignored). simscape.op.create stores the winding currents with
+  priority None (a guess): raised to High for i_a, i_b (i_c from the star point).
+- Probe (generator, open loop, 8 ms): bus mean 32.498 / 32.499 V over the first two AC periods (min 32.47), vs 32.05 V
+  (min 31.61) from zero currents.
+- Control test FL discrete (burst), generator only (results/boost_LV-generator_HV-resistor_20261209_183359): V_op
+  32.508 V (32.486 before: the pre-runs now average whole periods), d0 0.3084; open-loop phase current 8.67-8.69 A
+  from 0 to 20 ms (was 4.4 A min in the first 2 ms, 8.7 A by 16 ms); pre-step error 0.78 -> 0.05 A; rise 11.1 ms,
+  settling 78.6 ms, overshoot 30.1 % (30.6), ss error 0.08 A, RMS vs design 0.76 A (0.77): the closed loop unchanged.
+- Variac (pre-run only, 0.1204, d0 0.3084): loaded mean 32.47 V; started from its op, the 360 Hz-period means are flat
+  from the third period (IL 8.85 A, V_LV 32.47 V); the first ~5 ms keep a small transient (IL -0.4 A, V_HV 45.24 ->
+  44.97 V): the GSSAM state x0 (steady state at constant V_src), not the source. A 2-period variac run with the op
+  stopped at 23.7 ms on the diode-bridge chatter (1000 consecutive zero crossings, Diode rectifier, ode23t): the same
+  fragility as the 32.994 V start; a full rerun may hit it in a closed-loop run (loaded_start only retries its own).
+
+## PI design 180 Hz / -60 deg adopted (2026-12-09)
+
+User chose 180 Hz / -60 deg from the sweep (over 200 / -50: PM 54 vs 52 deg, Ms 1.80 vs 1.84, delay margin 0.84 vs
+0.73 ms, |T(360 Hz)| 0.52 vs 0.77, for ~1 ms of settling). Gains of every source designed at the DC point:
+Kp 9.0e-4, Ki 1.98 (PI zero ~350 Hz), PM 54 deg, slow pole |z| 0.956 (tau 22 ms). Full rerun
+(results/..._20261209_195901, docs = true): PI no overshoot (<= 0.07 %), settling 63 / 70 ms DC, 69 / 73 ms generator,
+64 / 59 ms variac (burst / DMA), rise 31 - 33 ms, final error -0.05 to -0.11 A, RMS vs design 0.97 - 1.18 A
+(was: no settling in 100 ms, rise 48 - 51 ms, RMS 1.4 - 1.5 A). Other laws unchanged. Neither design survives a
+one-period computation delay: recheck once the firmware's timing is known.
+
+## Model-free law worse at the shared 32.5 V point: checks (2026-12-09)
+
+- Gains: MF uses the FL's pole placement (Kp_i 266.7, Ki_i 35 556 from ts 30 ms, zeta 0.707; no plant or
+  operating-point term), identical in every run since 2026-12-09 10:30; FL discrete uses the same gains too
+  (it differs only in the discrete inversion).
+- Check 1 (scratchpad copy of current_control_test, DC only, V_LV 12 V / d0 0.58, today's code): MF and FL
+  metrics identical to the 16:15 run (MF F constant rise 17.9 ms, settling 72 ms, overshoot 26.2 %). The change
+  is the operating point alone (V_HV 26 -> 45 V at the start, 35 -> 62 V after; ripple p-p 3.9 -> 5.8 A).
+- Check 2 (linear sampled loop: IL_dot = u, ZOH 1 kHz, sensor RC 1 kHz, DMA block mean, Tustin integral,
+  prefilter): these gains give 4.5 % overshoot, settling 26-29 ms (no prefilter 30-32 %). FL discrete in the
+  GSSAM: 6-8 % (old point), 12-14 % (new). So the gains are fine; the excess of FL (continuous, 20-32 %) and MF
+  (26-38 %) comes from their inversion / F estimate. MF at both points: duty moves ~0.002/ms right after the
+  step (FL discrete ~3x faster): its velocity form u_k = u_{k-1} + (v - IL_dot_meas)/alpha is held back early,
+  then the integral overshoots. Not verified: whether the DMA-block derivative is biased by the switching ripple
+  (larger at the new point). Next test: MF with the F estimate replaced by the model's F (isolates the estimate).
+- Check 3 (2026-12-09, user): new `ModelFreeF="Model"` (diagnostic, simulation only): the model-free law with F
+  from the averaged model and the observer's state instead of the DMA-block estimate (alpha, raw error,
+  velocity form unchanged). DC, GSSAM, DMA, with prefilter (scratchpad copies of current_control_test):
+  | point | FL | MF F model | MF F constant | MF F linear | FL discrete |
+  | 32.5 V: rise / OS / phase spread / RMS vs design | 20.7 ms / 31.9 % / 0.02 A / 1.76 A | 20.9 / 29.6 / 0.005 / 1.71 | 27.0 / 37.7 / 0.37 / 2.44 | 18.2 / 31.3 / 2.0 / 1.80 | 8.5 / 14.3 / 0.006 / 0.47 |
+  | 12 V | 15.0 / 20.7 / 0.005 / 0.86 | 15.0 / 20.1 / 0.005 / 0.84 | 17.9 / 26.2 / 0.34 / 1.40 | 13.3 / 24.6 / 1.86 / 1.29 | 9.4 / 8.0 / 0.003 / 0.37 |
+  With the model's F the model-free law is the continuous FL (same numbers). So the estimate adds: F constant
+  +6 ms rise, +6-8 points overshoot, 0.35 A phase spread; F linear 1.9-2 A phase spread. The rest of the
+  overshoot (20 -> 30 % from 12 to 32.5 V) is the continuous-time inversion, shared with FL; the discrete
+  inversion (FL discrete) removes most of it. The hard-coded 32.5 V point (V_op 32.508, d0 0.3087) reproduced
+  the 18:53 run exactly.

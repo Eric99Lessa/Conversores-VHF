@@ -4,7 +4,7 @@ function a = ac_source_values(p)
 %     Generator  EMF sqrt(3)*K_e*rpm line-line (K_e: phase RMS EMF per rpm, the generator test
 %                report) at pole_pairs*rpm/60, R and L per phase of the generator (generator.sldd)
 %     Variac     the grid (variac.sldd: 220 V, 60 Hz) times the position p.variac_ratio, R and L
-%                of variac.sldd (0: ideal)
+%                of variac.sldd (placeholders until measured)
 %   impedance_option: the Simscape block's source impedance option, 0 (none, ideal source) when R
 %   and L are 0, else 4 (series R and L). Placeholder values without either (block inactive).
     a = struct('V_ll_rms', 0, 'f', 60, 'R', 0, 'L', 0, 'impedance_option', 0);

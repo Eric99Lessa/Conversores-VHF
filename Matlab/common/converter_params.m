@@ -37,9 +37,11 @@ function p = converter_params(converter, options)
 %       p.rpm (generator speed) is set so that the no-load rectified voltage is the source voltage
 %       V_src (p.V_LV or p.V_HV): sqrt(6)*K_e*rpm - 2*Vf = V_src
 %       (K_e: phase RMS EMF per rpm; line-line sqrt(3)*K_e*rpm). Under load the bus sags (generator R, L, diodes).
+%       Never below p.rpm_min (1800 rpm, the engine's idle): a lower V_src is raised to the
+%       no-load voltage at idle (~22 V), so read p.V_LV / p.V_HV back.
 %     CONVERTER_PARAMS(..., LV="Variac"): the source is the 3-phase grid through a
 %       3-phase variac + the same diode rectifier (the generator's circuit with the variac's
-%       values, variac.sldd: 220 V line-line, 60 Hz, ideal; either side). Fixed
+%       values, variac.sldd: 220 V line-line, 60 Hz, R 20 mOhm and L 30 uH placeholders; either side). Fixed
 %       position p.variac_ratio (output / input voltage), by default the one whose no-load
 %       rectified voltage is V_src: sqrt(2)*ratio*V_ll_rms - 2*Vf = V_src (12 V: ratio ~0.046).
 %     CONVERTER_PARAMS(..., HV="ZIP") (or LV="ZIP"): ZIP load instead of the resistor
@@ -224,7 +226,12 @@ function p = converter_params(converter, options)
     if source_circuit == "Generator"
         p.components.generator = read_component("generator", "generator");
         p.components.rectifier = read_component("rectifier", "rectifier");
+        p.rpm_min = 1800;       % [rpm] idle speed of the engine that drives the generator (user, 2026-12-09)
         p.rpm = (V_src + 2*p.components.rectifier.Vf)/(sqrt(6)*p.components.generator.K_e);  % [rpm]
+        if p.rpm < p.rpm_min    % below idle: the engine can't turn that slowly, so raise the source voltage
+            p.rpm = p.rpm_min;
+            p.("V_" + source_side) = sqrt(6)*p.components.generator.K_e*p.rpm - 2*p.components.rectifier.Vf;
+        end
     end
     if source_circuit == "Variac"
         p.components.variac = read_component("variac", "variac");

@@ -471,3 +471,55 @@ appended at the end, oldest first.
 - 2026-12-09: control page table shows only the chosen method's rows (Best of each controller: its picks; Comparison: all 14) (user). Checked with headless Chrome DOM dumps (DC: PI 2, best of each controller 5, Comparison 14).
 - 2026-12-09: Sampling also filters the table rows (user). Checked (DC DOM dumps: Comparison DMA 9, FL Burst 4, Comparison Both 14).
 - 2026-12-09: audit crossings fixed (user): sensor_noise DMA (sources level with the DMA scan ports), interleaved_3ph_converter Plant/GSSAM (inputs bus to GSSAM meas routed below), rectifier_test (I_bridge over the top; Load current rotated, V_dc sensor orientation right, I_load profile / PS between C_bus and the load: layout only). New audit rule 'diagonal' (user; audit_simulink_model, skill, simulink_audit README); its findings fixed: sensor_noise RC feedback jogs and outports level with ADC sampling, side_circuit Bus port, half_bridge_3ph_sps Gotos, rectifier_test. Boost 5 ms SPS and GSSAM (PI, DMA) runs identical before / after.
+
+- 2026-12-09: control tests (code only, not rerun; user): open-loop start (controller_settings OpenLoopStart: control_task holds d_cmd, observer running, law tracking, until the reference first changes, then closes bumpless; step start = plant mean current over the last 5 ms before the switch); generator never below p.rpm_min = 1800 rpm (engine idle: V_src raised to ~21.9 V; test sizes V_HV for the same 2.5 ohm equivalent, d0 0.58 -> 0.433 for the same start current); page switch y_avg / y (band min..max of the true signal per 0.1 ms; plant_average envelope, write_tests_data *_lo / *_hi). Check (generator, PI, burst, 30 ms): duty 0.4329 until 20 ms then closes; plant IL still settling in open loop (2.1 A at 1 ms -> 7.45 A at 19 ms: the no-load start state, the open AC-start item).
+- 2026-12-09: generator test speed 3000 rpm (user; rpm_gen in current_control_test, 37.8 V no-load). Full rerun (results/..._20261209_161558, docs = true): first run broke FL discrete with the generator (the discrete inversion ran on the preloaded integrator during the open loop: duty jumped to 0 / 0.52 at the switch); fixed (skipped while open), rerun. Page summary rewritten; ripple bands alpha 0.18. Pages published as the private artifact 'Conversores pages' (https://claude.ai/artifact/LRAV3funWTunKpamtk5YRu, all docs pages, repo paths).
+
+## 2026-12-09 – AC-source loaded start, shared 32.5 V operating point
+
+- `simulate_converter`: `p.V_src_start` (start of the source bus and GSSAM state); `tools/loaded_start.m` (open-loop
+  pre-runs, project file added).
+- `current_control_test`: every source at the generator's loaded LV voltage (V_op 32.5 V, d0 0.309, variac 0.115,
+  V_HV 60.4 V), AC sources started loaded; `only_runs` subset option. Minimal run (user: FL discrete (burst) per source):
+  results/boost_LV-dc_HV-resistor+boost_LV-generator_HV-resistor+boost_LV-variac_HV-resistor_20261209_173950.
+  Page data not regenerated (still the 16:15 run). Details: findings.md.
+- 2026-12-09: variac impedance placeholders R 20 mOhm, L 30 uH (user; variac.sldd and the builder), controller variac
+  model with R (L left out), CasADi variac kept on the peak model; check run FL discrete (burst) variac
+  (results/boost_LV-variac_HV-resistor_20261209_181328). New BENCH_MEASUREMENTS.md (pending bench values, how to measure).
+- 2026-12-09: AC source started from the pre-run's Simscape operating point (user: option 2): `loaded_start` runs whole AC
+  periods and returns `p.src_op`; `simulate_converter` option SourceOperatingPoint (res.src_op) and `p.src_op` applied at
+  the source's path (GSSAM, Simscape plant; SPS ignored); `current_control_test` carries it per source. Check: FL discrete
+  (burst), generator only (results/boost_LV-generator_HV-resistor_20261209_183359): start dip gone (8.67-8.69 A from
+  t = 0), pre-step error 0.78 -> 0.05 A, closed loop unchanged; variac pre-run checked. Details: findings.md.
+- 2026-12-09: full control rerun at the shared 32.5 V point with the AC sources started from their pre-run state (user;
+  results/..._20261209_185307, docs = true, 16 min). Control page: test description (shared point, loaded start, variac
+  placeholders), stat card, results summary rewritten; observers and generation pages + generation README note the variac
+  placeholders (their results: ideal variac). Checked in headless Chrome (EN light DC, PT dark variac). Artifact 'Conversores
+  pages' republished (4 files). Found: MF F linear runs away with the variac (findings.md).
+- 2026-12-09: control page, PI section (user): gain-design equations added (small-signal plant, sensor RC + ZOH
+  discretization, Tustin PI on the unit circle, crossover conditions -> Kp, Ki, PM; numbers at the DC test point: |G| 513 A,
+  angle -2.9 deg, PM 89 deg, Kp 6.8e-5, Ki 1.27, max |z| 0.963), plant response table (1-500 Hz), how to choose f_c and the PI
+  phase; 'Why the PI is slow' rewritten (low-frequency loop gain, PI zero ~3 kHz). Checked in headless Chrome; artifact
+  republished.
+- 2026-12-09: PI sweep fc x pi_phase (user): linear (81 designs) + GSSAM DC burst (8 candidates). Best 180-200 Hz with
+  pi_phase -60/-50: settling 62-63 ms (now: not within 100 ms), error at 70 ms 0.26-0.30 A (0.74); slow pole fixed by the
+  plant's 10.5 Hz zero. Defaults not changed (findings.md).
+- 2026-12-09: current_control_test: every source's gains (PI frequency response, FL pole placement) from the DC source's
+  point (user: one design); README. Not rerun (the per-source PI gains differed < 0.4 %). Robustness of the PI candidates
+  (DC, linear): Ms 1.77 / 1.80 / 1.84, delay margin 2.48 / 0.84 / 0.73 ms, |T(360 Hz)| 0.11 / 0.52 / 0.77 for 100/-88,
+  180/-60, 200/-50.
+- 2026-12-09: PI default 180 Hz / -60 deg (user), full rerun with the 3 sources (results/..._20261209_195901, docs = true,
+  14 min). Control page: PI numbers (step 7), sweep tables up to 180 Hz (linear PM x settling, GSSAM candidates), 'Why the PI
+  is slow', gains section, results summary. Checked in headless Chrome (EN light, PT dark).
+- 2026-12-09: current_control_test: `only_runs` also takes methods ("PI"); `merge_from` ("latest" default) puts the runs made
+  in place of their namesakes from an earlier results folder (merge_runs), so one law's rerun updates best sets, figures
+  and the page data. Check: PI only (8.3 min vs 14.4) merged with ..._195901: metrics.csv, best.csv and tests_data.js
+  byte-identical to the full run. New `pi_design_sweep.m` (the sweep as a project script: linear + GSSAM candidates up to
+  180 Hz, results/pi_sweep_20261209_202601) and its figure on the control page (#pi, docs/img/pi_sweep.png). README.
+- 2026-12-09: MF worse since the 32.5 V point (user): gains unchanged; check 1 (old 12 V point, today's code)
+  reproduces the 16:15 numbers exactly -> the operating point is the cause; check 2 (linear sampled loop) shows the
+  gains give 4.5 % overshoot -> MF's excess comes from its F estimate / inversion (findings.md). No code changed.
+- 2026-12-09: `ModelFreeF="Model"` (diagnostic, user): MF with the model's F. Boost DC at 32.5 V and 12 V: MF F model
+  = FL (continuous) within 2 points of overshoot; the DMA-block estimate adds +6 ms rise / +6-8 points overshoot / 0.35 A
+  phase spread (F constant), 2 A phase spread (F linear). Remaining overshoot: the continuous inversion (FL discrete
+  8-14 %). README, findings.md. Defaults unchanged; page not updated.

@@ -6,7 +6,7 @@ function m = step_metrics(res, p, T_avg)
 %   Plant (true phase-mean current, averages over T_avg centred, every T/4):
 %     rise_ms, settling_ms (2 %), overshoot_pct, ss_error_A (mean of the last 10 ms - reference),
 %     pre_step_error_A (largest deviation from the initial reference, 5 ms to the step: bumpless
-%     start / holding), phase_spread_A (largest - smallest phase over the last 10 ms), V_load_V
+%     start / holding; with an open-loop start, how far the plant was from rest), phase_spread_A (largest - smallest phase over the last 10 ms), V_load_V
 %   Controller (res.est: the phase-mean current it used every T_ctrl, through a 5 ms moving mean,
 %   else the ADC noise alone crosses a 2 % band):
 %     est_rise_ms, est_settling_ms, est_overshoot_pct, est_final_error_A (raw mean of the last

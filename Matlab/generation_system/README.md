@@ -14,7 +14,8 @@ diode rectifier becomes an optional variant.
 ## Average model of the rectified source (`scripts/rectifier_average_model.m`)
 
 Generator at 1800 / 3464 / 6000 / 8400 rpm (engine idle, the filter study's 43.9 V no-load point, nominal, engine
-maximum) and the variac at 43.9 V, C_LV = 12 mF, load-current staircase 0, then 9 to 180 A in 20 steps of 9 A (180 A: the bench maximum), 50 ms each, compared with:
+maximum) and the variac at 43.9 V (ideal in these results; `variac.sldd` now has placeholders R 20 mOhm, L 30 uH,
+`BENCH_MEASUREMENTS.md`), C_LV = 12 mF, load-current staircase 0, then 9 to 180 A in 20 steps of 9 A (180 A: the bench maximum), 50 ms each, compared with:
 
 - continuous conduction (needs L_s): V = 3 sqrt(2)/pi E - 2 Vf - R_eq I, R_eq = 3 w L_s/pi + 2 R_s + 2 R_on,
   dynamics L_eq di/dt = V0 - R_eq i - v, C dv/dt = i - I (i >= 0, L_eq = 2 L_s): the CasADi plant's model;

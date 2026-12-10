@@ -26,8 +26,11 @@ function build_component_dictionaries(options)
 %                            150 A; G_off from I_R = 100 uA at 1200 V
 %     variac.sldd            variac.V_ll_rms [V] line-line RMS and .f [Hz] of the 3-phase grid at the
 %                            variac's input (Brazil: 220 V line-line, 127 V phase, 60 Hz), .R [Ohm],
-%                            .L [H] per phase of grid + variac (0: ideal source, as decided; the
-%                            variac's position is p.variac_ratio, converter_params)
+%                            .L [H] per phase of grid + variac, output side (PLACEHOLDER 20 mOhm, 30 uH,
+%                            user 2026-12-09: an estimate, 3-8 % short-circuit impedance at the test
+%                            point, until measured, see BENCH_MEASUREMENTS.md; the grid's impedance
+%                            is negligible through the variac's ratio squared; the variac's position
+%                            is p.variac_ratio, converter_params)
 %   generator, rectifier and variac are always referenced by components.sldd (one variant each).
 %
 %   Every entry also has a field tol: the relative tolerance of each value
@@ -70,7 +73,7 @@ function build_component_dictionaries(options)
                                                          'R', 1.94e-3, 'L', 77e-6))
         "rectifier",        "rectifier", with_tol(struct('Vf', 1.13 - 50*(1.46 - 1.13)/100, ...
                                                          'R_on', (1.46 - 1.13)/100, 'G_off', 100/1200*1e-6))
-        "variac",           "variac",    with_tol(struct('V_ll_rms', 220, 'f', 60, 'R', 0, 'L', 0))
+        "variac",           "variac",    with_tol(struct('V_ll_rms', 220, 'f', 60, 'R', 20e-3, 'L', 30e-6))
     };
     folder = fileparts(mfilename('fullpath'));
     Simulink.data.dictionary.closeAll('-discard');

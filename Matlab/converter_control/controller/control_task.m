@@ -91,7 +91,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     IL_ref = ctrl.ref_sign*IL_ref(:);   % source -> load direction -> control direction
 
     % ===== locals of the firmware task (persistent) =====
-    persistent started duty_bot duty_top err_I_ant int_err_I IL_ref_f
+    persistent started duty_bot duty_top err_I_ant int_err_I IL_ref_f IL_ref_first closed
     persistent x_hat x_dot_hat x_pred x_dot_pred p11 p12 p22
     persistent theta_sys plant_id_state theta_load load_id_state
     persistent y_win xm Pm u_prev z_old    % simulation-only estimators
@@ -100,6 +100,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         [duty_bot, duty_top] = switch_duties(d_cmd, pwm_mode);   % firmware: 0 (bumpless start here)
         err_I_ant = zeros(n, 1);  int_err_I = zeros(n, 1);
         IL_ref_f = IL_ref;
+        IL_ref_first = IL_ref;  closed = ctrl.open_start == 0;   % open-loop start (below)
         x_hat = zeros(SIG_COUNT, 1);  x_dot_hat = zeros(SIG_COUNT, 1);
         x_pred = zeros(SIG_COUNT, 1);  x_dot_pred = zeros(SIG_COUNT, 1);
         p11 = ones(SIG_COUNT, 1);  p12 = zeros(SIG_COUNT, 1);  p22 = ones(SIG_COUNT, 1);
@@ -158,14 +159,23 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== current error and its integral (anti-windup) =====
-    % reference prefilter (simulation only; ctrl.ref_beta = 0: none): pole on the PI's zero
-    IL_ref_f = ctrl.ref_beta*IL_ref_f + (1 - ctrl.ref_beta)*IL_ref;
     IL_ctrl = x_hat(SIG_IL);
     if ctrl.mode == CTRL_MODELFREE
         IL_ctrl = z(SIG_IL);       % model-free: the raw current (the observer gives alpha only)
     end
+    % open-loop start (ctrl.open_start, controller_settings OpenLoopStart, simulation only): until
+    % the reference first changes the loop is open, the duty is d_cmd and the law tracks the
+    % current (error 0, integrator preloaded below), so closing the loop then is bumpless.
+    % Firmware: no such transfer yet
+    closed = closed || any(IL_ref ~= IL_ref_first);
+    if ~closed
+        IL_ref = IL_ctrl;
+        IL_ref_f = IL_ctrl;
+    end
+    % reference prefilter (simulation only; ctrl.ref_beta = 0: none): pole on the PI's zero
+    IL_ref_f = ctrl.ref_beta*IL_ref_f + (1 - ctrl.ref_beta)*IL_ref;
     err_I = get_error(IL_ctrl, IL_ref_f);
-    if ctrl.mode ~= CTRL_OPEN && started
+    if ctrl.mode ~= CTRL_OPEN && started && closed
         for i = 1:n
             if duty_in_range(duty_bot, duty_top, i, pwm_mode, DUTY_MIN, DUTY_MAX)
                 int_err_I(i) = integrate_error_signal(int_err_I(i), err_I(i), err_I_ant(i), Ts, ctrl.int_method);
@@ -175,7 +185,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     err_I_ant = err_I;
 
     % ===== model-free estimate (simulation only) =====
-    [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat(SIG_V_HIGH), theta_sys, ctrl, pwm_mode, s*IL);
+    [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat, theta_sys, ctrl, pwm_mode, s*IL);
 
     % ===== duty for the selected mode =====
     if ctrl.mode == CTRL_OPEN
@@ -187,7 +197,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             [f0, g] = duty_cascade(err_I, ctrl, pwm_mode);
         elseif ctrl.mode == CTRL_FBLIN
             [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode);
-            if ctrl.discrete_inv && started
+            if ctrl.discrete_inv && started && closed   % not while the integrator is preloaded (open loop)
                 % discrete-time inversion (Mode "FeedbackLinearizationDiscrete", simulation only):
                 % correct the duty so that the averaged model over the hold gives IL(k+1) - IL(k) =
                 % Ts*u_IL; kept as a shift of f0 (the law stays affine in the integral: anti-windup
@@ -201,8 +211,9 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
             [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode);
         end
         d = f0 + g.*int_err_I;
-        if ~started
-            % bumpless start (simulation only): preload the integrator so that the first duty is d_cmd
+        if ~started || ~closed
+            % bumpless start / open loop before the first reference (simulation only): preload the
+            % integrator so that the duty is d_cmd
             int_err_I = (d_cmd - f0)./g;
             d = d_cmd;
         end
@@ -599,7 +610,7 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
 %   R_eq = R0 + kR (V0 + 2 Vf) (the reactance grows with the speed), C_LV V_LV' = i_g - I_LV;
 %   the product R_eq i_g is linearized at the estimate every period (extended Kalman filter).
 %   Not modelled: the diodes' i_g >= 0 (pulse conduction below ~1.4 A) and the commutation modes
-%   past I_sc/2 (~82 A; generation_system/docs). With .mkf_var (a variac on LV, ideal source; simulation
+%   past I_sc/2 (~82 A; generation_system/docs). With .mkf_var (a variac on LV, its L left out; simulation
 %   only) one more state, the amplitude A (a random walk: the variac position), and the bridge's
 %   mean current I_g(V_LV, A) from the peak-charging curve (var_curve), C_LV V_LV' = I_g - I_LV,
 %   linearized every period; the measurement noise of V_LV and of the currents includes the 360 Hz
@@ -801,13 +812,15 @@ function [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, L, C)
     b(k) = b(k) - theta_load(2)/C;
 end
 
-function [F_hat, alpha_IL] = model_free_estimate(u_prev, V_HV, theta_sys, ctrl, pwm_mode, IL_blk)
+function [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat, theta_sys, ctrl, pwm_mode, IL_blk)
 %MODEL_FREE_ESTIMATE F of IL_dot = F + alpha*u from each phase's DMA block of the last period
 %   (IL_blk: phase x reading, control direction), all of it under the duty u_prev:
 %   F_hat = .mf_blk_c_der*block - alpha*u_prev; alpha .mf_alpha, or measured when NaN
 %   (dIL_dot/du of the model, ModelFree_alpha_*). Burst (one reading): F_hat = -alpha*u_prev
-%   (the model-free law needs the DMA, controller_settings).
+%   (the model-free law needs the DMA, controller_settings). .mf_f_model (diagnostic): F of the
+%   averaged model from the observer's state (the terms of duty_fb_lin without u_IL).
     n = size(u_prev, 1);
+    V_HV = x_hat(n + 2);
     alpha_IL = ctrl.mf_alpha*ones(n, 1);
     if isnan(ctrl.mf_alpha)
         if pwm_mode == 2
@@ -817,6 +830,16 @@ function [F_hat, alpha_IL] = model_free_estimate(u_prev, V_HV, theta_sys, ctrl, 
         end
     end
     F_hat = sum(ctrl.mf_blk_c_der.*IL_blk, 2) - alpha_IL.*u_prev;
+    if ctrl.mf_f_model
+        IL = x_hat(1:n);  V_LV = x_hat(n + 1);  R_L = theta_sys(:, 1);  VD = theta_sys(:, 2);
+        if pwm_mode == 0          % boost: L IL_dot = V_LV - IL R_L - (1 - u)(V_HV + VD)
+            F_hat = (V_LV - IL.*R_L - V_HV - VD)/ctrl.L;
+        elseif pwm_mode == 1      % buck: L IL_dot = u (V_HV + VD) - VD - V_LV - IL R_L
+            F_hat = -(VD + V_LV + IL.*R_L)/ctrl.L;
+        else                      % complementary (VD neglected): L IL_dot = V_LV - IL R_L - (1 - u) V_HV
+            F_hat = (V_LV - IL.*R_L - V_HV)/ctrl.L;
+        end
+    end
 end
 
 function [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode)

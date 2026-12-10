@@ -94,6 +94,14 @@ function res = simulate_converter(p, options)
 %     it (from the GSSAM state, ripple included) and gives V_src; the load-side circuit is driven
 %     at the GSSAM's V_load(t) (ripple included) and gives I_load (the resistor leaves A(d)); both
 %     enter the GSSAM as their averages over each GSSAM step. The GSSAM keeps its own step.
+%     Start of an AC source: its bus capacitor and the GSSAM's initial state at p.V_src_start (the
+%     loaded mean bus voltage at p.d0, from the open-loop pre-runs of loaded_start) if p has it, else
+%     at source_voltage(p) (the rectifier's no-load voltage: the source then settles for ~20 ms).
+%     Its Simscape blocks (winding currents, rectifier, GSSAM plant: bus capacitor) start from
+%     p.src_op if p has it (Simscape and GSSAM plants; loaded_start: the state at the end of its
+%     pre-run, a whole number of AC periods long, so the source's angle matches t = 0), else at
+%     zero winding current (a ~4 A dip of the phase current over the first AC periods).
+%     SourceOperatingPoint=true: res.src_op = that state at p.t_end (Simscape logging on).
 %     SideSolver= the circuits' solver: "Variable" (default; global ode23t, MaxStep
 %     T/p.side_circuit_spp, steps down at the diode commutations) or "Fixed" (Simscape local solver,
 %     backward Euler, step T/p.side_circuit_spp; p.side_circuit_spp default 30, a multiple of
@@ -129,9 +137,15 @@ function res = simulate_converter(p, options)
         options.SideCircuits (1,1) logical = false
         options.SideSolver (1,1) string {mustBeMember(options.SideSolver, ["Variable", "Fixed"])} = "Variable"
         options.LogWindows (:,2) double = zeros(0, 2)
+        options.SourceOperatingPoint (1,1) logical = false
     end
 
     plant = options.Plant;
+    src_op = [];                                  % applied below (not a model parameter of p)
+    if isfield(p, 'src_op')
+        src_op = p.src_op;
+        p = rmfield(p, 'src_op');
+    end
     if ~isfield(p, 'adc_mode')                    % runs saved before 2026-12-08
         p.adc_mode = "Burst";  p.f_dma = 40e3;
     end
@@ -139,7 +153,7 @@ function res = simulate_converter(p, options)
         error("simulate_converter:adc", "Plant ""CasADi"" samples like the burst only (p.adc_mode = ""Burst"").");
     end
     p.T_dma_scan = 1/(p.f_dma*(p.n_phases + 2));   % DMA: one conversion (one channel) per T_dma_scan
-    [~, ~, src_circuit, load_circuit] = bus_sides(p);
+    [src_side, ~, src_circuit, load_circuit] = bus_sides(p);
     circuits = options.SideCircuits || src_circuit ~= "DC" || load_circuit ~= "Resistor";
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
         error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
@@ -202,9 +216,9 @@ function res = simulate_converter(p, options)
         I0 = interp1(t_lc, lc.I(i_lc), 0);
     end
 
-    % Start in the periodic steady state of the initial duty
+    % Start in the periodic steady state of the initial duty, at the source bus's start voltage
     [A, B] = gssam_matrices(p.d0*ones(p.n_phases, 1), order, gssam_p);   % u has duty d
-    x0 = -A\(B*[source_voltage(p); p.VD; I0]);
+    x0 = -A\(B*[start_voltage(p); p.VD; I0]);
 
     ctrl = options.Controller;
     if isempty(ctrl)
@@ -220,7 +234,7 @@ function res = simulate_converter(p, options)
         I_load0 = X0(1, end)/gssam_p.R_load;
         gssam_p.R_load = Inf;
         simIn = simIn.setVariable("gssam_inputs", "Circuits");
-        simIn = simIn.setVariable("side_avg_ic", -[source_voltage(p); I_load0]*gssam_p.h);
+        simIn = simIn.setVariable("side_avg_ic", -[start_voltage(p); I_load0]*gssam_p.h);
         side_spp = 30;
         if isfield(p, 'side_circuit_spp')
             side_spp = p.side_circuit_spp;
@@ -308,6 +322,21 @@ function res = simulate_converter(p, options)
         end
     end
 
+    if ~isempty(src_op) && plant ~= "SPS"
+        % The AC source's Simscape blocks start from a stored state (loaded_start): winding currents,
+        % rectifier and (GSSAM plant) bus capacitor, instead of zero currents at V_src0
+        roots = source_op_roots(plant, src_side);
+        op = set(simscape.op.OperatingPoint, roots(1), src_op.circuit);
+        if numel(roots) > 1 && ~isempty(src_op.C_src)
+            op = set(op, roots(2), src_op.C_src);
+        end
+        simIn = simIn.setVariable("src_op", op);
+        simIn = simIn.setModelParameter("SimscapeUseOperatingPoints", "on", "SimscapeOperatingPoint", "src_op");
+    end
+    if options.SourceOperatingPoint
+        simIn = simIn.setModelParameter("SimscapeLogType", "all");   % the log keeps its last points: enough for t_end
+    end
+
     if options.SimulationInputOnly
         res = simIn;     % set up, not run
         return
@@ -344,6 +373,9 @@ function res = simulate_converter(p, options)
 
     res.plant = plant;
     res.ctrl = ctrl;
+    if options.SourceOperatingPoint
+        res.src_op = source_operating_point(out.simlog, p.t_end, plant, src_side);
+    end
     if gssam
         res = gssam_results(res, out, p, gssam_p, windows, expint);
         res.load = "resistor";
@@ -583,7 +615,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     leg = gssam_leg(p);
     IL0 = leg.i_dir*IL0;                              % as measured: LV -> switch node
     [source_side, load_side] = bus_sides(p);
-    V0.(source_side) = source_voltage(p);
+    V0.(source_side) = start_voltage(p);
     V0.(load_side) = V_load0;
 
     use_components(p);                % components.sldd -> the component dictionaries of p
@@ -602,7 +634,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("hv_side", side.HV);
     simIn = simIn.setVariable("source_circuit", side.(source_side));   % GSSAM plant: the side
     simIn = simIn.setVariable("load_circuit", side.(load_side));       %   circuits by role
-    simIn = simIn.setVariable("V_src0", source_voltage(p));
+    simIn = simIn.setVariable("V_src0", start_voltage(p));   % source bus capacitor
     simIn = simIn.setVariable("gssam_inputs", "Constant");            % simulate_converter: "Circuits"
     simIn = simIn.setVariable("side_avg_ic", [0; 0]);
     simIn = simIn.setVariable("ac_source", ac_source_values(p));
@@ -904,7 +936,8 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %             3/pi*w*L (commutation overlap) + 2*R + 2*R_on, I_g >= 0 (the diodes block). At light
 %             load the bridge conducts in short pulses near the peak, which this model does not
 %             describe: its no-load voltage is E (~0.95 of the peak), the switching models'
-%             approaches the peak. Without inductance (variac, ideal): peak charging with the
+%             approaches the peak. Variac (its L left out: peak charging, the load far below the
+%             short-circuit current): peak charging with the
 %             capacitor's ripple (rectifier_peak_ideal: linear discharge from each pulse peak until
 %             the next pulse's envelope catches it up), quasi-static: I_g(V_src) is the inverse of
 %             its mean-voltage curve V(I) (with the drop (2*R + 2*R_on)*I), piecewise linear through
@@ -940,7 +973,8 @@ function plant = casadi_plant(mode, p, circuits, u0)
 
     ac = ac_source_values(p);
     gen = circuits && ismember(src_circuit, ["Generator", "Variac"]);
-    ind = gen && ac.L > 0;                       % bridge current I_g a state (source inductance)
+    ind = gen && src_circuit == "Generator";    % bridge current I_g a state (source inductance); the variac's
+                                                 %   small L (peak charging, far below I_sc/2) is left out
     zip_on = circuits && load_circuit == "ZIP";
     m = n + 1 + gen + ind;                       % plant states
     xp = SX.sym('xp', m);
@@ -1044,4 +1078,47 @@ function x = steady_state(rf, u0, n, V_src, mode, extra)
     end
     xp = full(rf([ones(n, 1); V0; extra(:)], u0));
     x = [xp; xp];
+end
+
+function roots = source_op_roots(plant, source_side)
+%SOURCE_OP_ROOTS Paths of the AC source's Simscape blocks in the plant: its side circuit and, in the
+%   GSSAM plant, the source bus capacitor (in the switching plants it is in the power stage, started
+%   at V_src0).
+    if startsWith(plant, "GSSAM")
+        roots = "Plant/GSSAM/Inputs u/Circuits/" + ["Source side", "C_src"];
+    else
+        roots = "Plant/Simscape/" + source_side + " side";
+    end
+end
+
+function op = source_operating_point(simlog, t, plant, source_side)
+%SOURCE_OPERATING_POINT The AC source's state at t (op.circuit, op.C_src: Simscape operating points
+%   of source_op_roots), for p.src_op. The winding currents (the source block's series L) are stored
+%   as a guess (priority None) by simscape.op.create: raised to High, two of them (the third is set
+%   by the star point, i_n = 0).
+    if ~startsWith(plant, "GSSAM") && plant ~= "Simscape"
+        error("simulate_converter:sourceOp", "SourceOperatingPoint: Simscape or GSSAM plants only.");
+    end
+    all_op = simscape.op.create(simlog, t);
+    roots = source_op_roots(plant, source_side);
+    op.circuit = get(all_op, roots(1));
+    op.C_src = [];
+    if numel(roots) > 1
+        op.C_src = get(all_op, roots(2));
+    end
+    w = "Circuit/Generator/AC source/programmable_voltage_source/";   % generator and variac
+    for ph = ["i_a", "i_b"]
+        v = get(op.circuit, w + ph);
+        v.Priority = 'High';
+        op.circuit = set(op.circuit, w + ph, v);
+    end
+end
+
+function V = start_voltage(p)
+%START_VOLTAGE Source bus voltage of the initial state: p.V_src_start (an AC source's loaded mean
+%   voltage, loaded_start) if set, else source_voltage(p).
+    V = source_voltage(p);
+    if isfield(p, 'V_src_start')
+        V = p.V_src_start;
+    end
 end

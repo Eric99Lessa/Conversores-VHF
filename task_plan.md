@@ -13,7 +13,7 @@ controller) that matches the bench, ready to move control laws to the firmware.
 
 Observer study remake (user, 2026-12-08, Phase 11): run, scorecard and observers page done
 (results/filters_20261208_231744). Chosen (user): KF + source model + load ID for every AC source (the default now); burst
-or DMA mean after the bench's ADC noise measurement. 11.15 closed-loop rerun done (2026-12-09). Next: the AC-source start not at rest, the ~7 % low load current of the load identification, the firmware port.
+or DMA mean after the bench's ADC noise measurement. 11.15 closed-loop rerun done (2026-12-09). Full control rerun at the shared 32.5 V point done (page data, 2026-12-09). Next: the model-free F-linear variac runaway, the ~7 % low load current of the load identification, the firmware port.
 
 ## Current Phase
 
@@ -57,7 +57,8 @@ will rewrite it later (#20).
 - [ ] #24 Rectifier diodes (`rectifier.sldd`, VUO110-12NO7): the code fits Vf = 0.965 V, R_on = 3.3 mOhm through the
   25 degC max. forward drops; the datasheet's simulation model (p. 3, 150 degC) is V0 = 0.79 V, R0 = 3.3 mOhm (p. 2 loss
   model: 0.79 V, 4.5 mOhm). Change the code (user, 2026-12-08), rerun `rectifier_average_model`, update the generation page
-- [ ] Generator K_e / R / L; variac / grid impedance
+- [ ] Generator K_e / R / L; variac / grid impedance (placeholders R 20 mOhm, L 30 uH since 2026-12-09)
+- Bench list with how to measure each value: `BENCH_MEASUREMENTS.md` (user, 2026-12-09)
 - **Status:** pending
 
 ### Phase 5: Simulation and controller
@@ -74,6 +75,10 @@ will rewrite it later (#20).
 - [ ] Better averaged rectifier in the CasADi plant (light-load peak charging), if used with the generator
 - [ ] #25 Feedback linearization with burst sampling does not start bumpless: pre-step error 2.3 - 5.9 A
   (DMA 0.02 A on DC; the PI 0.02 A either way); cause not checked (findings: Control page tests 2026-12-09)
+- [ ] #26 Model-free law: discrete-time inversion over the hold (as FL discrete) would remove most of its overshoot
+  (findings: Model-free law worse at the shared 32.5 V point); a law change, user's decision
+- [ ] #27 `runChecks(currentProject)` fails AllFilesUnderSourceControlInProject on `observers/docs/img/obs_*.png`
+  (since commit 87dba03, not fixed)
 - **Status:** pending
 
 ### Phase 6: converter_control folder cleanup (asked 2026-12-05)
@@ -126,7 +131,11 @@ will rewrite it later (#20).
 - [ ] Decide the sampling (burst / DMA mean) for the firmware DMA item: output of Phase 11 (block algebraic left out of the remake, user 2026-12-08)
 - [ ] Layout of sensor_noise "ADC sampling" and GSSAM meas / outputs (crossings), then run_model_audit
 - [x] ~~Closed-loop check of the chosen filter with the DC source~~ dropped (user, 2026-12-08): what works with the generator works with DC (the 1 kHz sensor RC)
-- [ ] AC-source runs do not start at rest (initial state from the ideal source voltage): ask before changing simulate_converter's start
+- [x] AC-source runs do not start at rest (user 2026-12-09: fixed, `p.V_src_start` from `tools/loaded_start`); the winding currents' start dip fixed too (`p.src_op`, the pre-run's Simscape operating point)
+- [x] DC and variac at the generator's loaded LV voltage in the control test (user 2026-12-09: V_op 32.5 V, d0 0.309, variac 0.115)
+- [x] Control page data: full rerun at the shared 32.5 V point, AC sources from their pre-run state (results/..._20261209_185307; page and artifact updated)
+- [ ] Model-free F linear with the variac runs away at the switch (duty 0.31 -> 0.77, peak ~72 A, 730-820 % overshoot; findings.md)
+- [ ] Diode-bridge zero-crossing chatter (ode23t, pwl diodes): intermittent stop; fix (e.g. adaptive zero crossing) needs the user's OK (solver change)
 - [ ] Model-free at 1 kHz: window of 50 periods too slow (50 ms); rerun with 6-10 periods
 - [x] Average model of the rectified AC source checked against the switching circuit (user, 2026-12-07): generation_system/scripts/rectifier_average_model.m, models/rectifier_test.slx (findings)
 - [x] CasADi plant: variac (no source L) with the ideal-source peak-charging curve (user, 2026-12-07)

@@ -373,8 +373,14 @@
       <td><span lang="en">≤ 0.015 V from 0 to 180 A</span><span lang="pt-BR">≤ 0,015 V de 0 a 180 A</span></td>
       <td><span lang="en">model 4–9 % high; \(I/(6fC)\) up to 7× too high</span><span lang="pt-BR">modelo 4–9 % acima; \(I/(6fC)\) até 7× alto demais</span></td></tr>
   </table>
-  <p lang="en">The dynamic models follow the simulated \(1/(6f)\) mean through every step.</p>
-  <p lang="pt-BR">Os modelos dinâmicos seguem a média simulada em \(1/(6f)\) em todos os degraus.</p>
+  <p lang="en">The dynamic models follow the simulated \(1/(6f)\) mean through every step. These results were made with the
+    ideal variac; <code>variac.sldd</code> now has placeholder values, \(R\) = 20 mΩ and \(L\) = 30 µH per phase, until they are
+    measured (<code>BENCH_MEASUREMENTS.md</code>). At 30 µH the bridge's short-circuit current (≈ 1.6 kA) is far above the load, so the
+    conduction stays in pulses and the peak-charging model still applies, with \(2R\) added to the drop.</p>
+  <p lang="pt-BR">Os modelos dinâmicos seguem a média simulada em \(1/(6f)\) em todos os degraus. Estes resultados foram feitos com o
+    variac ideal; <code>variac.sldd</code> agora tem valores provisórios, \(R\) = 20 mΩ e \(L\) = 30 µH por fase, até serem
+    medidos (<code>BENCH_MEASUREMENTS.md</code>). Com 30 µH a corrente de curto da ponte (≈ 1,6 kA) fica muito acima da carga, então a
+    condução continua em pulsos e o modelo de carga de pico ainda vale, com \(2R\) somado à queda.</p>
 </section>
 
 <section id="generator">

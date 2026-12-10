@@ -29,7 +29,7 @@
 % peak, the 6 f harmonic (2 x amplitude, comparable with the pp formulas) and the minimum bridge
 % current (> 0: continuous conduction; the critical current of the cc model, where the 6 f
 % current ripple I_crit = 0.057 V0/(6 w L_eq |1 - 1/((6 w)^2 L_eq C)|) reaches the mean, is printed).
-% The variac is ideal (variac.sldd R = L = 0): only the peak-charging models apply to it. The
+% The variac (variac.sldd: R, L placeholders, the load far below its short-circuit current): only the peak-charging models apply to it. The
 % generator (placeholder L_s) cannot deliver more than its DC short-circuit current
 % sqrt(2) E/(2 w L_s) (~95 A, independent of the speed): past it the bus collapses.
 % Figures and metrics.csv to generation_system/results/rectifier_<stamp>/.

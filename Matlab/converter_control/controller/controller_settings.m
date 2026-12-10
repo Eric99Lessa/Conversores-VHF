@@ -10,7 +10,8 @@ function ctrl = controller_settings(p, options)
 %   IL_dot = F + alpha*d estimated on each phase's DMA block of the last control period, all
 %   its readings under one duty (algebraic estimator, alg_est_coeffs): ModelFreeF "Constant"
 %   (default, the ultra-local model: degree 1) or "Linear" (F = a + b*t: degree 2, F predicted
-%   to the middle of the next hold). F and the current error use the raw readings (a
+%   to the middle of the next hold) or "Model" (diagnostic: F from the averaged model with the
+%   observer's state, as the feedback linearization: isolates the estimate). F and the current error use the raw readings (a
 %   model-based estimate would make the law model-based); alpha from the voltages
 %   (ModelFreeAlpha="Measured": the observer's V_HV when Observer is on, the raw sample
 %   otherwise) or fixed at the nominal V_HV (ModelFreeAlpha="Fixed", ModelFreeVHV=V_HV). The reference is a profile,
@@ -18,6 +19,9 @@ function ctrl = controller_settings(p, options)
 %   first of t_ref (simulate_converter sets it, ctrl.IL_ref0, so the start is bumpless),
 %   then IL_ref(k) per phase from t_ref(k) (+ T/2). Default one step at 20 ms; a staircase:
 %   IL_ref=[10 14 16], t_ref=[0.02 0.04 0.06].
+%   OpenLoopStart=true (simulation only): the plant runs open loop at the duty command until
+%   t_ref(1), as the open-loop steady state: control_task holds d_cmd while the observer runs and
+%   the law tracks the current, and closes the loop when the reference first changes (bumpless).
 %   RefPrefilter=true (simulation only, not in control.c yet): the reference through
 %   Ki_i/(Kp_i s + Ki_i) before the error, a pole on the zero of the PI on the error, so the
 %   linearized loop s^2 + Kp_i s + Ki_i of feedback linearization (and model-free) follows
@@ -69,8 +73,10 @@ function ctrl = controller_settings(p, options)
 %       generator: continuous conduction, L_eq i_g' = V0 - R_eq(V0) i_g - V_LV, C_LV V_LV' =
 %         i_g - I_LV, V0 a random walk (it follows the speed), R_eq = 3 w L_s/pi + 2 R_s + 2 R_on
 %         with w from V0;
-%       variac (ideal source): peak charging, C_LV V_LV' = I_g(V_LV, A) - I_LV, I_g the inverse of
-%         the mean-voltage curve V + 2 Vf + R I = A phi(I/(C A w)) (common/rectifier_peak_ideal, R = 2 R_on),
+%       variac: peak charging, C_LV V_LV' = I_g(V_LV, A) - I_LV, I_g the inverse of
+%         the mean-voltage curve V + 2 Vf + R I = A phi(I/(C A w)) (common/rectifier_peak_ideal,
+%         R = 2 R_on + 2 R of the variac; its L left out: at ~50 A the load is far below the
+%         bridge's short-circuit current, the conduction stays in pulses),
 %         the amplitude A a random walk (it follows the variac position); the 360 Hz ripple,
 %         pp = A psi(s), is added to the measurement noise of V_LV (std pp/sqrt(12)) and, across
 %         L at 6 w, of the currents (std pp/sqrt(12)/(6 w L)).
@@ -88,7 +94,7 @@ function ctrl = controller_settings(p, options)
     arguments
         p (1,1) struct
         options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"])} = "Open"
-        options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear"])} = "Constant"
+        options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear", "Model"])} = "Constant"
         options.ModelFreeAlpha (1,1) string {mustBeMember(options.ModelFreeAlpha, ["Measured", "Fixed"])} = "Measured"
         options.ModelFreeVHV (1,1) double = NaN
         options.Kp_i (1,1) double = 0
@@ -96,6 +102,7 @@ function ctrl = controller_settings(p, options)
         options.IL_ref (1,:) double = 0
         options.RefPrefilter (1,1) logical = false
         options.t_ref (1,:) double = 0.02
+        options.OpenLoopStart (1,1) logical = false
         options.Observer (1,1) logical = false
         options.ObserverMethod (1,1) string {mustBeMember(options.ObserverMethod, ["Kalman", "SavitzkyGolay", "AlgebraicEstimator", "ModelKalman", "BlockAlgebraic"])} = "ModelKalman"
         options.ObserverWindow (1,1) double {mustBeInteger, mustBePositive} = max(1, round(6e-3/p.T_ctrl))
@@ -124,6 +131,7 @@ function ctrl = controller_settings(p, options)
     assert(numel(options.IL_ref) == numel(options.t_ref), "controller_settings: one t_ref per IL_ref.");
     ctrl.IL_ref0 = NaN;            % set by simulate_converter (current of the initial state)
     ctrl.IL_ref_profile = profile_steps(p, NaN, options.t_ref, options.IL_ref(:));   % v(1) = IL_ref0
+    ctrl.open_start = double(options.OpenLoopStart);   % 1: open loop (duty d_cmd) until t_ref(1)
     ctrl.ref_beta = 0;             % reference prefilter pole (RefPrefilter; 0: none)
     ctrl.discrete_inv = options.Mode == "FeedbackLinearizationDiscrete";   % FBLIN inverted over the hold
     if options.RefPrefilter
@@ -182,6 +190,7 @@ function ctrl = controller_settings(p, options)
     % the duty u_prev) by the algebraic estimator (any number of readings) of degree 1 (F
     % constant) or 2 (F linear, evaluated at the middle of the next hold); alpha NaN: measured
     ctrl.mf_blk_c_der = zeros(p.n_phases, ctrl.adc_block);
+    ctrl.mf_f_model = options.ModelFreeF == "Model";   % F of the averaged model (diagnostic, 2026-12-09)
     if options.Mode == "ModelFree"
         assert(ctrl.adc_block > 2, "controller_settings: Mode ""ModelFree"" needs the DMA sampling (p.adc_mode = ""DMA"").");
         M = ctrl.adc_block;  T_dma = 1/p.f_dma;  n_ch = p.n_phases + 2;
@@ -238,12 +247,11 @@ function ctrl = controller_settings(p, options)
     end
     if ctrl.mkf_var
         ac = ac_source_values(p);
-        assert(ac.L == 0 && ac.R == 0, "controller_settings: the variac model is for an ideal source.");
         w = 2*pi*ac.f;
         [ctrl.var_phi, ctrl.var_psi] = rectifier_peak_ideal(ctrl.var_s*p.C_LV*w, 1/sqrt(2), ac.f, 0, p.C_LV);
         ctrl.var_Cw = p.C_LV*w;
         ctrl.var_w6 = 6*w;
-        ctrl.var_R = 2*p.components.rectifier.R_on;
+        ctrl.var_R = 2*p.components.rectifier.R_on + 2*ac.R;
         ctrl.var_2Vf = 2*p.components.rectifier.Vf;
         ctrl.gen_C = p.C_LV;
     end

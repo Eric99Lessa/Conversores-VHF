@@ -37,7 +37,7 @@
       <div><b>1 kHz</b><span lang="en">control rate: one new duty per phase every 1 ms</span><span lang="pt-BR">taxa de controle: uma nova razão cíclica por fase a cada 1 ms</span></div>
       <div><b>4</b><span lang="en">laws: PI and feedback linearization (firmware), discrete inversion and model-free (simulation)</span><span lang="pt-BR">leis: PI e linearização por realimentação (firmware), inversão discreta e livre de modelo (simulação)</span></div>
       <div><b>30 ms</b><span lang="en">designed 2 % settling, \(\zeta = \sqrt2/2\): 4.3 % overshoot</span><span lang="pt-BR">acomodação de 2 % projetada, \(\zeta = \sqrt2/2\): 4,3 % de sobressinal</span></div>
-      <div><b>6 %</b><span lang="en">overshoot, settled in 32 ms: discrete inversion + model Kalman, variac</span><span lang="pt-BR">sobressinal, acomodado em 32 ms: inversão discreta + Kalman do modelo, variac</span></div>
+      <div><b>12 %</b><span lang="en">overshoot, settled in 37 ms: discrete inversion + model Kalman, DC</span><span lang="pt-BR">sobressinal, acomodado em 37 ms: inversão discreta + Kalman do modelo, CC</span></div>
     </div>
   </div>
 </header>
@@ -196,12 +196,166 @@
       </div>
     </div>
     <div class="callout"><b><span lang="en">Why the PI is slow</span><span lang="pt-BR">Por que o PI é lento</span></b>
-      <span lang="en">Neither \(b_k\) (it moves with \(V_{HV}\)) nor the LC resonance is in the law, so its gains must be small enough for
-        every point it runs at. The design ends up almost a pure integral (<a href="#gains">gains</a>): more proportional action
-        destabilizes the resonance. Derivation: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span>
-      <span lang="pt-BR">Nem \(b_k\) (que muda com \(V_{HV}\)) nem a ressonância LC estão na lei, então os ganhos precisam ser pequenos o
-        bastante para todo ponto em que ele roda. O projeto acaba quase uma integral pura (<a href="#gains">ganhos</a>): mais ação
-        proporcional desestabiliza a ressonância. Dedução: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span></div>
+      <span lang="en">Neither \(b_k\) (it moves with \(V_{HV}\)) nor the LC resonance is in the law: its gains come from a
+        small-signal model at one operating point (below). The plant has a zero at 10.5 Hz (the HV capacitor with the load,
+        \(R_{load}C_{HV}/2\) = 15 ms; below it the gain is ~9× lower than at the crossover): every PI leaves one closed-loop pole
+        between its integrator and that zero, so the step ends in a slow tail. The sweep below moved the design from 100 Hz / −88°
+        (\(\tau\) ≈ 27 ms, not settled within 100 ms) to 180 Hz / −60° (\(\tau\) ≈ 22 ms, settled in 59 – 73 ms in the
+        <a href="#tests">tests</a>); only a model in the law removes the tail. Derivation: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span>
+      <span lang="pt-BR">Nem \(b_k\) (que muda com \(V_{HV}\)) nem a ressonância LC estão na lei: os ganhos vêm de um modelo de
+        pequenos sinais em um ponto de operação (abaixo). A planta tem um zero em 10,5 Hz (o capacitor de HV com a carga,
+        \(R_{load}C_{HV}/2\) = 15 ms; abaixo dele o ganho é ~9× menor que no cruzamento): todo PI deixa um polo de malha fechada
+        entre o seu integrador e esse zero, então o degrau termina numa cauda lenta. A varredura abaixo levou o projeto de
+        100 Hz / −88° (\(\tau\) ≈ 27 ms, sem acomodar em 100 ms) a 180 Hz / −60° (\(\tau\) ≈ 22 ms, acomodado em 59 – 73 ms nos
+        <a href="#tests">testes</a>); só um modelo na lei tira a cauda. Dedução: <code>control_design/lib/controlLawPICurrentExpr.m</code>.</span></div>
+  </div>
+  <h3><span lang="en">Gain design: crossover and phase</span><span lang="pt-BR">Projeto dos ganhos: cruzamento e fase</span></h3>
+  <div class="split">
+    <div class="card derive" style="counter-reset: step 2">
+      <div class="st">
+        <p lang="en"><b>Small-signal plant.</b> Linearize step 1 (boost, every phase at the design current \(I_{L,ref}\) = 16 A, the
+          same duty change \(\tilde d\) in every phase) with the HV bus and the load resistor, \(x = [\tilde i_1 \dots \tilde i_n,\ \tilde V_{HV}]\):</p>
+        <p lang="pt-BR"><b>Planta de pequenos sinais.</b> Linearize o passo 1 (boost, toda fase na corrente de projeto \(I_{L,ref}\) =
+          16 A, a mesma mudança de razão \(\tilde d\) em toda fase) com o barramento de HV e o resistor de carga,
+          \(x = [\tilde i_1 \dots \tilde i_n,\ \tilde V_{HV}]\):</p>
+        <div class="eq">\[ L\,\dot{\tilde i}_k = -R_L\,\tilde i_k - (1-D)\,\tilde V_{HV} + (V_{HV} + V_D)\,\tilde d \]</div>
+        <div class="eq">\[ C_{HV}\,\dot{\tilde V}_{HV} = (1-D)\sum_k \tilde i_k - n\,I_{L,ref}\,\tilde d - \frac{\tilde V_{HV}}{R_{load}} \]</div>
+        <div class="eq">\[ \dot x = A x + B \tilde d, \qquad \tilde i_1 = C x, \qquad G(s) = C\,(sI - A)^{-1} B \]</div>
+        <p lang="en">(<code>control_design/lib/currentPlantSmallSignal.m</code>, from the symbolic model by Jacobians.)</p>
+        <p lang="pt-BR">(<code>control_design/lib/currentPlantSmallSignal.m</code>, do modelo simbólico por jacobianos.)</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>What the controller sees.</b> Add the sensor's RC (\(\omega_f = 2\pi\,f_{sensor}\), 1 kHz) on \(\tilde i_1\) and
+          discretize with a zero-order hold at the control period \(T_s\) = 1 ms:</p>
+        <p lang="pt-BR"><b>O que o controlador vê.</b> Acrescente o RC do sensor (\(\omega_f = 2\pi\,f_{sensor}\), 1 kHz) sobre
+          \(\tilde i_1\) e discretize com retentor de ordem zero no período de controle \(T_s\) = 1 ms:</p>
+        <div class="eq">\[ A_a = \begin{bmatrix} A & 0 \\ \omega_f C & -\omega_f \end{bmatrix},\quad
+          B_a = \begin{bmatrix} B \\ 0 \end{bmatrix} \]</div>
+        <div class="eq">\[ A_d = e^{A_a T_s},\qquad B_d = \int_0^{T_s} e^{A_a\tau} B_a\,d\tau \]</div>
+        <div class="eq">\[ G(z) = C_d\,(zI - A_d)^{-1} B_d, \qquad C_d = [\,0 \cdots 0\ \ 1\,] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The PI the controller runs</b> (trapezoidal integral). On the unit circle, \(z = e^{j\omega T_s}\), its integral
+          term is a pure −90°:</p>
+        <p lang="pt-BR"><b>O PI que o controlador roda</b> (integral trapezoidal). No círculo unitário, \(z = e^{j\omega T_s}\), o seu
+          termo integral é −90° puro:</p>
+        <div class="eq">\[ C(z) = K_p + K_i\,\frac{T_s}{2}\,\frac{z+1}{z-1}, \qquad
+          \frac{z+1}{z-1}\Big|_{z = e^{j\omega T_s}} = -j\cot\frac{\omega T_s}{2} \]</div>
+        <div class="eq">\[ C(e^{j\omega T_s}) = K_p - j\,K_i\,\frac{T_s}{2}\cot\frac{\omega T_s}{2} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Two conditions at the crossover</b> \(\omega_c = 2\pi f_c\): the loop gain is 1, and the PI's own phase is the
+          chosen \(\varphi_c\) (<code>pi_phase</code>). With \(M_c = 1/|G(e^{j\omega_c T_s})|\), matching real and imaginary parts:</p>
+        <p lang="pt-BR"><b>Duas condições no cruzamento</b> \(\omega_c = 2\pi f_c\): o ganho de malha é 1, e a fase do próprio PI é a
+          escolhida \(\varphi_c\) (<code>pi_phase</code>). Com \(M_c = 1/|G(e^{j\omega_c T_s})|\), casando partes real e imaginária:</p>
+        <div class="eq">\[ K_p = M_c\cos\varphi_c, \qquad K_i = \frac{-M_c\sin\varphi_c}{\tfrac{T_s}{2}\cot\tfrac{\omega_c T_s}{2}} \]</div>
+        <p lang="en">The phase margin follows: \(\mathrm{PM} = 180° + \angle G(e^{j\omega_c T_s}) + \varphi_c\). A PI needs
+          \(\varphi_c \in (-90°, 0°]\) (\(K_p \ge 0\), \(K_i > 0\)). As \(\omega_c T_s \to 0\) the denominator → \(1/\omega_c\), the
+          continuous formula. Last, the closed-loop poles of \(G(z)\) with \(C(z)\) must lie inside the unit circle
+          (<code>control_design/lib/piGainsFrequencyResponse.m</code>, <code>tools/current_control_gains.m</code>).</p>
+        <p lang="pt-BR">A margem de fase decorre: \(\mathrm{PM} = 180° + \angle G(e^{j\omega_c T_s}) + \varphi_c\). Um PI precisa de
+          \(\varphi_c \in (-90°, 0°]\) (\(K_p \ge 0\), \(K_i > 0\)). Com \(\omega_c T_s \to 0\) o denominador → \(1/\omega_c\), a fórmula
+          contínua. Por fim, os polos de malha fechada de \(G(z)\) com \(C(z)\) devem ficar dentro do círculo unitário
+          (<code>control_design/lib/piGainsFrequencyResponse.m</code>, <code>tools/current_control_gains.m</code>).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>The numbers</b> (DC test point: \(V_{LV}\) = 32.5 V, 2.5 Ω equivalent, 16 A per phase, \(D\) = 0.496,
+          \(V_{HV}\) = 60.5 V): \(f_c\) = 180 Hz, \(\varphi_c\) = −60°; \(|G|\) = 555 A, \(\angle G\) = −65.5°, so PM = 54°;
+          \(K_p = 9.0\times10^{-4}\) per A, \(K_i = 1.98\) per A·s (the PI's zero at \(K_i/K_p\) ≈ 350 Hz); largest closed-loop
+          \(|z|\) = 0.956 (\(\tau\) = 22 ms), the next 0.635 (2.2 ms). Every source runs these gains (designed at the DC point).</p>
+        <p lang="pt-BR"><b>Os números</b> (ponto do teste CC: \(V_{LV}\) = 32,5 V, equivalente de 2,5 Ω, 16 A por fase, \(D\) = 0,496,
+          \(V_{HV}\) = 60,5 V): \(f_c\) = 180 Hz, \(\varphi_c\) = −60°; \(|G|\) = 555 A, \(\angle G\) = −65,5°, então PM = 54°;
+          \(K_p = 9{,}0\times10^{-4}\) por A, \(K_i = 1{,}98\) por A·s (o zero do PI em \(K_i/K_p\) ≈ 350 Hz); maior \(|z|\) de malha
+          fechada 0,956 (\(\tau\) = 22 ms), o seguinte 0,635 (2,2 ms). Toda fonte roda estes ganhos (projetados no ponto CC).</p>
+      </div>
+    </div>
+    <div class="card">
+      <p lang="en" style="margin-top:0"><b>The plant's response</b> \(G(j\omega)\) at the DC test point (continuous, without the sensor
+        and the hold): the gain rises ~9× from DC to the crossover and the poles sit at ≈ 145 Hz (\(\zeta\) ≈ 0.7) and 199 Hz.</p>
+      <p lang="pt-BR" style="margin-top:0"><b>A resposta da planta</b> \(G(j\omega)\) no ponto do teste CC (contínua, sem o sensor e o
+        retentor): o ganho sobe ~9× do CC ao cruzamento e os polos ficam em ≈ 145 Hz (\(\zeta\) ≈ 0,7) e 199 Hz.</p>
+      <table>
+        <tr><th class="num">f [Hz]</th><th class="num">|G| [A]</th><th class="num"><span lang="en">phase</span><span lang="pt-BR">fase</span> [°]</th></tr>
+        <tr><td class="num">1</td><td class="num">61</td><td class="num">+5</td></tr>
+        <tr><td class="num">10</td><td class="num">84</td><td class="num">+38</td></tr>
+        <tr><td class="num">30</td><td class="num">183</td><td class="num">+54</td></tr>
+        <tr><td class="num">100</td><td class="num">527</td><td class="num">+23</td></tr>
+        <tr><td class="num">150</td><td class="num">598</td><td class="num">−7</td></tr>
+        <tr><td class="num">300</td><td class="num">397</td><td class="num">−50</td></tr>
+        <tr><td class="num">500</td><td class="num">243</td><td class="num">−67</td></tr>
+      </table>
+      <p lang="en"><b>Choosing \(f_c\).</b> Above: the hold (half a period) and the sensor's RC cost ≈ 24° at 100 Hz and ≈ 47° at
+        200 Hz (a one-period computation delay, not in this model, would add 36° / 72°), so \(f_c\) ≈ \(f_{ctrl}\)/10 to /5; it should also stay well below the variac's 360 Hz and the generator's 1.5 kHz
+        ripple. Below: the speed wanted (rise ≈ 0.35/\(f_c\)). <b>Choosing \(\varphi_c\)</b>: the plant's phase at the crossover is
+        ≈ 0°, so \(\mathrm{PM} \approx 180° + \varphi_c\): a less negative \(\varphi_c\) adds margin but lowers \(K_i\)
+        (\(\propto -\sin\varphi_c\)) and slows the step; at a higher \(f_c\) it buys back the margin the delay takes.
+        At 180 Hz the hold and the RC cost ≈ 43°, below \(f_{ctrl}\)/5.</p>
+      <p lang="en"><b>Sweep</b> (DC test point, up to 180 Hz). Linear: the discrete small-signal loop above, PM and the 2 % settling
+        of a unit step (— : not within 100 ms; ⚠ gain margin below 6 dB; 40 Hz is unstable from −30°):</p>
+        <table lang="en">
+          <tr><th class="num">\(f_c\) [Hz]</th><th class="num">-88°</th><th class="num">-80°</th><th class="num">-70°</th><th class="num">-60°</th><th class="num">-50°</th><th class="num">-40°</th></tr>
+          <tr><td class="num">60</td><td class="num">122° · 92</td><td class="num">130° · 93</td><td class="num">140° · 97</td><td class="num">150° · —</td><td class="num">160° · —</td><td class="num">170° · —</td></tr>
+          <tr><td class="num">80</td><td class="num">106° · 89</td><td class="num">114° · 90</td><td class="num">124° · 94</td><td class="num">134° · —</td><td class="num">144° · —</td><td class="num">154° · —</td></tr>
+          <tr><td class="num">100</td><td class="num" style="font-weight:700">89° · 85</td><td class="num">97° · 86</td><td class="num">107° · 89</td><td class="num">117° · 95</td><td class="num">127° · —</td><td class="num">137° · —</td></tr>
+          <tr><td class="num">120</td><td class="num">72° · 80</td><td class="num">80° · 81</td><td class="num">90° · 83</td><td class="num">100° · 88</td><td class="num">110° · 96</td><td class="num">120° · —</td></tr>
+          <tr><td class="num">140</td><td class="num">55° · 73</td><td class="num">63° · 74</td><td class="num">73° · 77</td><td class="num">83° · 81</td><td class="num">93° · 88</td><td class="num">103° · 99</td></tr>
+          <tr><td class="num">160</td><td class="num">40° · 67 ⚠</td><td class="num">48° · 67</td><td class="num">58° · 69</td><td class="num">68° · 73</td><td class="num">78° · 79</td><td class="num">88° · 89</td></tr>
+          <tr><td class="num">180</td><td class="num">26° · 60 ⚠</td><td class="num">34° · 61</td><td class="num">44° · 63</td><td class="num" style="font-weight:700">54° · 66</td><td class="num">64° · 71</td><td class="num">74° · 79</td></tr>
+        </table>
+      <p lang="en">Then the candidates on the GSSAM plant (DC, burst sampling, the tests' start and step):</p>
+        <table lang="en">
+          <tr><th class="num">\(f_c\) / \(\varphi_c\)</th><th class="num">PM</th><th class="num">rise [ms]</th><th class="num">settling 2 % [ms]</th><th class="num">error at 70 ms [A]</th><th class="num">final error [A]</th></tr>
+          <tr><td class="num">100 Hz / -88°</td><td class="num">89°</td><td class="num">48</td><td class="num">—</td><td class="num">0.74</td><td class="num">−0.25</td></tr>
+          <tr><td class="num">140 Hz / -88°</td><td class="num">55°</td><td class="num">38</td><td class="num">72</td><td class="num">0.45</td><td class="num">−0.12</td></tr>
+          <tr><td class="num">140 Hz / -70°</td><td class="num">73°</td><td class="num">41</td><td class="num">78</td><td class="num">0.52</td><td class="num">−0.15</td></tr>
+          <tr><td class="num">160 Hz / -80°</td><td class="num">48°</td><td class="num">33</td><td class="num">67</td><td class="num">0.33</td><td class="num">−0.07</td></tr>
+          <tr><td class="num">160 Hz / -70°</td><td class="num">58°</td><td class="num">34</td><td class="num">67</td><td class="num">0.37</td><td class="num">−0.08</td></tr>
+          <tr style="font-weight:700"><td class="num">180 Hz / -60°</td><td class="num">54°</td><td class="num">31</td><td class="num">63</td><td class="num">0.30</td><td class="num">−0.06</td></tr>
+        </table>
+      <p lang="en">Chosen: <b>180 Hz / −60°</b>, the fastest with PM ≥ 50° and gain margin to spare (no −180° crossing below
+        Nyquist; sensitivity peak 1.80; 0.84 ms of extra delay before instability). No design removes the slow tail: the plant's zero
+        at 10.5 Hz keeps one closed-loop pole at \(|z|\) ≈ 0.96.</p>
+      <p lang="pt-BR"><b>Escolha de \(f_c\).</b> Por cima: o retentor (meio período) e o RC do sensor custam ≈ 24° em 100 Hz e
+        ≈ 47° em 200 Hz (um atraso de cálculo de um período, fora deste modelo, somaria 36° / 72°), então \(f_c\) ≈ \(f_{ctrl}\)/10 a /5; também deve ficar bem abaixo da ondulação de 360 Hz do variac e de
+        1,5 kHz do gerador. Por baixo: a velocidade desejada (subida ≈ 0,35/\(f_c\)). <b>Escolha de \(\varphi_c\)</b>: a fase da planta no
+        cruzamento é ≈ 0°, então \(\mathrm{PM} \approx 180° + \varphi_c\): um \(\varphi_c\) menos negativo aumenta a margem mas
+        reduz \(K_i\) (\(\propto -\sin\varphi_c\)) e deixa o degrau mais lento; com \(f_c\) maior ele recompra a margem que o atraso
+        tira. Em 180 Hz o retentor e o RC custam ≈ 43°, abaixo de \(f_{ctrl}\)/5.</p>
+      <p lang="pt-BR"><b>Varredura</b> (ponto do teste CC, até 180 Hz). Linear: a malha discreta de pequenos sinais acima, PM e a
+        acomodação em 2 % de um degrau unitário (— : não em 100 ms; ⚠ margem de ganho abaixo de 6 dB; 40 Hz é instável a partir de
+        −30°):</p>
+        <table lang="pt-BR">
+          <tr><th class="num">\(f_c\) [Hz]</th><th class="num">-88°</th><th class="num">-80°</th><th class="num">-70°</th><th class="num">-60°</th><th class="num">-50°</th><th class="num">-40°</th></tr>
+          <tr><td class="num">60</td><td class="num">122° · 92</td><td class="num">130° · 93</td><td class="num">140° · 97</td><td class="num">150° · —</td><td class="num">160° · —</td><td class="num">170° · —</td></tr>
+          <tr><td class="num">80</td><td class="num">106° · 89</td><td class="num">114° · 90</td><td class="num">124° · 94</td><td class="num">134° · —</td><td class="num">144° · —</td><td class="num">154° · —</td></tr>
+          <tr><td class="num">100</td><td class="num" style="font-weight:700">89° · 85</td><td class="num">97° · 86</td><td class="num">107° · 89</td><td class="num">117° · 95</td><td class="num">127° · —</td><td class="num">137° · —</td></tr>
+          <tr><td class="num">120</td><td class="num">72° · 80</td><td class="num">80° · 81</td><td class="num">90° · 83</td><td class="num">100° · 88</td><td class="num">110° · 96</td><td class="num">120° · —</td></tr>
+          <tr><td class="num">140</td><td class="num">55° · 73</td><td class="num">63° · 74</td><td class="num">73° · 77</td><td class="num">83° · 81</td><td class="num">93° · 88</td><td class="num">103° · 99</td></tr>
+          <tr><td class="num">160</td><td class="num">40° · 67 ⚠</td><td class="num">48° · 67</td><td class="num">58° · 69</td><td class="num">68° · 73</td><td class="num">78° · 79</td><td class="num">88° · 89</td></tr>
+          <tr><td class="num">180</td><td class="num">26° · 60 ⚠</td><td class="num">34° · 61</td><td class="num">44° · 63</td><td class="num" style="font-weight:700">54° · 66</td><td class="num">64° · 71</td><td class="num">74° · 79</td></tr>
+        </table>
+      <p lang="pt-BR">Depois os candidatos na planta GSSAM (CC, amostragem burst, a partida e o degrau dos testes):</p>
+        <table lang="pt-BR">
+          <tr><th class="num">\(f_c\) / \(\varphi_c\)</th><th class="num">PM</th><th class="num">subida [ms]</th><th class="num">acomodação 2 % [ms]</th><th class="num">erro em 70 ms [A]</th><th class="num">erro final [A]</th></tr>
+          <tr><td class="num">100 Hz / -88°</td><td class="num">89°</td><td class="num">48</td><td class="num">—</td><td class="num">0,74</td><td class="num">−0,25</td></tr>
+          <tr><td class="num">140 Hz / -88°</td><td class="num">55°</td><td class="num">38</td><td class="num">72</td><td class="num">0,45</td><td class="num">−0,12</td></tr>
+          <tr><td class="num">140 Hz / -70°</td><td class="num">73°</td><td class="num">41</td><td class="num">78</td><td class="num">0,52</td><td class="num">−0,15</td></tr>
+          <tr><td class="num">160 Hz / -80°</td><td class="num">48°</td><td class="num">33</td><td class="num">67</td><td class="num">0,33</td><td class="num">−0,07</td></tr>
+          <tr><td class="num">160 Hz / -70°</td><td class="num">58°</td><td class="num">34</td><td class="num">67</td><td class="num">0,37</td><td class="num">−0,08</td></tr>
+          <tr style="font-weight:700"><td class="num">180 Hz / -60°</td><td class="num">54°</td><td class="num">31</td><td class="num">63</td><td class="num">0,30</td><td class="num">−0,06</td></tr>
+        </table>
+      <p lang="pt-BR">Escolhido: <b>180 Hz / −60°</b>, o mais rápido com PM ≥ 50° e margem de ganho de sobra (sem cruzar −180° abaixo
+        de Nyquist; pico de sensibilidade 1,80; 0,84 ms de atraso extra antes da instabilidade). Nenhum projeto tira a cauda lenta:
+        o zero da planta em 10,5 Hz mantém um polo de malha fechada em \(|z|\) ≈ 0,96.</p>
+      <figure><img src="img/pi_sweep.png" alt="PI design sweep: linear settling and GSSAM step responses"><figcaption><span lang="en">Top: the
+        linear sweep's 2 % settling against \(\varphi_c\), one line per \(f_c\) (a line stops where the step no longer settles within
+        100 ms; circled: the chosen design). Bottom: the GSSAM candidates, phase-mean current over each PWM period, in the color of their
+        \(f_c\) (dashed: the second phase at that \(f_c\)), the reference dashed black. Made by <code>pi_design_sweep.m</code>.</span><span lang="pt-BR">Acima:
+        a acomodação em 2 % da varredura linear contra \(\varphi_c\), uma linha por \(f_c\) (a linha para onde o degrau deixa de
+        acomodar em 100 ms; circulado: o projeto escolhido). Abaixo: os candidatos na GSSAM, a corrente média das fases em cada período de
+        PWM, na cor do seu \(f_c\) (tracejada: a segunda fase naquele \(f_c\)), a referência tracejada em preto. Gerada por
+        <code>pi_design_sweep.m</code>.</span></figcaption></figure>
+    </div>
   </div>
 </section>
 
@@ -459,12 +613,14 @@
       <div class="st">
         <p lang="en"><b>The PI</b> has no integrator to match: its gains come from the small-signal duty → current response of the
           averaged model with the load-side capacitor and load (<code>currentPlantSmallSignal.m</code>), discretized at \(T_s\):
-          crossover \(f_c\) = 100 Hz, PI phase −88° (almost a pure integral), the discrete closed-loop poles checked. Its gains
-          depend on the operating point; the feedback linearization's do not. Both: <code>tools/current_control_gains.m</code>.</p>
+          crossover \(f_c\) = 180 Hz, PI phase −60° (from a sweep), the discrete closed-loop poles checked (equations and sweep:
+          <a href="#pi">step 2</a>). Its gains depend on the operating point (the tests design them at the DC source's); the
+          feedback linearization's do not. Both: <code>tools/current_control_gains.m</code>.</p>
         <p lang="pt-BR"><b>O PI</b> não tem um integrador com que casar: os ganhos vêm da resposta de pequenos sinais razão → corrente do
           modelo médio com o capacitor e a carga do lado da carga (<code>currentPlantSmallSignal.m</code>), discretizada em \(T_s\):
-          cruzamento \(f_c\) = 100 Hz, fase do PI −88° (quase uma integral pura), os polos discretos de malha fechada verificados. Os
-          ganhos dependem do ponto de operação; os da linearização não. Ambos: <code>tools/current_control_gains.m</code>.</p>
+          cruzamento \(f_c\) = 180 Hz, fase do PI −60° (de uma varredura), os polos discretos de malha fechada verificados (equações e
+          varredura: <a href="#pi">passo 2</a>). Os ganhos dependem do ponto de operação (os testes os projetam no da fonte CC); os da
+          linearização não. Ambos: <code>tools/current_control_gains.m</code>.</p>
       </div>
     </div>
     <div>
@@ -503,19 +659,32 @@
 <section id="tests">
   <h2><span lang="en">Tests</span><span lang="pt-BR">Testes</span> <span class="tag" id="ct-date"></span></h2>
   <div class="card">
-    <p lang="en" style="margin:0">Boost, 12 V on LV, 2.5 Ω load, the reference steps from the open-loop current (≈ 8.2 A per phase, d = 0.58)
-      to 16 A per phase at 20 ms; exact-step GSSAM plant, 1 kHz control, ADC noise on, the model Kalman observer (KF + source model + load
+    <p lang="en" style="margin:0">Boost, 2.5 Ω load equivalent, every source at the same operating point: the generator at 3000 rpm (never below
+      the engine's idle, 1800 rpm; 37.8 V no-load) sags under the start load to V<sub>LV</sub> = 32.5 V at d = 0.309; the DC source is set
+      to 32.5 V and the variac's position (0.120) gives the same loaded mean; V<sub>HV</sub> ≈ 60.5 V, ≈ 8.7 A per phase. The plant starts in
+      that open-loop steady state (the AC sources from the end state of open-loop pre-runs, their winding currents included:
+      <code>tools/loaded_start.m</code>), runs open loop, the observer already running, until 20 ms, when the controller takes over
+      (bumpless: the integrator is preloaded with the open-loop duty) with the reference 16 A per phase. After the step the sources sag
+      differently (the drop depends on the power): V<sub>LV</sub> 32.5 V DC, 31.2 V variac, 30.0 V generator. The variac has placeholder
+      impedances, 20 mΩ and 30 µH per phase, until they are measured; exact-step GSSAM plant, 1 kHz control, ADC noise on, the model Kalman observer (KF + source model + load
       identification for the AC sources) for PI and feedback linearization. Each law runs with the firmware's <b>burst</b> sampling and
       with <b>DMA</b> sampling (<code>p.adc_mode</code>); the model-free law needs the DMA (<a href="#modelfree">step 5</a>), with
       \(F\) constant and \(F\) linear. Feedback linearization (both inversions) and model-free run with the reference prefilter
       that cancels the PI's zero and, as <b>no prefilter</b>, with the same gains and the zero left in (<a href="#gains">step 7</a>). Choose the source and the method: the plot shows all the method's variants; <b>Comparison</b>
       shows the best variant of each method by the metric the table is sorted by (click a column header), <b>Best of each
       controller</b> the best run of each method and gain design (PI; FL and MF with the prefilter and without it); <b>Sampling</b> limits all of them to the burst or the DMA runs; the table's checkboxes add or remove runs. Plot: the plant's true phase-U current, bus voltages and duty, the current and voltages averaged over one PWM period
-      (the variac: over its 360 Hz ripple period) as the metrics below, with the reference and the designed response of step 7 (dotted;
+      (the variac: over its 360 Hz ripple period) as the metrics below (<b>y<sub>avg</sub></b>), or the true signal with its ripple
+      (<b>y</b>: a band from its minimum to its maximum in each 0.1 ms), with the reference and the designed response of step 7 (dotted;
       without the prefilter, gray dotted); a run without the prefilter is dashed in the color of its sibling. Run:
-      <code>current_control_test.m</code> with <code>docs = true</code>.</p>
-    <p lang="pt-BR" style="margin:0">Boost, 12 V no LV, carga de 2,5 Ω, a referência vai da corrente em malha aberta (≈ 8,2 A por fase, d = 0,58)
-      para 16 A por fase em 20 ms; planta GSSAM de passo exato, controle em 1 kHz, ruído do ADC ligado, o observador Kalman do modelo
+      <code>current_control_test.m</code> with <code>docs = true</code> (one law: <code>only_runs</code>, e.g. <code>"PI"</code>; the other runs are taken from the newest results folder, <code>merge_from</code>).</p>
+    <p lang="pt-BR" style="margin:0">Boost, carga equivalente de 2,5 Ω, toda fonte no mesmo ponto de operação: o gerador a 3000 rpm (nunca abaixo
+      da marcha lenta do motor, 1800 rpm; 37,8 V a vazio) cai com a carga inicial para V<sub>LV</sub> = 32,5 V com d = 0,309; a fonte CC
+      fica em 32,5 V e a posição do variac (0,120) dá a mesma média com carga; V<sub>HV</sub> ≈ 60,5 V, ≈ 8,7 A por fase. A planta parte
+      desse regime em malha aberta (as fontes CA do estado final de simulações prévias em malha aberta, com as correntes dos
+      enrolamentos: <code>tools/loaded_start.m</code>), roda em malha aberta, com o observador já rodando, até 20 ms, quando o
+      controlador assume (sem salto: o integrador é pré-carregado com a razão cíclica da malha aberta) com a referência de 16 A por
+      fase. Depois do degrau as fontes caem de modo diferente (a queda depende da potência): V<sub>LV</sub> 32,5 V CC, 31,2 V variac,
+      30,0 V gerador. O variac tem impedâncias provisórias, 20 mΩ e 30 µH por fase, até serem medidas; planta GSSAM de passo exato, controle em 1 kHz, ruído do ADC ligado, o observador Kalman do modelo
       (KF + modelo da fonte + identificação da carga nas fontes CA) para o PI e a linearização por realimentação. Cada lei roda com a
       amostragem <b>burst</b> do firmware e com amostragem <b>DMA</b> (<code>p.adc_mode</code>); a lei livre de modelo precisa do DMA
       (<a href="#modelfree">passo 5</a>), com \(F\) constante e \(F\) linear. A linearização (as duas inversões) e o livre de modelo
@@ -525,14 +694,16 @@
       (clique no cabeçalho de uma coluna), <b>Melhor de cada controlador</b> a melhor simulação de cada
       método e projeto de ganhos (PI; FL e MF com e sem o pré-filtro); <b>Amostragem</b> limita todos às simulações com burst ou
       com DMA; as caixas da tabela incluem ou tiram simulações. Gráfico: a corrente real da fase U, as tensões dos barramentos e a razão cíclica, a corrente e as tensões em
-      média de um período de PWM (o variac: do período da ondulação de 360 Hz) como as métricas abaixo, com a referência e a resposta
-      projetada do passo 7 (pontilhada; sem o pré-filtro, cinza pontilhada); uma simulação sem o pré-filtro é tracejada na cor da sua irmã. Simulação: <code>current_control_test.m</code> com <code>docs = true</code>.</p>
+      média de um período de PWM (o variac: do período da ondulação de 360 Hz) como as métricas abaixo (<b>y<sub>avg</sub></b>), ou o
+      sinal real com a ondulação (<b>y</b>: uma faixa do mínimo ao máximo em cada 0,1 ms), com a referência e a resposta
+      projetada do passo 7 (pontilhada; sem o pré-filtro, cinza pontilhada); uma simulação sem o pré-filtro é tracejada na cor da sua irmã. Simulação: <code>current_control_test.m</code> com <code>docs = true</code> (uma lei: <code>only_runs</code>, p. ex. <code>"PI"</code>; as outras simulações vêm da pasta de resultados mais recente, <code>merge_from</code>).</p>
   </div>
   <div class="switch ct-switch" id="ct-src" style="margin-top:14px"><b style="align-self:center"><span lang="en">Source:</span><span lang="pt-BR">Fonte:</span></b><button class="on" data-value="dc"><span lang="en">DC</span><span lang="pt-BR">CC</span></button><button data-value="generator"><span lang="en">Generator + rectifier</span><span lang="pt-BR">Gerador + retificador</span></button><button data-value="variac"><span lang="en">Variac + rectifier</span><span lang="pt-BR">Variac + retificador</span></button></div>
   <div class="switch ct-switch" id="ct-method"><b style="align-self:center"><span lang="en">Method:</span><span lang="pt-BR">Método:</span></b><button class="on" data-value="PI">PI</button><button data-value="FL"><span lang="en">Feedback linearization</span><span lang="pt-BR">Linearização por realimentação</span></button><button data-value="MF"><span lang="en">Model-free</span><span lang="pt-BR">Livre de modelo</span></button><button data-value="best"><span lang="en">Comparison</span><span lang="pt-BR">Comparação</span></button><button data-value="ctrl"><span lang="en">Best of each controller</span><span lang="pt-BR">Melhor de cada controlador</span></button></div>
   <p class="muted" id="ct-caption" style="margin:0 0 8px"></p>
   <div class="switch ct-switch" id="ct-adc"><b style="align-self:center"><span lang="en">Sampling:</span><span lang="pt-BR">Amostragem:</span></b><button class="on" data-value="both"><span lang="en">Both</span><span lang="pt-BR">Ambas</span></button><button data-value="Burst">Burst</button><button data-value="DMA">DMA</button></div>
   <div class="switch" id="ct-sig"><b style="align-self:center"><span lang="en">Signal:</span><span lang="pt-BR">Sinal:</span></b><button class="on" data-value="IL"><span lang="en">Current (phase U)</span><span lang="pt-BR">Corrente (fase U)</span></button><button data-value="V_HV">V<sub>HV</sub></button><button data-value="V_LV">V<sub>LV</sub></button><button data-value="duty"><span lang="en">Duty (phase U)</span><span lang="pt-BR">Razão (fase U)</span></button></div>
+  <div class="switch" id="ct-y"><b style="align-self:center"><span lang="en">Plant signal:</span><span lang="pt-BR">Sinal da planta:</span></b><button class="on" data-value="avg">y<sub>avg</sub> <span lang="en">(average)</span><span lang="pt-BR">(média)</span></button><button data-value="y">y <span lang="en">(with ripple)</span><span lang="pt-BR">(com ondulação)</span></button></div>
   <div class="card" style="position:relative; padding:10px 12px">
     <canvas id="ct-canvas" style="width:100%; height:420px; display:block; cursor:crosshair" aria-label="Closed-loop test signals"></canvas>
     <div id="ct-tip" style="display:none; position:absolute; top:16px; padding:6px 9px; font-size:0.8rem; background:var(--card); border:1px solid var(--line); border-radius:8px; pointer-events:none; line-height:1.5"></div>
@@ -544,46 +715,55 @@
   <p class="muted" style="margin-top:6px"><span lang="en">Plant metrics on the true phase-mean current, averaged over one PWM period (the variac: over its 360 Hz ripple period,
       which the controller does not act on). <b>RMS vs design</b>: RMS of that current minus the designed response with the prefilter (4.3 % overshoot, for every run: the target), from the step to 100 ms.
       Rise 10 – 90 %, settling into a 2 % band (blank: not within 100 ms), overshoot, steady-state error (mean of the last 10 ms),
-      pre-step error (largest deviation from the start current, 5 ms to the step: the bumpless start), phase spread (largest − smallest
+      pre-step error (largest deviation from the current at the switch, 5 ms to the switch: how far the open-loop start was from rest), phase spread (largest − smallest
       phase, last 10 ms), duty variance (raw duty of phase U, last 50 ms: the noise the law passes on). Smaller |value| is better in every
       column; Rows: the chosen method's runs with the chosen sampling (Best of each controller: its picks; Comparison: every run).
       ★ the best of each method in the sorted column (within the sampling chosen); highlighted rows: in the plot.</span>
     <span lang="pt-BR">Métricas da planta na corrente média real das fases, média de um período de PWM (o variac: do período da ondulação de
       360 Hz, sobre a qual o controlador não age). <b>RMS vs projeto</b>: RMS dessa corrente menos a resposta projetada com o pré-filtro (4,3 % de sobressinal, para toda simulação: o alvo), do degrau até 100 ms.
       Subida 10 – 90 %, acomodação numa faixa de 2 % (vazio: não em 100 ms), sobressinal, erro em regime (média dos últimos 10 ms), erro
-      antes do degrau (maior desvio da corrente inicial, de 5 ms ao degrau: a partida sem solavanco), dispersão entre fases (maior − menor
+      antes do degrau (maior desvio da corrente na troca, de 5 ms à troca: quão longe do repouso estava a partida em malha aberta), dispersão entre fases (maior − menor
       fase, últimos 10 ms), variância da razão (razão crua da fase U, últimos 50 ms: o ruído que a lei repassa). Menor |valor| é melhor em
       toda coluna; Linhas: as simulações do método e da amostragem escolhidos (Melhor de cada controlador: as escolhidas; Comparação: todas).
       ★ o melhor de cada método na coluna ordenada (na amostragem escolhida); linhas destacadas: no gráfico.</span></p>
   <!-- results:begin -->
   <div class="callout"><b><span lang="en">What the runs show</span><span lang="pt-BR">O que as simulações mostram</span></b>
     <span lang="en"><b>Feedback linearization with the discrete-time inversion</b> follows the designed response closest with every source
-      (RMS vs design 0.24 / 0.36 A DC, 0.51 / 0.50 A generator, 0.22 / 0.32 A variac, burst / DMA; overshoot 4 – 8 %, 19 – 22 % with the
-      generator); the continuous inversion overshoots 14 – 31 % (RMS 0.69 – 0.97 A). <b>The PI</b> overshoots at most 5 % but, with DC,
-      jumps to ≈ 14 A at once and then creeps (settles in 52 – 54 ms; RMS 0.79 – 1.20 A). <b>Model-free</b> (DMA) overshoots 26 – 71 %,
-      leaves 0.3 – 2.0 A between the phases (every other law &lt; 0.01 A), has 2 – 80× the duty variance of feedback linearization and,
-      with the variac, swings the phase current by ≈ ±6 A at 360 Hz (PWM-period average; the plot averages over the 360 Hz period). <b>Feedback linearization with burst sampling does not start
-      bumpless</b>: before the step the current drifts 2.3 – 5.9 A from its start (pre-step error; with DMA 0.02 A on DC, 1.4 – 2.4 A
-      with the AC sources, whose start is not at rest anyway; the PI 0.02 A on DC either way), so a burst run can rank first by RMS with
-      its start off. Cause not checked. With the generator no run settles into 2 % within 100 ms.
-      <b>Without the prefilter</b> (same gains, the zero left in; designed overshoot 20.7 %) every FL and MF run rises 1.4 – 3× faster
-      (FL discrete: 3.8 – 5.6 ms against 9.4 – 13.3 ms; DC settles in 24 ms against 30 ms) and overshoots more: FL 22 – 31 % with DC
-      and the variac, 36 – 46 % with the generator; MF 30 – 88 %. FL discrete without the prefilter follows its own design (gray
-      dotted) as closely as with it follows the black one; by RMS against the prefilter design it ranks lower by construction.</span>
+      (RMS vs design 0.44 / 0.47 A DC, 0.76 / 0.75 A generator, 0.47 / 0.52 A variac, burst / DMA; overshoot 12 – 14 % with DC,
+      19 – 20 % with the variac, 30 % with the generator; settled in 32 – 37, 51 – 52 and 79 ms) ; with its no-prefilter sibling and the PI it is
+      the only law that settles into 2 % within 100 ms (one exception: the continuous inversion without prefilter, DC, DMA, 77 ms). The continuous
+      inversion overshoots 32 – 38 % with DC and the variac and 42 – 47 % with the generator; with the prefilter it stays 0.65 – 1.0 A
+      above the reference (RMS 1.4 – 2.2 A). <b>The PI</b> (180 Hz / −60°) does not overshoot
+      (≤ 0.07 %) and settles in 63 – 70 ms with DC, 69 – 73 ms with the generator and 59 – 64 ms with the variac (rise 31 – 33 ms;
+      RMS 1.0 – 1.2 A; final error −0.05 to −0.11 A); with the earlier 100 Hz / −88° design it had not settled by 100 ms
+      (rise 48 – 51 ms, RMS 1.4 – 1.5 A). <b>Model-free</b>
+      (DMA) overshoots 31 – 40 % with DC, 38 – 51 % with the generator and 48 – 67 % with the variac (F constant), leaves 0.3 – 2.0 A
+      between the phases (every other law ≤ 0.03 A), and with the variac its F-linear variant runs away at the switch: the
+      F estimate drives the duty from 0.31 to 0.77 within 10 ms, the current peaks at ≈ 72 A at 30 ms and comes back by 60 ms
+      (overshoot 730 – 820 %). <b>The open-loop start</b> is at rest with every source now: pre-step error 0 with DC, 0.05 A with the
+      generator; the variac's 0.3 – 1.4 A is its 360 Hz average around the switch. <b>The generator</b> is still the slowest
+      (FL discrete settles in 79 ms) and its 1.5 kHz rectifier ripple stays in the current (switch <b>y</b>). <b>Without the
+      prefilter</b> (same gains, the zero left in; designed overshoot 20.7 %) every FL run rises faster (FL discrete 3 – 7 ms against
+      8 – 12 ms) and overshoots more: FL discrete 35 – 40 % with DC, 34 – 37 % with the variac, 47 % with the generator. By RMS against
+      the prefilter design it ranks lower by construction.</span>
     <span lang="pt-BR"><b>A linearização por realimentação com a inversão em tempo discreto</b> segue a resposta projetada mais de perto
-      com toda fonte (RMS vs projeto 0,24 / 0,36 A CC, 0,51 / 0,50 A gerador, 0,22 / 0,32 A variac, burst / DMA; sobressinal 4 – 8 %,
-      19 – 22 % com o gerador); a inversão contínua tem sobressinal de 14 – 31 % (RMS 0,69 – 0,97 A). <b>O PI</b> tem no máximo 5 % de
-      sobressinal mas, em CC, salta para ≈ 14 A de uma vez e depois sobe devagar (acomoda em 52 – 54 ms; RMS 0,79 – 1,20 A). <b>O livre
-      de modelo</b> (DMA) tem sobressinal de 26 – 71 %, deixa 0,3 – 2,0 A entre as fases (toda outra lei &lt; 0,01 A), tem 2 – 80× a
-      variância da razão da linearização e, com o variac, faz a corrente de fase oscilar ≈ ±6 A em 360 Hz (média do período de PWM; o gráfico faz a média do período de 360 Hz). <b>A linearização com
-      amostragem burst não parte sem solavanco</b>: antes do degrau a corrente se afasta 2,3 – 5,9 A da inicial (erro antes do degrau;
-      com DMA 0,02 A em CC, 1,4 – 2,4 A com as fontes CA, cuja partida já não é em repouso; o PI 0,02 A em CC com as duas), então uma
-      simulação burst pode ficar em primeiro pelo RMS com a partida errada. Causa não verificada. Com o gerador nenhuma simulação acomoda
-      em 2 % em 100 ms. <b>Sem o pré-filtro</b> (mesmos ganhos, o zero mantido; sobressinal projetado de 20,7 %) toda simulação de
-      linearização e livre de modelo sobe 1,4 – 3× mais rápido (linearização discreta: 3,8 – 5,6 ms contra 9,4 – 13,3 ms; em CC acomoda em
-      24 ms contra 30 ms) e tem mais sobressinal: linearização 22 – 31 % com CC e variac, 36 – 46 % com o gerador; livre de modelo
-      30 – 88 %. A linearização discreta sem o pré-filtro segue o seu próprio projeto (cinza pontilhado) tão de perto quanto, com ele,
-      segue o preto; pelo RMS contra o projeto com pré-filtro ela fica atrás por construção.</span></div>
+      com toda fonte (RMS vs projeto 0,44 / 0,47 A CC, 0,76 / 0,75 A gerador, 0,47 / 0,52 A variac, burst / DMA; sobressinal 12 – 14 %
+      com CC, 19 – 20 % com o variac, 30 % com o gerador; acomodada em 32 – 37, 51 – 52 e 79 ms) ; com a sua irmã sem pré-filtro e o PI é a
+      única lei que acomoda em 2 % dentro de 100 ms (uma exceção: a inversão contínua sem pré-filtro, CC, DMA, 77 ms). A inversão
+      contínua tem sobressinal de 32 – 38 % com CC e variac e 42 – 47 % com o gerador; com o pré-filtro fica 0,65 – 1,0 A acima da
+      referência (RMS 1,4 – 2,2 A). <b>O PI</b> (180 Hz / −60°) não tem sobressinal
+      (≤ 0,07 %) e acomoda em 63 – 70 ms com CC, 69 – 73 ms com o gerador e 59 – 64 ms com o variac (subida de 31 – 33 ms;
+      RMS 1,0 – 1,2 A; erro final de −0,05 a −0,11 A); com o projeto anterior de 100 Hz / −88° ele não acomodava em 100 ms
+      (subida de 48 – 51 ms, RMS 1,4 – 1,5 A). <b>O livre de modelo</b> (DMA)
+      tem sobressinal de 31 – 40 % em CC, 38 – 51 % com o gerador e 48 – 67 % com o variac (F constante), deixa 0,3 – 2,0 A entre as
+      fases (toda outra lei ≤ 0,03 A), e com o variac a sua variante F linear dispara na troca: a estimativa de F leva a razão cíclica
+      de 0,31 a 0,77 em 10 ms, a corrente chega a ≈ 72 A em 30 ms e volta em 60 ms (sobressinal 730 – 820 %). <b>A partida em malha
+      aberta</b> agora está em repouso com toda fonte: erro antes do degrau 0 em CC, 0,05 A com o gerador; os 0,3 – 1,4 A do variac são
+      a sua média de 360 Hz em torno da troca. <b>O gerador</b> continua o mais lento (a linearização discreta acomoda em 79 ms) e a sua
+      ondulação de 1,5 kHz do retificador fica na corrente (botão <b>y</b>). <b>Sem o pré-filtro</b> (mesmos ganhos, o zero mantido;
+      sobressinal projetado de 20,7 %) toda simulação de linearização sobe mais rápido (linearização discreta 3 – 7 ms contra 8 – 12 ms)
+      e tem mais sobressinal: linearização discreta 35 – 40 % com CC, 34 – 37 % com o variac, 47 % com o gerador. Pelo RMS contra o
+      projeto com pré-filtro ela fica atrás por construção.</span></div>
   <!-- results:end -->
 </section>
 <script src="tests_data.js"></script>
@@ -600,7 +780,7 @@
     ['phase_spread_A', 'Phase spread (A)', 'Dispersão entre fases (A)', 3], ['est_duty_var', 'Duty variance', 'Variância da razão', 6]];
   const signals = { IL: ['I_L,U (A)', 'I_L,U (A)'], V_HV: ['V_HV (V)', 'V_HV (V)'], V_LV: ['V_LV (V)', 'V_LV (V)'], duty: ['duty U', 'razão U'] };
   const palette = ['#0072BD', '#D95319', '#EDB120', '#7E2F8E', '#77AC30', '#4DBEEE', '#A2142F'];   // MATLAB default order
-  const state = { src: 'dc', method: 'PI', adc: 'both', sort: 'rms_design_A', sig: 'IL', pick: new Set(), view: null, hover: null };
+  const state = { src: 'dc', method: 'PI', adc: 'both', sort: 'rms_design_A', sig: 'IL', y: 'avg', pick: new Set(), view: null, hover: null };
   const pt = () => document.documentElement.dataset.lang === 'pt';
   const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
   const num = (v, n) => v === null || v === undefined || !isFinite(v) ? '' :
@@ -656,8 +836,11 @@
   function lines() {
     const S = src(), ser = S.series, sty = styles(), out = [], txt = css('--text');
     S.runs.forEach((r, j) => { if (!state.pick.has(r.controller)) return;
-      const duty = state.sig === 'duty';
-      out.push({ x: duty ? ser.t_ctrl : ser.t, y: ser.runs[j][state.sig], color: sty[r.controller].color,
+      const duty = state.sig === 'duty', run = ser.runs[j];
+      if (!duty && state.y === 'y' && run[state.sig + '_lo'])   // the true signal's envelope (min..max per 0.1 ms): the ripple band
+        out.push({ x: ser.t, y: run[state.sig + '_lo'], hi: run[state.sig + '_hi'], band: true, color: sty[r.controller].color,
+                   dash: sty[r.controller].dash ? [7, 4] : [], width: 1, name: r.controller });
+      else out.push({ x: duty ? ser.t_ctrl : ser.t, y: ser.runs[j][state.sig], color: sty[r.controller].color,
                  dash: sty[r.controller].dash ? [7, 4] : [], width: 2, stairs: duty, name: r.controller }); });
     if (state.sig === 'IL') {
       out.push({ x: ser.t_ctrl, y: ser.ref, color: txt, dash: [5, 4], width: 1.2, stairs: true, name: pt() ? 'referência' : 'reference' });
@@ -677,7 +860,7 @@
     const L = 62, R = 14, T = 12, B = 34, ls = lines(), ser = src().series;
     const [x0, x1] = state.view || [ser.t[0], ser.t[ser.t.length - 1]];
     let y0 = Infinity, y1 = -Infinity;
-    ls.forEach(l => l.y.forEach((v, i) => { if (v !== null && l.x[i] >= x0 && l.x[i] <= x1) { y0 = Math.min(y0, v); y1 = Math.max(y1, v); } }));
+    ls.forEach(l => l.y.forEach((v, i) => { if (v !== null && l.x[i] >= x0 && l.x[i] <= x1) { y0 = Math.min(y0, v); y1 = Math.max(y1, l.band ? l.hi[i] : v); } }));
     if (!isFinite(y0)) { y0 = 0; y1 = 1; }
     const pad = 0.06 * (y1 - y0 || 1); y0 -= pad; y1 += pad;
     const X = x => L + (W - L - R) * (x - x0) / (x1 - x0), Y = y => T + (H - T - B) * (1 - (y - y0) / (y1 - y0));
@@ -693,7 +876,12 @@
     ctx.fillText('t (ms)', (L + W - R) / 2, H - 16);
     ctx.save(); ctx.translate(14, (T + H - B) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(signals[state.sig][pt() ? 1 : 0], 0, 0); ctx.restore();
     ctx.save(); ctx.beginPath(); ctx.rect(L, T, W - L - R, H - T - B); ctx.clip();
-    ls.forEach(l => { ctx.strokeStyle = l.color; ctx.lineWidth = l.width; ctx.setLineDash(l.dash); ctx.beginPath(); let on = false;
+    ls.filter(l => l.band).forEach(l => {   // bands: filled between lo and hi, one polygon per run of non-null points
+      ctx.fillStyle = l.color; ctx.globalAlpha = 0.18; let seg = [];
+      const fill = () => { if (seg.length > 1) { ctx.beginPath(); seg.forEach((i, n) => n ? ctx.lineTo(X(l.x[i]), Y(l.hi[i])) : ctx.moveTo(X(l.x[i]), Y(l.hi[i])));
+        [...seg].reverse().forEach(i => ctx.lineTo(X(l.x[i]), Y(l.y[i]))); ctx.closePath(); ctx.fill(); } seg = []; };
+      l.y.forEach((v, i) => v === null || l.hi[i] === null ? fill() : seg.push(i)); fill(); ctx.globalAlpha = 1; });
+    ls.flatMap(l => l.band ? [l, { ...l, y: l.hi }] : [l]).forEach(l => { ctx.strokeStyle = l.color; ctx.lineWidth = l.width; ctx.setLineDash(l.dash); ctx.beginPath(); let on = false;
       l.y.forEach((v, i) => { if (v === null) { on = false; return; }
         const px = X(l.x[i]), py = Y(v);
         if (!on) { ctx.moveTo(px, py); on = true; } else { if (l.stairs) ctx.lineTo(px, Y(l.y[i - 1])); ctx.lineTo(px, py); } });
@@ -712,7 +900,9 @@
     const val = l => { let k = -1; l.x.forEach((x, i) => { if (x <= state.hover + 1e-9) k = i; });
       if (k < 0) return null; if (l.stairs || k === l.x.length - 1) return l.y[k];
       const a = l.x[k], b = l.x[k + 1], ya = l.y[k], yb = l.y[k + 1]; return ya === null || yb === null ? ya : ya + (yb - ya) * (state.hover - a) / (b - a); };
-    tip.innerHTML = `<b>t = ${num(state.hover, 1)} ms</b><br>` + ls.map(l => `<span style="color:${l.color}">■</span> ${l.name}: ${num(val(l), state.sig === 'duty' ? 4 : 3)}`).join('<br>');
+    const d = state.sig === 'duty' ? 4 : 3;
+    tip.innerHTML = `<b>t = ${num(state.hover, 1)} ms</b><br>` + ls.map(l => `<span style="color:${l.color}">■</span> ${l.name}: ` +
+      (l.band ? `${num(val(l), d)} … ${num(val({ ...l, y: l.hi }), d)}` : num(val(l), d))).join('<br>');
     tip.style.display = 'block';
     const px = geom.X(state.hover), right = px > geom.W * 0.6;
     tip.style.left = right ? '' : (px + 14) + 'px'; tip.style.right = right ? (geom.W - px + 14) + 'px' : '';
@@ -720,10 +910,10 @@
   function render() { if (!window.CONTROL_TESTS) return; $('ct-date').textContent = window.CONTROL_TESTS.info.date; table(); plot(); }
   ready(() => {
     if (!window.CONTROL_TESTS) return;
-    [['ct-src', 'src'], ['ct-method', 'method'], ['ct-adc', 'adc'], ['ct-sig', 'sig']].forEach(([id, key]) =>
+    [['ct-src', 'src'], ['ct-method', 'method'], ['ct-adc', 'adc'], ['ct-sig', 'sig'], ['ct-y', 'y']].forEach(([id, key]) =>
       $(id).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
         $(id).querySelectorAll('button').forEach(o => o.classList.toggle('on', o === b));
-        state[key] = b.dataset.value; if (key !== 'sig') defaultPick(); render();
+        state[key] = b.dataset.value; if (!['sig', 'y'].includes(key)) defaultPick(); render();
       })));
     const cv = $('ct-canvas'), tAt = e => { const r = cv.getBoundingClientRect(), x = e.clientX - r.left;
       return geom && x >= geom.L && x <= geom.W - geom.R ? geom.x0 + (x - geom.L) / (geom.W - geom.L - geom.R) * (geom.x1 - geom.x0) : null; };

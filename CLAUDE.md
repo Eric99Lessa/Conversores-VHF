@@ -48,6 +48,7 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - Gate-driver delay `gate_driver.t_delay` (placeholder 50 ns) in every plant. Dead-time compensation
   only in the simulation's Controller with switching plants; not in the firmware until bench tests.
 - The GSSAM gets the measured load current (or the side circuits' averages), never load parameters.
+- Placeholder values awaiting the bench: `BENCH_MEASUREMENTS.md` (update it when one is measured).
 - Measurements: noiseless `meas` for logging; the controller sees `sensor_noise` (discrete RC at
   `p.T_sensor`, ADC noise / `p.adc_samples`) + ZOH. No algebraic loops (diagnostic = error).
 

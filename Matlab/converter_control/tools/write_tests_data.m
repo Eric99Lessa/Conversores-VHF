@@ -10,7 +10,8 @@ function write_tests_data(file, rows, best, srcs, info, runs, T_avg, fl_gains, t
 %     best     per metric of best: the labels of the best run of each method
 %     series   t (ms, every 0.1 ms over t_range), per run (runs(c, :), in the order of the rows) the
 %              plant's phase-U current IL and V_LV, V_HV averaged over T_avg(c) (plant_average, as the
-%              metrics), the controller's times t_ctrl (ms) with each run's phase-U duty and the
+%              metrics) and the envelope of the true signal per 0.1 ms bin (IL_lo / IL_hi, ...:
+%              min and max, ripple included), the controller's times t_ctrl (ms) with each run's phase-U duty and the
 %              reference ref, and the designed FL responses with (exp) and without (exp_nopf) the
 %              prefilter (expected_current, gains fl_gains(c, :)). 4 significant digits.
     sig = @(x) round(x(:).', 4, 'significant');
@@ -34,16 +35,23 @@ function write_tests_data(file, rows, best, srcs, info, runs, T_avg, fl_gains, t
         t = (t_range(1):1e-4:t_range(2)).';
         e = R{1}.est;
         in = e.t >= t_range(1) - 1e-9 & e.t <= t_range(2);
-        ser = struct('t', sig(1e3*t), 't_ctrl', sig(1e3*e.t(in)), 'ref', sig(e.IL_ref(in, 1)), ...
+        ref = e.IL_ref(in, 1);
+        if isfield(R{1}.ctrl, 'open_start') && R{1}.ctrl.open_start    % open loop until the first change: no reference
+            ref(e.t(in) < R{1}.ctrl.IL_ref_profile.t(2)) = NaN;
+        end
+        ser = struct('t', sig(1e3*t), 't_ctrl', sig(1e3*e.t(in)), 'ref', sig(ref), ...
                      'exp', sig(expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2))), ...
                      'exp_nopf', sig(expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2), false)));
         ser.runs = cell(1, numel(R));
         for j = 1:numel(R)
             er = R{j}.est;
-            ser.runs{j} = struct('IL', sig(plant_average(R{j}, "IL", 1, T_avg(c), t)), ...
-                                 'V_LV', sig(plant_average(R{j}, "V_LV", 1, T_avg(c), t)), ...
-                                 'V_HV', sig(plant_average(R{j}, "V_HV", 1, T_avg(c), t)), ...
-                                 'duty', sig(interp1(er.t, er.duty(:, 1), e.t(in), 'previous')));
+            ser.runs{j} = struct('duty', sig(interp1(er.t, er.duty(:, 1), e.t(in), 'previous')));
+            for f = ["IL", "V_LV", "V_HV"]
+                [y, lo, hi] = plant_average(R{j}, f, 1, T_avg(c), t);
+                ser.runs{j}.(f) = sig(y);
+                ser.runs{j}.(f + "_lo") = sig(lo);
+                ser.runs{j}.(f + "_hi") = sig(hi);
+            end
         end
         s.series = ser;
         data.sources.(srcs(c)) = s;

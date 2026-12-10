@@ -274,12 +274,16 @@
         <div class="eq">\[ L_{eq}\,i_g' \approx -\hat R_{eq}\, i_g + (1 - k_R \hat i_g)\,V_0 - V_{LV} + k_R\,\hat i_g \hat V_0 \]</div>
       </div>
       <div class="st">
-        <p lang="en"><b>Variac source</b> (ideal 3-phase source on \(C_{LV}\), peak charging): the mean bridge current
-          \(I_g(V_{LV}, A)\) solves \(V_{LV} + 2V_f + R\,I_g = A\,\varphi(s)\), \(s = I_g/(C_{LV}\,\omega A)\), \(R = 2R_{on}\);
+        <p lang="en"><b>Variac source</b> (3-phase source on \(C_{LV}\), peak charging; its series \(L\) left out): the mean bridge current
+          \(I_g(V_{LV}, A)\) solves \(V_{LV} + 2V_f + R\,I_g = A\,\varphi(s)\), \(s = I_g/(C_{LV}\,\omega A)\), \(R = 2R_{on} + 2R_s\)
+          (\(R_s\) the variac's series resistance; the results on this page were made with the ideal variac, \(R_s = L_s = 0\);
+          the model now has the placeholders \(R_s\) = 20 mΩ, \(L_s\) = 30 µH until they are measured);
           \(\varphi\) and the ripple shape \(\psi\) (\(pp = A\,\psi(s)\)) are tables of <code>rectifier_peak_ideal</code> at \(A = 1\) on
           \(s \in [0, \tfrac12]\) (continuous conduction beyond: \(\varphi = 3/\pi\)); \(I_g = 0\) while \(V_{LV} + 2V_f \ge A\):</p>
-        <p lang="pt-BR"><b>Fonte variac</b> (fonte trifásica ideal sobre \(C_{LV}\), carga de pico): a corrente média da ponte
-          \(I_g(V_{LV}, A)\) resolve \(V_{LV} + 2V_f + R\,I_g = A\,\varphi(s)\), \(s = I_g/(C_{LV}\,\omega A)\), \(R = 2R_{on}\);
+        <p lang="pt-BR"><b>Fonte variac</b> (fonte trifásica sobre \(C_{LV}\), carga de pico; sua \(L\) série desprezada): a corrente média da ponte
+          \(I_g(V_{LV}, A)\) resolve \(V_{LV} + 2V_f + R\,I_g = A\,\varphi(s)\), \(s = I_g/(C_{LV}\,\omega A)\), \(R = 2R_{on} + 2R_s\)
+          (\(R_s\) a resistência série do variac; os resultados desta página foram feitos com o variac ideal, \(R_s = L_s = 0\);
+          o modelo agora tem os valores provisórios \(R_s\) = 20 mΩ, \(L_s\) = 30 µH até serem medidos);
           \(\varphi\) e a forma da ondulação \(\psi\) (\(pp = A\,\psi(s)\)) são tabelas de <code>rectifier_peak_ideal</code> em \(A = 1\)
           em \(s \in [0, \tfrac12]\) (condução contínua além: \(\varphi = 3/\pi\)); \(I_g = 0\) enquanto \(V_{LV} + 2V_f \ge A\):</p>
         <div class="eq">\[ C_{LV} V_{LV}' = I_g(V_{LV}, A) - \sigma \sum_i I_{L,i},\qquad A' = w_A \]

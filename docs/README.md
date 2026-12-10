@@ -50,6 +50,8 @@ shortest):
   `<span lang="en">…</span><span lang="pt-BR">…</span>` inside one element (headings, table cells,
   buttons, captions, callout titles). `style.css` hides the language not chosen. The default is the
   browser's language; the EN | PT-BR button keeps the choice for every page.
+- A table whose cells are text written per language (two tables, one per language) needs `lang` on the
+  `<table>` itself (`<table lang="en">`), or both show.
 - Equations, figures, tables of numbers, code, file names and references are written once, shared
   by both languages.
 - Portuguese uses decimal commas and DD/MM/YYYY dates in the text. Code, file names and the numbers
@@ -82,6 +84,7 @@ shortest):
 ## Results, tabs and figures
 
 - Keep every number and figure a study produced; a remake rewrites the text, not the results.
+- MATLAB figure labels use TeX: `\varphi` is not supported (shows as text); use `\phi`.
 - Figures live in the study's `docs/img/`. They are made by the study's MATLAB scripts (for example
   `current_control_test.m` with `docs = true`), not edited by hand. Put several figures in a
   `.grid.figs`, two per row, never one narrow column.
