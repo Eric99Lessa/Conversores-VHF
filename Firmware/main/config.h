@@ -5,54 +5,19 @@
 #include "freertos/semphr.h"
 #include "driver/adc.h"
 #include "driver/mcpwm.h"
+#include "control_config.h" // modes, PWM frequency, duty limits, control rate
 
 // CHOOSE ESP
 #define COMMS_MODE_OFF 0 // CONTROL ESP
 #define COMMS_MODE_ON 1  // COMMS ESP
 #define COMMS_MODE COMMS_MODE_OFF
 
-// CHOOSE OPERATION MODE
-#define OP_MODE_STANDALONE 0 // Converter working alone
-#define OP_MODE_INTEGRATED 1 // Converter on a larger system
-#define OPERATION_MODE OP_MODE_STANDALONE
-
-// CHOOSE PWM MODE
-#define PWM_MODE_BOOST 0
-#define PWM_MODE_BUCK 1
-#define PWM_MODE_COMPLEMENTARY 2
-#define PWM_MODE PWM_MODE_BOOST
-
-// CHOOSE IF THERE IS A SENSOR FOR IL_OUT
-#define IL_OUT_NO_SENSOR 0
-#define IL_OUT_WITH_SENSOR 1
-#define IL_OUT_MEAS IL_OUT_NO_SENSOR
-
-// CHOOSE INTEGRATION APPROXIMATION METHOD
-#define INT_METHOD_FORWARD 0
-#define INT_METHOD_BACKWARD 1
-#define INT_METHOD_TUSTIN 2
-#define INT_METHOD INT_METHOD_TUSTIN
-
-// CHOOSE IF THE PLANT MUST BE IDENTIFIED
-#define PLANT_ID_OFF 0
-#define PLANT_ID_ON 1
-#define PLANT_ID PLANT_ID_OFF
-
-// CHOOSE IF THE LOAD MUST BE IDENTIFIED
-#define LOAD_ID_OFF 0
-#define LOAD_ID_ON 1
-#define LOAD_ID LOAD_ID_OFF
-
 // PWM
-#define PWM_FREQUENCY_HZ 20000
 #define PWM_INIT_DUTY_PC 0.0f
 #define PWM_UNIT MCPWM_UNIT_0
 // Dead time in units of 100 ns (the dead-time resolution is 100 ns with the default clock).
 #define PWM_DEADTIME_RED 20 // 20 * 100 ns = 2 us (same as the simulation, p.t_dead)
 #define PWM_DEADTIME_FED 20
-#define PHASES_COUNT 3
-#define DUTY_MIN 0.0f
-#define DUTY_MAX 0.9f
 
 // GPÌO
 #define U_L_GPIO (22)
@@ -66,7 +31,6 @@
 #define W_ERR_GPIO (17)
 
 // CONTROL PERIOD
-#define CONTROL_RATE_HZ 1000
 #define CONTROL_PERIOD_TICKS pdMS_TO_TICKS(1000 / CONTROL_RATE_HZ)
 
 // ADC

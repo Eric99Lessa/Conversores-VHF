@@ -37,6 +37,7 @@ t_total = tic;
 
 %% Settings
 plant = "GSSAM_expint";     % simulate_converter Plant: "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" | "CasADi"
+controller_code = "MATLAB";  % simulate_converter ControllerCode: "MATLAB" (control_task.m) | "Firmware" (the C code)
 convs = "Boost";            % "Boost" | "Buck" | "Bidirectional", several: one run set each
 sides = struct('LV', ["DC", "Generator", "Variac"], 'HV', "");   % side circuits (converter_params LV=, HV=;
                             %   "": the converter's default; several LV: one run set each; e.g. the
@@ -184,7 +185,7 @@ for c = 1:n_c
                                    "KalmanQScale", observers.q_scale(O(r)), "PlantID", observers.plant_id(O(r)), ...
                                    "LoadID", load_id, "RefPrefilter", D(r).prefilter, ...
                                    "OpenLoopStart", true, D(r).opts{:});
-        res = simulate_converter(pr, "Plant", plant, "Controller", ctrl, log{:});
+        res = simulate_converter(pr, "Plant", plant, "Controller", ctrl, "ControllerCode", controller_code, log{:});
         if ismember(plant, ["Simscape", "SPS"])
             res = compact_result(res, pr);
         end

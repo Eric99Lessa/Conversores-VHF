@@ -67,6 +67,20 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   1 - duty_bot in the boost, duty_top otherwise). Anti-windup as the firmware: the current
 %   error is integrated only while the duty of the previous update is inside its limits.
 %#codegen
+    % ===== the firmware's own C code instead (ctrl.code = 1, simulate_converter ControllerCode="Firmware") =====
+    % Firmware/main/control_step.c as a MEX (controller/firmware/firmware_control_task), called from here so the
+    % Simulink Controller block and the CasADi loop run either code through this one function
+    coder.extrinsic('firmware_control_task');
+    if isfield(ctrl, 'code') && ctrl.code == 1
+        n_ph = size(IL, 1);
+        D_bot = zeros(n_ph, 1);  D_top = zeros(n_ph, 1); %#ok<PREALL> sizes of the extrinsic call's outputs
+        x_est = zeros(n_ph + 3, 1);  x_dot_est = zeros(n_ph + 3, 1); %#ok<PREALL> (code generation)
+        theta_load_est = zeros(2, 1);  theta_sys_est = zeros(n_ph, 2); %#ok<PREALL> (code generation)
+        [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = ...
+            firmware_control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, t_dead, T_pwm, ctrl);
+        return
+    end
+
     % ===== config.h / types.h =====
     PWM_MODE_BUCK = 1;
     PWM_MODE_COMPLEMENTARY = 2;
@@ -177,7 +191,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     err_I = get_error(IL_ctrl, IL_ref_f);
     if ctrl.mode ~= CTRL_OPEN && started && closed
         for i = 1:n
-            if duty_in_range(duty_bot, duty_top, i, pwm_mode, DUTY_MIN, DUTY_MAX)
+            if integrator_free(duty_bot, duty_top, err_I(i), i, pwm_mode, DUTY_MIN, DUTY_MAX)
                 int_err_I(i) = integrate_error_signal(int_err_I(i), err_I(i), err_I_ant(i), Ts, ctrl.int_method);
             end
         end
@@ -244,14 +258,21 @@ function y = clamp_val(x, x_min, x_max)
     y = min(max(x, x_min), x_max);
 end
 
-function ok = duty_in_range(duty_bot, duty_top, i, pwm_mode, duty_min, duty_max)
-%DUTY_IN_RANGE Anti-windup (control.c): the duty of the switch that is actually driven (bottom in
-%   the boost, top otherwise) of phase i is inside its limits.
+function ok = integrator_free(duty_bot, duty_top, err, i, pwm_mode, duty_min, duty_max)
+%INTEGRATOR_FREE Anti-windup (control_step.c, conditional integration): the integral of phase i
+%   stops only while the duty of the switch that is actually driven (bottom in the boost, top
+%   otherwise) is at a limit and the error would push it further out. The driven duty raises IL
+%   in the boost and buck, lowers it in the complementary mode (d_top). Until 2026-12-10: d inside
+%   (duty_min, duty_max) strictly, which froze the integral for good on a limit (duty 0 at start).
     d = duty_top(i);
+    dir = 1;
     if pwm_mode == 0
         d = duty_bot(i);
+    elseif pwm_mode == 2
+        dir = -1;
     end
-    ok = d > duty_min && d < duty_max;
+    push = dir*err;   % > 0: the integral raises the driven duty
+    ok = ~((d >= duty_max && push > 0) || (d <= duty_min && push < 0));
 end
 
 function [duty_bot, duty_top] = switch_duties(d, pwm_mode)
@@ -281,8 +302,8 @@ function [f0, g] = duty_cascade(err_I, ctrl, pwm_mode)
 %DUTY_CASCADE PI of the phase currents (control.c duty_cascade, CTRL_CASCADE; generated
 %   controlLawPICurrentExpr): main switch duty d = f0 + g*int_err_I.
 %   Firmware: the gains are constants in duty_cascade (Kp_I, Ti_I), here ctrl.Kp_i, ctrl.Ki_i
-%   (current_control_gains); in the complementary mode the firmware writes duty_top = u_I,
-%   here the PI acts on the low IGBT's duty u (the GSSAM's u, positive gains): duty_top = 1 - u.
+%   (current_control_gains). Complementary: the PI acts on the low IGBT's duty u (the GSSAM's u,
+%   positive gains): duty_top = 1 - u (the firmware too since 2026-12-10; it wrote duty_top = u).
     if pwm_mode == 2
         f0 = 1 - ctrl.Kp_i*err_I;
         g = -ctrl.Ki_i*ones(size(err_I));
@@ -439,8 +460,8 @@ function [theta_sys, state] = plant_id_update(state, theta_sys, x_hat, x_dot_hat
 %   L*IL_dot = s*(V_LV - a*V_HV) - R_L*IL - VD*c, c = s*a with the load on HV (high diode, while
 %   on HV), -s*(1 - a) with the load on LV (low diode, while on 0): y = R_L*IL + VD*c.
 %   V_id = [V_LV; V_HV] of the regression.
-%   Firmware: boost only (1 - duty_bot), and IL_dot of the model (model_derivatives, whose
-%   residual is zero); here any mode and load side, and IL_dot of the observer.
+%   Firmware (since 2026-12-10): the same, IL_dot of the observer, the load side fixed by PWM_MODE
+%   (HV in Boost / complementary, LV in Buck), s = 1 (IL in the control direction), V_id = x_hat.
     state.step = state.step + 1;
     bc1 = 1 - ctrl.plant_beta1^(state.step*ctrl.Ts);
     bc2 = 1 - ctrl.plant_beta2^(state.step*ctrl.Ts);
@@ -468,8 +489,8 @@ function [theta_load, state] = load_id_update(state, theta_load, x_hat, x_dot_ha
 %LOAD_ID_UPDATE Identification of the load I_load = G*V_load + IDC, theta_load = [G; IDC], Adam on
 %   the load current and its derivative (observer.c load_id_update); with .load_kf a Kalman filter
 %   on the load-current row instead (parameters a random walk; simulation only).
-%   Firmware: load on HV (SIG_V_OUT, SIG_I_OUT); here also on LV, where the load current is
-%   the current into LV from the legs, -sum(IL measured) = -s*sum(IL), minus the capacitor's.
+%   On LV the load current is the current into LV from the legs, -sum(IL measured) = -s*sum(IL),
+%   minus the capacitor's. Firmware (since 2026-12-10): the same, the load side fixed by PWM_MODE.
     n = numel(x_hat) - 3;
     state.step = state.step + 1;
     bc1 = 1 - ctrl.load_beta1^(state.step*ctrl.Ts);

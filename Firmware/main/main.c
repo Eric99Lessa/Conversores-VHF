@@ -21,6 +21,7 @@ void app_main(void)
         .ctrl_mode = CTRL_OPEN,
         .Vout_ref = 24.0f,
         .IL_ref = 0.0f,
+        .telem_mask = TELEM_ALWAYS_MASK,
     };
 
     xTaskCreatePinnedToCore(control_task, "ctrl", 8192, &params, PRIO_HIGH, NULL, CORE_MAIN);

@@ -233,6 +233,43 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [ ] #32 "average" predictor in the Bidirectional is 30-50x slower (bisection per prediction): closed form or "edge" only
 - **Status:** study done 2026-12-10 (results/20261209_233748); #28-#32 open (#28, #29 await the user)
 
+### Phase 13: Bench telemetry at 1 kHz (user, 2026-12-10; implemented, not run on the ESP32s)
+
+Frame (binary, int16 scaled unless noted; groups in a uint16 mask, each frame carries its mask):
+header magic(2) + seq uint16(2) + mask(2); always-sent groups G0 state+loop time (1+2+2), G1 z (5),
+G2 x incl. I_HV estimate (6), G3 IL_ref used (1), G4 applied duty = read-back compare ticks uint16 (6);
+CRC16(2). 49 B. Selectable: G5 controller duty (6), G6 d_cmd (3), G7 x_pred (6), G8 x_dot (6),
+G9 x_dot_model (4), G10 theta_sys (6), G11 theta_load (2), G12 err_I + int_err_I (6), G13 raw ADC (5),
+G14 KF p11/p12/p22 (18). State byte: PWM mode 2 bits, control mode/variant 4, 2 spare (overrun and duty clamp are derived
+in Python from the loop time and G4 vs DUTY_MIN/MAX).
+Compile-time settings, scales, period ticks: a header message at start / on request (CSV header).
+
+- [x] #33 Telemetry frame + groups (firmware slave/master, Python binary decoder) (2026-12-10, untested on the bench)
+- [x] #34 SPI exchange once per control period (master vTaskDelayUntil 1 ms; not synchronised to the slave: duplicates
+  dropped, gaps seen by seq; data-ready GPIO if the gaps matter)
+- [x] #35 UART at runtime 921600 (`B` command; worst-case bridge CP2102/CH340); raise when the chip is known
+- [x] #36 Bug: `z` never copied to `params->z` (telemetry z = 0 in every bench CSV): z in G1 now
+- [ ] #37 MCPWM resolution 1 MHz timer = 50 ticks (2 % duty steps, truncated): choose 10 or 160 MHz;
+  quantize in the simulation too? (findings.md)
+- [x] #38 Loop time by the CPU cycle counter (execution, period); overrun flagged in Python
+- [x] #39 Scales per signal type (`TS_*` in communication.c; check the ranges on the bench)
+- [x] #40 `model.c` Buck branch used `SIG_I_LOW` (undeclared): load current passed in (`model_load_current`, LV by
+  the current balance in Buck); capacitor derivative fixed to (sum - I_load)/C in every mode (2026-12-10)
+- [x] #41 closed loop: IL_ref from the `I` command; voltage loop optional, `VOLTAGE_CTRL` in config.h (OFF default;
+  PI_EQ: IL_ref = IL_eq(Vout_ref) + PI, IL_eq only evaluated there); G3 = IL_ref used (user, 2026-12-10)
+- [ ] #43 Voltage loop design (VOLTAGE_CTRL_PI_EQ gains are placeholders, Kp_V = 0: feed-forward only); the
+  simulation's Controller has no voltage loop (matches the firmware with VOLTAGE_CTRL_OFF)
+- [x] KF covariances p11 / p22 start at 1 for every signal (was `{1.0}`: first signal only)
+- [x] #42 PLANT_ID_ON / LOAD_ID_ON did not compile (`observer.c`: includes, `SIG_V_IN` / `SIG_V_OUT`): fixed and
+  ported from the simulation (plant ID on the KF's IL', every PWM mode; load ID on the load's side) (2026-12-10)
+- [x] #44 Firmware C code in the simulation: `control_step.c` (hardware-free) + MEX, `simulate_converter(...,
+  Plant="CasADi", ControllerCode="Firmware")`; firmware FL sign of L*u_IL fixed (Boost, complementary) (2026-12-10)
+- [x] #45 Firmware PI start kept unloaded (user); strict anti-windup limits fixed in both codes (conditional
+  integration); firmware complementary PI sign fixed (2026-12-10)
+- [x] #46 `ControllerCode="Firmware"` on every plant: `control_task.m` dispatches on `ctrl.code` (2026-12-10)
+- [ ] #47 FL settles ~1 A under the reference in both codes (Boost, Bidirectional, CasADi, 80 ms): check
+- **Status:** in progress (#37, #47 open; bench run of #33-#42 pending)
+
 ## Key Questions
 
 1. #3: what gain threshold (per Gflop) picks the GSSAM order, and should it scale with the run's cost?

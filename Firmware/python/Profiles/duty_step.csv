@@ -1,0 +1,5 @@
+# Open-loop duty step (the GSSAM study's test, Boost): 0.383 then 0.617 at 1 s.
+# d: fraction, the firmware D command's convention (see load_profile in serial_telemetry.py)
+t,d
+0,0.383
+1.0,0.617

@@ -1,5 +1,6 @@
 #include "adc.h"
 #include <stdint.h>
+#include "config.h"
 #include "calibration.h"
 #include "driver/adc.h"
 
@@ -43,12 +44,13 @@ static float adc_read2meas(float adc_value, float a_1, float b_1, float a_2, flo
     }
 }
 
-void adc_read_states(float z[], int count)
+// z: measurements; raw: the ADC counts they come from (mean of ADC_SAMPLES_PER_CH, for the telemetry)
+void adc_read_states(float z[], float raw[], int count)
 {
     for (int i = 0; i < count; i++)
     {
-        float raw = adc_read_avg(adc_sig_channel[i], ADC_SAMPLES_PER_CH);
-        z[i] = adc_read2meas(raw, adc_lin_coeff1[i], adc_ind_coeff1[i], adc_lin_coeff2[i], adc_ind_coeff2[i], ADC_THR);
+        raw[i] = adc_read_avg(adc_sig_channel[i], ADC_SAMPLES_PER_CH);
+        z[i] = adc_read2meas(raw[i], adc_lin_coeff1[i], adc_ind_coeff1[i], adc_lin_coeff2[i], adc_ind_coeff2[i], ADC_THR);
     }
 }
 

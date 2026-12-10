@@ -539,3 +539,33 @@ appended at the end, oldest first.
   Matlab/README.md, dcm/README.md. Project GSSAM, Simulink model and controller unchanged.
 - 2026-12-10: `Matlab/dcm/LEARNINGS.md` (physics, modelling, implementation lessons); open items #28-#32 in task_plan.md
   Phase 12, untested parts in findings.md.
+- 2026-12-10: Bench profiles (user): `Firmware/python/serial_telemetry.py` command `F <file.csv>` / `F stop` sends a
+  duty (`t,d` or `t,d_u,d_v,d_w`) or IL_ref (`t,IL_ref`) profile, one command per point at its time (>= 0.1 s apart:
+  SPI poll period 100 ms), and logs every command to `Tests/<name>_commands.csv`. Examples in `Profiles/`, new
+  `Firmware/python/README.md`. Tested with a fake serial port only (findings.md, untested).
+- 2026-12-10: Bench telemetry at 1 kHz (user, Phase 13 #33-#39): binary frame with groups (5 always sent: state + loop
+  time, z, x, IL_ref, applied duty in MCPWM ticks; 10 selectable by `G`), int16 scaled values, layout sent by the
+  firmware on `INFO`; SPI exchange every control period (commands within 1 ms; profiles >= 5 ms apart), UART baud
+  switched at runtime (`B`, 921600), z bug fixed (#36), loop time by the cycle counter. Python: new
+  `telemetry_frame.py` (decoder), `serial_telemetry.py` (connect / baud, `G`, CSV of every column, stats),
+  README. Syntax-checked (xtensa-gcc), host round trip and fake-ESP32 pty test; not run on the ESP32s (findings.md).
+- 2026-12-10: Firmware fixes (user): #40 Buck model (load current argument, capacitor derivative (sum - I_load)/C in
+  every mode), #41 IL_ref from the `I` command in closed loop (voltage-loop stub removed), G3 = IL_eq in open loop,
+  KF covariances initialised for every signal. xtensa-gcc clean in the three PWM modes; #42 (plant / load ID don't
+  compile) found, open.
+- 2026-12-10: #42 (user): observer.c compiles with PLANT_ID_ON / LOAD_ID_ON; plant and load identification ported
+  from the simulation (KF derivative instead of the model's, every PWM mode, load side by PWM_MODE); clamp_array to
+  optim.c; control_task.m comments updated. xtensa-gcc clean in 8 variants (3 modes x ID off / on, comms, sensor).
+- 2026-12-10: #41 revised (user): voltage loop optional, `VOLTAGE_CTRL` in config.h (OFF default, PI_EQ with IL_eq
+  feed-forward and placeholder gains), IL_eq evaluated only by the voltage loop, G3 = IL_ref used, `vctrl` in TINFO;
+  #43 (voltage loop design) open. xtensa-gcc clean in 14 variants.
+- 2026-12-10: #44 firmware C code in the simulation: `control.c` split into `control_step.c` (hardware-free, params /
+  state / refs structs) + ESP32 glue; `control_config.h` / `control_types.h`; MEX `converter_control/controller/firmware`
+  (`firmware_control_task`, `build_firmware_control`), `simulate_converter` option `ControllerCode` (CasADi plant).
+  Found and fixed the firmware FL sign (L*u_IL, Boost / complementary). Boost open loop identical, FL within 0.14 A,
+  PI differs by the start (#45). xtensa-gcc clean in 14 variants; runChecks: only the old observers/docs/img files.
+- 2026-12-10: #45 (user: keep the unloaded start): anti-windup made conditional (integral stops only at a limit
+  pushed further) in the firmware and `control_task.m`; firmware complementary PI sign fixed (d_top = 1 - u). #46:
+  `control_task.m` calls the firmware MEX when `ctrl.code = 1` (Controller block via coder.extrinsic), so
+  `simulate_converter(..., ControllerCode="Firmware")` runs on every plant. Boost PI CasADi 8.02 / 8.04 A, GSSAM same
+  steady state; Bidirectional PI 8.02 / 8.04 A. xtensa-gcc clean (14 variants). #47 (FL offset) opened.

@@ -1,5 +1,9 @@
 #include "observer.h"
-#include "config.h"
+#include "control_config.h"
+#include "calibration.h"
+#include "model.h"
+#include "optim.h"
+#include <math.h>
 
 static void kf_update_scalar(float *x_val, float *x_dot, float *p11, float *p12, float *p22, const float x_pred, const float x_dot_pred, const float z, const float R)
 {
@@ -59,12 +63,19 @@ static const float beta2_sys = 0.999f;
 static const float theta_sys_min[PARAMS_SYS_COUNT] = {RL_MIN, VD_MIN};
 static const float theta_sys_max[PARAMS_SYS_COUNT] = {RL_MAX, VD_MAX};
 
+// Regression on the inductor equation (the simulation's plant_id_update, converter_control/controller/control_task.m),
+// IL in the control direction as model.c, a = fraction of the period the switch node is on HV:
+//   load on HV (Boost, complementary): L IL' = V_LV - a V_HV - RL IL - VD a      -> y = V_LV - a V_HV - L IL'
+//   load on LV (Buck):                 L IL' = a V_HV - V_LV - RL IL - VD (1-a)  -> y = a V_HV - V_LV - L IL'
+// y = RL IL + VD c. IL' is the KF's derivative: the model's (model_derivatives) depends on theta_sys itself and its
+// residual is zero.
 void plant_id_update(plant_id_state_t *state,
                      float theta_sys[PHASES_COUNT][PARAMS_SYS_COUNT],
                      const float x_hat[],
+                     const float x_dot_hat[],
                      const float duty_bot[],
-                     const float L[],
-                     const float x_dot_model[])
+                     const float duty_top[],
+                     const float L[])
 {
     state->step++;
     float bias_corr1 = 1.0f - powf(beta1_sys, state->step * ID_TS);
@@ -73,8 +84,21 @@ void plant_id_update(plant_id_state_t *state,
     for (int i = 0; i < PHASES_COUNT; i++)
     {
         // Residual
-        float phi_IL[PARAMS_SYS_COUNT] = {x_hat[i], (1.0f - duty_bot[i])};
-        float y_IL = x_hat[SIG_V_IN] - x_hat[SIG_V_OUT] * (1.0f - duty_bot[i]) - L[i] * x_dot_model[i];
+#if PWM_MODE == PWM_MODE_BOOST
+        const float a = 1.0f - duty_bot[i];
+        (void)duty_top;
+#else
+        const float a = duty_top[i];
+        (void)duty_bot;
+#endif
+#if PWM_MODE == PWM_MODE_BUCK
+        const float c = 1.0f - a;
+        const float y_IL = a * x_hat[SIG_V_HIGH] - x_hat[SIG_V_LOW] - L[i] * x_dot_hat[i];
+#else
+        const float c = a;
+        const float y_IL = x_hat[SIG_V_LOW] - a * x_hat[SIG_V_HIGH] - L[i] * x_dot_hat[i];
+#endif
+        float phi_IL[PARAMS_SYS_COUNT] = {x_hat[i], c};
 
         // Gradient
         float grad[PARAMS_SYS_COUNT];
@@ -102,23 +126,35 @@ static const float theta_load_min[PARAMS_LOAD_COUNT] = {0.0f, 0.0f};
 static const float theta_load_max[PARAMS_LOAD_COUNT] = {G_LOAD_MAX, IDC_LOAD_MAX};
 static const float w_load[PARAMS_LOAD_COUNT] = {1.0f, 0.0003f};
 
+// I_load = G V_load + IDC on the load's side (the simulation's load_id_update): HV in Boost / complementary
+// (V_HIGH, I_HIGH), LV in Buck (V_LOW, I_load from the current balance, model_load_current)
 void load_id_update(load_id_state_t *state,
                     float theta_load[PARAMS_LOAD_COUNT],
                     const float x_hat[],
-                    const float x_dot_hat[])
+                    const float x_dot_hat[],
+                    const float C)
 {
     state->step++;
     float bias_corr1 = 1.0f - powf(beta1_load, state->step * ID_TS);
     float bias_corr2 = 1.0f - powf(beta2_load, state->step * ID_TS);
 
     // Residual
+#if PWM_MODE == PWM_MODE_BUCK
+    const int v_load = SIG_V_LOW;
+    float I_load_dot = 0.0f;
+    for (int i = 0; i < PHASES_COUNT; i++)
+        I_load_dot += x_dot_hat[i];
+#else
+    const int v_load = SIG_V_HIGH;
+    const float I_load_dot = x_dot_hat[SIG_I_HIGH];
+#endif
     float phi_load[2][PARAMS_LOAD_COUNT] = {
-        {x_hat[SIG_V_OUT], 1.0f},
-        {x_dot_hat[SIG_V_OUT], 0.0f}};
+        {x_hat[v_load], 1.0f},
+        {x_dot_hat[v_load], 0.0f}};
 
     float y_load[2] = {
-        x_hat[SIG_I_OUT],
-        x_dot_hat[SIG_I_OUT]};
+        model_load_current(x_hat, x_dot_hat, C),
+        I_load_dot};
 
     // Gradient
     float grad[PARAMS_LOAD_COUNT];

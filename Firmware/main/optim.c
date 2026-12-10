@@ -1,5 +1,5 @@
 #include "optim.h"
-#include "math.h"
+#include <math.h>
 
 float dot_product(const float a[], const float b[], const int n)
 {
@@ -46,6 +46,12 @@ void compute_gradient(float grad[], const float phi[], const float y[],
             grad[j] += w[i] * res * phi[i * cols + j];
         }
     }
+}
+
+void clamp_array(float theta[], const float theta_min[], const float theta_max[], const int n)
+{
+    for (int j = 0; j < n; j++)
+        theta[j] = fmaxf(fminf(theta[j], theta_max[j]), theta_min[j]);
 }
 
 void adam_update(float *theta, float *m, float *v, const float *grad,

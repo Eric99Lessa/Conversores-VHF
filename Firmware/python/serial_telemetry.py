@@ -5,42 +5,43 @@ import csv
 import threading
 import os
 
-PORT = None  # None = auto-detect; set e.g. '/dev/ttyACM0' to force a port
-BAUD = 115200
-PROBE_SECONDS = 1.5  # how long to listen on each candidate port
+from telemetry_frame import Layout, StreamSplitter, derived, DERIVED_COLUMNS
 
-TELEM_PREFIX = 'TELEM,'
+PORT = None  # None = auto-detect; set e.g. '/dev/ttyACM0' to force a port
+BAUD = 115200  # boot / idf.py monitor baud of the communication ESP32
+# Telemetry baud, set at runtime with the B command (Firmware/main/uart_task.c). 921600 works with every USB-serial
+# bridge of the ESP32-WROOM boards (CP2102 is the slowest); raise it once the board's chip is known.
+BAUD_FAST = 921600
+PROBE_SECONDS = 0.5  # how long to wait for the INFO answer on each port / baud
+DISPLAY_PERIOD_S = 0.2  # 'Show': print at most one frame per period
+
+# Profiles (F command): one command per point, sent at its time. The communication ESP32 forwards one command per
+# SPI exchange, one exchange per control period (1 ms); 'D u v w' takes three. Closer points would queue up.
+MIN_PROFILE_STEP_S = 0.005
+PROFILES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Profiles')
 
 # Global state
 recording = False
 show_prints = False
-csv_header_written = False
 recording_lock = threading.Lock()
 print_lock = threading.Lock()
 running = True
-
-
-def parse_telem(line):
-    """
-    Parses: TELEM,<seq>,<f0>,<f1>,...
-    Returns (seq, values_list) or None on failure.
-    Format: seq, x[SIG_COUNT], z[Z_COUNT], d_bot[PHASES_COUNT], d_top[PHASES_COUNT]
-    """
-    if not line.startswith(TELEM_PREFIX):
-        return None
-    try:
-        parts = line.split(',')
-        seq = int(parts[1])
-        values = [float(p) for p in parts[2:]]
-        return seq, values
-    except (ValueError, IndexError):
-        return None
+profile_stop = threading.Event()
+profile_thread = None
+cmd_log = None  # csv.writer of <name>_commands.csv (set in main)
+cmd_log_file = None
+t0 = time.perf_counter()
+layout = Layout()  # frame layout, from the firmware's answer to INFO
+mask_now = None  # group mask of the last frame
 
 
 def send_command(ser, cmd):
     """Send a command to the ESP32 via serial."""
     try:
         ser.write((cmd + '\n').encode('utf-8'))
+        if cmd_log is not None:
+            cmd_log.writerow([f"{time.perf_counter() - t0:.6f}", cmd])
+            cmd_log_file.flush()
         print(f"[SENT] {cmd}")
     except Exception as e:
         print(f"[ERROR] Could not send command: {e}")
@@ -63,13 +64,55 @@ def show_help():
     print("  M idapbc             - Change mode to IDA-PBC control")
     print("  V <float>            - Set Vout reference")
     print("  I <float>            - Set IL reference")
+    print("  G                    - List the telemetry groups (* = in the frames now)")
+    print("  G <id> <id> ...      - Send these selectable groups (G - : only the always-sent ones)")
+    print("  F <file.csv>         - Run a profile (duty or IL_ref, see load_profile); starts recording")
+    print("  F stop               - Stop the running profile")
     print("  Q                    - Quit program")
     print("=" * 50 + "\n")
 
 
+def load_profile(path):
+    """
+    Reads a profile CSV and returns the list of (t, command) to send.
+    Header 't,d' (all phases), 't,d_u,d_v,d_w' (per phase) or 't,IL_ref'. t [s] from the
+    start of the profile, increasing, at least MIN_PROFILE_STEP_S apart. d is a fraction
+    (0-1) in the convention of the firmware's D command: the switched IGBT's duty in Boost
+    and Buck, the HIGH IGBT's (d_top) in complementary mode, i.e. 1 - p.d0 of a
+    Bidirectional simulation. Each value is held until the next point.
+    """
+    if not os.path.isfile(path):
+        path = os.path.join(PROFILES_DIR, path)
+    with open(path, newline='') as f:
+        rows = [r for r in csv.reader(f) if r and not r[0].startswith('#')]
+    header = [h.strip() for h in rows[0]]
+    data = [[float(x) for x in r] for r in rows[1:]]
+    if header == ['t', 'IL_ref']:
+        fmt = lambda v: f'I {v[0]:g}'
+    elif header in (['t', 'd'], ['t', 'd_u', 'd_v', 'd_w']):
+        fmt = lambda v: 'D ' + ' '.join(f'{1000 * x:.1f}' for x in v)  # fraction -> permille
+    else:
+        raise ValueError(f"header {header}: use t,d | t,d_u,d_v,d_w | t,IL_ref")
+    t = [r[0] for r in data]
+    if any(b - a < MIN_PROFILE_STEP_S - 1e-9 for a, b in zip(t, t[1:])):
+        raise ValueError(f"points must be at least {MIN_PROFILE_STEP_S} s apart (one command per control period, D u v w takes three)")
+    return [(r[0], fmt(r[1:])) for r in data]
+
+
+def run_profile(ser, points):
+    """Sends each point's command at its time (from now), one at a time."""
+    start = time.perf_counter()
+    for t, cmd in points:
+        if profile_stop.wait(max(0.0, start + t - time.perf_counter())):
+            print("[PROFILE STOPPED]")
+            return
+        send_command(ser, cmd)
+    print("[PROFILE DONE]")
+
+
 def user_input_thread(ser_container):
     """Thread to handle user keyboard input."""
-    global recording, show_prints, running
+    global recording, show_prints, running, profile_thread
 
     show_help()
 
@@ -90,6 +133,7 @@ def user_input_thread(ser_container):
             # Quit
             if cmd_upper == 'Q':
                 print("Shutting down...")
+                profile_stop.set()
                 running = False
                 break
 
@@ -120,6 +164,60 @@ def user_input_thread(ser_container):
                 continue
 
             ser = ser_container['ser']
+
+            # Profile: F <file.csv> | F stop
+            if cmd_upper.startswith('F '):
+                arg = user_input[2:].strip()
+                busy = profile_thread is not None and profile_thread.is_alive()
+                if arg.lower() == 'stop':
+                    profile_stop.set()
+                    continue
+                if busy:
+                    print("[ERROR] A profile is running. 'F stop' first.")
+                    continue
+                if not ser or not ser.is_open:
+                    print("[ERROR] No device connected. Command ignored.")
+                    continue
+                try:
+                    points = load_profile(arg)
+                except (OSError, ValueError, IndexError) as e:
+                    print(f"[ERROR] Profile '{arg}': {e}")
+                    continue
+                with recording_lock:
+                    recording = True
+                print(f"[PROFILE] {len(points)} points, {points[-1][0]:g} s (recording)")
+                profile_stop.clear()
+                profile_thread = threading.Thread(target=run_profile, args=(ser, points), daemon=True)
+                profile_thread.start()
+                continue
+
+            # Telemetry groups: G | G <id> ... | G -
+            if cmd_upper == 'G' or cmd_upper.startswith('G '):
+                if not layout.complete:
+                    print("[ERROR] Frame layout unknown (no INFO answer yet).")
+                    continue
+                if cmd_upper == 'G':
+                    always = int(str(layout.info.get('always', '0')), 0)
+                    for gid in sorted(layout.groups):
+                        name, cols = layout.groups[gid]
+                        on = '*' if mask_now is not None and mask_now >> gid & 1 else ' '
+                        kind = 'always' if always >> gid & 1 else 'select'
+                        print(f"  {on} G{gid:<2} {name:<12} {kind}  {len(cols)} values")
+                    continue
+                args = user_input[2:].replace(',', ' ').split()
+                try:
+                    ids = [] if args == ['-'] else [int(a.lstrip('Gg')) for a in args]
+                except ValueError:
+                    print("[ERROR] Use G <id> <id> ... (numbers from the G list) or G -")
+                    continue
+                if any(i not in layout.groups for i in ids):
+                    print("[ERROR] Unknown group id. Type G for the list.")
+                    continue
+                if not ser or not ser.is_open:
+                    print("[ERROR] No device connected. Command ignored.")
+                    continue
+                send_command(ser, f'G {layout.group_bits(ids)}')
+                continue
 
             # Mode commands — forward to ESP32 (open|cascade|idapbc)
             if cmd_upper.startswith('M '):
@@ -175,36 +273,75 @@ def list_candidate_ports():
     return sorted(candidates)
 
 
-def probe_port(dev):
-    """Open a port briefly and check whether it streams telemetry."""
-    try:
-        with serial.Serial(dev, BAUD, timeout=0.2) as s:
-            end = time.time() + PROBE_SECONDS
-            while time.time() < end:
-                line = s.readline().decode('utf-8', errors='replace').strip()
-                if line.startswith(TELEM_PREFIX):
-                    return True
-    except (serial.SerialException, OSError):
-        pass
+def request_info(ser):
+    """Sends INFO and reads until the layout is complete (TINFO ... TINFO_END). Returns True on success."""
+    ser.reset_input_buffer()
+    ser.write(b'INFO\n')
+    splitter = StreamSplitter(layout)
+    end = time.time() + PROBE_SECONDS
+    while time.time() < end:
+        for ev in splitter.feed(ser.read(ser.in_waiting or 1)):
+            if ev[0] == 'text' and ev[1] == 'TINFO_END' and layout.complete:
+                return True
     return False
 
 
-def find_port():
-    """Return the port to use, or None if nothing suitable is found."""
-    if PORT:
-        return PORT
-    candidates = list_candidate_ports()
-    if not candidates:
-        return None
-    if len(candidates) == 1:
-        return candidates[0]
-    for dev in candidates:
-        if probe_port(dev):
-            return dev
+def connect(dev):
+    """
+    Opens dev and leaves the ESP32 and the port at BAUD_FAST with the frame layout read. The ESP32 may already be at
+    BAUD_FAST (this script restarted without an ESP32 reset), else it is at BAUD and gets 'B <BAUD_FAST>'.
+    Returns the open port or None.
+    """
+    try:
+        ser = serial.Serial(dev, BAUD_FAST, timeout=0.1)
+        if request_info(ser):
+            return ser
+        ser.baudrate = BAUD
+        if not request_info(ser):
+            ser.close()
+            return None
+        ser.write(f'B {BAUD_FAST}\n'.encode())
+        ser.flush()
+        time.sleep(0.05)  # the ESP32 answers CMD_OK at BAUD, then switches
+        ser.baudrate = BAUD_FAST
+        if request_info(ser):
+            return ser
+        print(f"[ERROR] No answer at {BAUD_FAST} baud: the USB-serial bridge may not support it. Reset the ESP32 "
+              f"and lower BAUD_FAST.")
+        ser.close()
+    except (serial.SerialException, OSError):
+        pass
     return None
 
+
+def find_and_connect():
+    """Connects to PORT, or to the first candidate port that answers INFO."""
+    for dev in [PORT] if PORT else list_candidate_ports():
+        ser = connect(dev)
+        if ser is not None:
+            return ser
+    return None
+
+
+def open_csv(path, header):
+    """Opens the telemetry CSV for appending; a file with another header gets a new name (_2, _3...)."""
+    base, n = path[:-4], 1
+    while os.path.isfile(path) and os.path.getsize(path) > 0:
+        with open(path, newline='') as f:
+            if next(csv.reader(f), None) == header:
+                break
+        n += 1
+        path = f'{base}_{n}.csv'
+    new = not os.path.isfile(path) or os.path.getsize(path) == 0
+    f = open(path, mode='a', newline='')
+    writer = csv.writer(f)
+    if new:
+        writer.writerow(header)
+    return f, writer, path
+
+
 def main():
-    global recording, show_prints, running, csv_header_written
+    global recording, show_prints, running, cmd_log, cmd_log_file, t0, mask_now
 
     print("=" * 50)
     csv_filename = input("Enter CSV filename (default: telemetry_log.csv): ").strip()
@@ -223,11 +360,20 @@ def main():
     tests_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Tests')
     os.makedirs(tests_dir, exist_ok=True)
     csv_filepath = os.path.join(tests_dir, csv_filename)
-    f = open(csv_filepath, mode='a', newline='')
+    f, writer = None, None  # opened on the first frame (the columns come from the layout)
 
-    writer = csv.writer(f)
-    # Header is written dynamically on the first received frame (column count depends on firmware constants)
-    csv_header_written = os.path.isfile(csv_filepath) and os.path.getsize(csv_filepath) > 0
+    # Every command sent, on the telemetry's time base (t_rel_s), to align profiles with the data
+    cmd_log_path = csv_filepath[:-4] + '_commands.csv'
+    new_log = not os.path.isfile(cmd_log_path)
+    cmd_log_file = open(cmd_log_path, mode='a', newline='')
+    cmd_log = csv.writer(cmd_log_file)
+    if new_log:
+        cmd_log.writerow(['t_rel_s', 'command'])
+
+    # Frame statistics. sample: seq unwrapped (control periods since the first frame)
+    stats = {'frames': 0, 'gaps': 0, 'lost': 0, 'duplicates': 0, 'overruns': 0}
+    last_seq, sample, last_display, unflushed = None, 0, 0.0, 0
+    splitter = None
 
     t0 = time.perf_counter()
     print("Searching for device...")
@@ -235,64 +381,73 @@ def main():
     while running:
         # ── Connection ────────────────────────────────────────────────────────
         if ser_container['ser'] is None or not ser_container['ser'].is_open:
-            port = find_port()
-            if port is None:
+            ser = find_and_connect()
+            if ser is None:
                 time.sleep(1)
                 continue
-            try:
-                ser_container['ser'] = serial.Serial(port, BAUD, timeout=0.1)
-                print(f"\n[CONNECTED] Device found on {port}")
-            except (serial.SerialException, FileNotFoundError, OSError):
-                time.sleep(1)
-                continue
+            ser_container['ser'] = ser
+            splitter = StreamSplitter(layout)
+            last_seq = None
+            print(f"\n[CONNECTED] {ser.port} at {ser.baudrate} baud, {len(layout.groups)} telemetry groups")
 
         # ── Read ──────────────────────────────────────────────────────────────
         try:
             ser = ser_container['ser']
-            line_bytes = ser.readline()
-            if not line_bytes:
+            data = ser.read(ser.in_waiting or 1)
+            if not data:
                 continue
+            for ev in splitter.feed(data):
+                if ev[0] == 'text':
+                    line = ev[1]
+                    if 'CMD_OK' in line or 'CMD_ERR' in line:
+                        print(f"[ESP32] {line}")
+                    elif not line.startswith(('TINFO', 'TGROUP')):
+                        with print_lock:
+                            if show_prints:
+                                print(f"[ESP32] {line}")
+                    continue
 
-            line = line_bytes.decode('utf-8', errors='replace').strip()
-            if not line:
-                continue
-
-            # Telemetry frame
-            telem = parse_telem(line)
-            if telem is not None:
-                seq, values = telem
-                n = len(values)
-
-                # Write CSV header on first frame
-                if not csv_header_written:
-                    header = ['t_rel_s', 'seq'] + [f'v{i}' for i in range(n)]
-                    writer.writerow(header)
-                    f.flush()
-                    csv_header_written = True
+                _, seq, mask, values, sat = ev
+                if last_seq is not None:
+                    step = (seq - last_seq) & 0xFFFF
+                    if step == 0:
+                        stats['duplicates'] += 1
+                        continue
+                    if step > 1:
+                        stats['gaps'] += 1
+                        stats['lost'] += step - 1
+                    sample += step
+                last_seq = seq
+                mask_now = mask
+                stats['frames'] += 1
+                flags = derived(values, layout.info)
+                stats['overruns'] += flags['overrun']
 
                 with print_lock:
-                    if show_prints:
-                        vals_str = ' '.join(f'{v:.3f}' for v in values)
-                        print(f"[TELEM] seq={seq} [{vals_str}]")
+                    now = time.perf_counter()
+                    if show_prints and now - last_display >= DISPLAY_PERIOD_S:
+                        last_display = now
+                        vals_str = ' '.join(f'{k}={v:.4g}' for k, v in values.items())
+                        print(f"[TELEM] seq={seq} {vals_str}" + (f" SATURATED {sat}" if sat else ""))
 
                 with recording_lock:
                     if recording:
+                        if writer is None:
+                            header = ['t_rel_s', 'sample', 't_ctrl_s', 'mask'] + DERIVED_COLUMNS + layout.all_columns()
+                            f, writer, path = open_csv(csv_filepath, header)
+                            columns = layout.all_columns()
+                            print(f"[CSV] {os.path.relpath(path, os.path.dirname(tests_dir))}")
                         t_rel = time.perf_counter() - t0
-                        writer.writerow([f"{t_rel:.6f}", seq] + [f"{v:.6f}" for v in values])
-                        f.flush()
-                continue
+                        row = [f"{t_rel:.6f}", sample, f"{sample / layout.info['ctrl_hz']:.6f}", mask]
+                        row += [flags[c] for c in DERIVED_COLUMNS]
+                        row += [f"{values[c]:.6g}" if c in values else '' for c in columns]
+                        writer.writerow(row)
+                        unflushed += 1
+                        if unflushed >= 100:
+                            f.flush()
+                            unflushed = 0
 
-            # Command acknowledgment
-            if 'CMD_OK' in line or 'CMD_ERR' in line:
-                print(f"[ESP32] {line}")
-                continue
-
-            # Other ESP32 log output
-            with print_lock:
-                if show_prints:
-                    print(f"[ESP32] {line}")
-
-        except serial.SerialException:
+        except (serial.SerialException, OSError):
             print("\n[DISCONNECTED] Device lost. Waiting for reconnect...")
             if ser_container['ser']:
                 ser_container['ser'].close()
@@ -300,10 +455,21 @@ def main():
             time.sleep(1)
 
     # ── Cleanup ───────────────────────────────────────────────────────────────
-    if ser_container['ser'] and ser_container['ser'].is_open:
-        ser_container['ser'].close()
-    f.close()
-    print(f"\nData saved to Tests/{csv_filename}")
+    ser = ser_container['ser']
+    if ser and ser.is_open:
+        try:
+            ser.write(f'B {BAUD}\n'.encode())  # back to the boot baud (idf.py monitor, next run)
+            ser.flush()
+        except (serial.SerialException, OSError):
+            pass
+        ser.close()
+    if f:
+        f.close()
+        print(f"\nData saved to {f.name}")
+    cmd_log_file.close()
+    print(f"Frames: {stats['frames']}, gaps: {stats['gaps']} ({stats['lost']} samples lost), "
+          f"duplicates: {stats['duplicates']}, overruns: {stats['overruns']}, CRC errors: "
+          f"{splitter.crc_errors if splitter else 0}")
     print("Program exited cleanly.")
 
 

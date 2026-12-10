@@ -9,6 +9,7 @@
 #include <stdio.h>
 
 #include "driver/uart.h"
+#include "esp_vfs_dev.h"
 #include "esp_log.h"
 
 static const char *TAG = "UART_TASK";
@@ -170,6 +171,43 @@ static int parse_d_command(const char *line, frame_cmd_t out[3])
     return 0;
 }
 
+/** "G <mask>" → CMD_TELEM_MASK: telemetry groups (bit i = group i, communication.h telem_group_t) */
+static bool parse_g_command(const char *line, frame_cmd_t *out)
+{
+    if (line[0] != 'G' && line[0] != 'g')
+        return false;
+    char *end = NULL;
+    unsigned long mask = strtoul(line + 1, &end, 0);
+    if (end == line + 1 || mask > TELEM_VALID_MASK)
+    {
+        printf("CMD_ERR: G <mask>, mask 0..0x%x\n", (unsigned)TELEM_VALID_MASK);
+        return false;
+    }
+    make_cmd(out, CMD_TELEM_MASK, 0, 0, (float)mask);
+    return true;
+}
+
+/**
+ * "B <baud>": UART0 baud (this ESP32 only; telemetry needs ~921600 for every control period). Answers at the old
+ * baud, then switches. Back to 115200 at reset.
+ */
+static bool handle_b_command(uart_port_t U, const char *line)
+{
+    if (line[0] != 'B' && line[0] != 'b')
+        return false;
+    char *end = NULL;
+    unsigned long baud = strtoul(line + 1, &end, 10);
+    if (end == line + 1 || baud < 9600 || baud > 5000000)
+    {
+        printf("CMD_ERR: B <baud>, 9600..5000000\n");
+        return true;
+    }
+    printf("CMD_OK: baud=%lu\n", baud);
+    uart_wait_tx_done(U, pdMS_TO_TICKS(500));
+    uart_set_baudrate(U, baud);
+    return true;
+}
+
 // ─── Task ─────────────────────────────────────────────────────────────────────
 
 void uart_task(void *arg)
@@ -188,7 +226,10 @@ void uart_task(void *arg)
     };
 
     ESP_ERROR_CHECK(uart_param_config(U, &cfg));
-    ESP_ERROR_CHECK(uart_driver_install(U, 1024, 0, 0, NULL, 0));
+    // TX buffer for the binary telemetry (communication.c uart_forward); printf / ESP_LOG through the driver too, so
+    // that text and frames don't mix inside a write
+    ESP_ERROR_CHECK(uart_driver_install(U, 1024, 4096, 0, NULL, 0));
+    esp_vfs_dev_uart_use_driver(U);
 
     ESP_LOGI(TAG, "Console ready. Commands:");
     ESP_LOGI(TAG, "  M open|cascade|ipi|idapbc — control mode");
@@ -196,6 +237,9 @@ void uart_task(void *arg)
     ESP_LOGI(TAG, "  I <float>              — IL reference");
     ESP_LOGI(TAG, "  D <float>              — all phases duty (permille)");
     ESP_LOGI(TAG, "  D <f0> <f1> <f2>       — per-phase duty");
+    ESP_LOGI(TAG, "  G <mask>               — telemetry groups");
+    ESP_LOGI(TAG, "  B <baud>               — UART baud");
+    ESP_LOGI(TAG, "  INFO                   — telemetry frame layout");
 
     char line[128];
     int idx = 0;
@@ -216,7 +260,13 @@ void uart_task(void *arg)
             frame_cmd_t cmds[3];
             int count = 0;
 
-            if (parse_m_command(line, &cmds[0]))
+            if (strcasecmp(line, "INFO") == 0) // before parse_i_command ("I <float>")
+                telem_print_info();
+            else if (handle_b_command(U, line))
+                ;
+            else if (parse_g_command(line, &cmds[0]))
+                count = 1;
+            else if (parse_m_command(line, &cmds[0]))
                 count = 1;
             else if (parse_v_command(line, &cmds[0]))
                 count = 1;
@@ -226,11 +276,11 @@ void uart_task(void *arg)
                 ;
             else if (line[0] == '?')
             {
-                printf("Commands: M open|cascade|ipi|idapbc, P boost|buck, V <f>, I <f>, "
-                       "D <permille> | D <u> <v> <w>\n");
+                printf("Commands: M open|cascade|ipi|idapbc, V <f>, I <f>, "
+                       "D <permille> | D <u> <v> <w>, G <mask>, B <baud>, INFO\n");
             }
             else
-                ESP_LOGW(TAG, "CMD_ERR: Use M|P|V|I|D — type ? for help");
+                ESP_LOGW(TAG, "CMD_ERR: Use M|V|I|D|G|B|INFO — type ? for help");
 
             for (int i = 0; i < count; i++)
             {

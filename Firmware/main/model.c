@@ -1,6 +1,6 @@
 #include "model.h"
-#include "types.h"
-#include "math.h"
+#include "control_types.h"
+#include <math.h>
 
 float model_estimate_i_high(const float x_hat[], const float duty_bot[], const float duty_top[], const float x_dot_v_high, const float C)
 {
@@ -23,14 +23,32 @@ float model_estimate_i_high(const float x_hat[], const float duty_bot[], const f
     return I_high;
 }
 
+// Load current on the side of the model's capacitor: HV in Boost / complementary (I_HIGH, measured or its
+// pseudo-measurement), LV in Buck (not a state: current balance C V_LV' = sum(IL) - I_load, as the simulation's
+// load_balance)
+float model_load_current(const float x_hat[], const float x_dot_hat[], const float C)
+{
+#if PWM_MODE == PWM_MODE_BUCK
+    float I_load = -C * x_dot_hat[SIG_V_LOW];
+    for (int i = 0; i < PHASES_COUNT; i++)
+        I_load += x_hat[i];
+    return I_load;
+#else
+    (void)x_dot_hat;
+    (void)C;
+    return x_hat[SIG_I_HIGH];
+#endif
+}
+
 void model_derivatives(float x_dot_model[], const float x_hat[],
                        const float duty_bot[], const float duty_top[],
                        const float L[], const float theta_sys[][PARAMS_SYS_COUNT],
-                       float C)
+                       float C, float I_load)
 {
     // x_dot_model[0..PHASES_COUNT-1] : inductor current derivatives
     // x_dot_model[PHASES_COUNT]      : derivative of the capacitor voltage in the
-    //                                  model (V_HIGH in boost/complementary, V_LOW in buck)
+    //                                  model (V_HIGH in boost/complementary, V_LOW in buck):
+    //                                  C V' = sum(legs' current into the capacitor) - I_load (model_load_current)
     x_dot_model[PHASES_COUNT] = 0.0f;
 
 #if PWM_MODE == PWM_MODE_BOOST
@@ -43,7 +61,6 @@ void model_derivatives(float x_dot_model[], const float x_hat[],
                          L[i];
         x_dot_model[PHASES_COUNT] += x_hat[i] * (1.0f - duty_bot[i]);
     }
-    x_dot_model[PHASES_COUNT] -= x_hat[SIG_I_HIGH] / C;
 #elif PWM_MODE == PWM_MODE_BUCK
     (void)duty_bot;
 
@@ -55,7 +72,6 @@ void model_derivatives(float x_dot_model[], const float x_hat[],
                          L[i];
         x_dot_model[PHASES_COUNT] += x_hat[i];
     }
-    x_dot_model[PHASES_COUNT] -= x_hat[SIG_I_LOW] / C;
 
 #elif PWM_MODE == PWM_MODE_COMPLEMENTARY
     (void)duty_bot;
@@ -68,8 +84,8 @@ void model_derivatives(float x_dot_model[], const float x_hat[],
                          L[i];
         x_dot_model[PHASES_COUNT] += x_hat[i] * duty_top[i];
     }
-    x_dot_model[PHASES_COUNT] -= x_hat[SIG_I_HIGH] / C;
 #endif
+    x_dot_model[PHASES_COUNT] = (x_dot_model[PHASES_COUNT] - I_load) / C;
 }
 
 void model_power(float P[], const float x_hat[], const float x_dot_model[],

@@ -126,6 +126,7 @@ function ctrl = controller_settings(p, options)
                        "ModelFree", 3);   % firmware control_mode_t (3: simulation only)
     ctrl.name = char(options.Mode);   % char: the struct is a parameter of a MATLAB Function block
     ctrl.mode = modes(options.Mode);
+    ctrl.code = 0;   % 0: control_task.m, 1: the firmware's C code (simulate_converter ControllerCode="Firmware")
     ctrl.Kp_i = options.Kp_i;
     ctrl.Ki_i = options.Ki_i;
     assert(numel(options.IL_ref) == numel(options.t_ref), "controller_settings: one t_ref per IL_ref.");

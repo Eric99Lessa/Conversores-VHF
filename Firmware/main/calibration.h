@@ -1,6 +1,6 @@
 #pragma once
 
-#include "types.h"
+#include "control_types.h"
 
 // Parameters
 #define C_nom 0.012f

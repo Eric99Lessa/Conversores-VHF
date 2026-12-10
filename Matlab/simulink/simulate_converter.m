@@ -73,6 +73,13 @@ function res = simulate_converter(p, options)
 %   compensation (t_dead = 0).
 %
 %   Options:
+%   ControllerCode= "MATLAB" (default: control_task.m, the simulation's controller) or "Firmware" (any
+%     plant; sets ctrl.code = 1, and control_task passes each period on): the firmware's own C code
+%     (Firmware/main/control_step.c as a MEX, converter_control/controller/firmware/firmware_control_task),
+%     with the gains, model values and noise
+%     settings of ctrl; what the firmware lacks (other observers, Kalman load identification, prefilter,
+%     bumpless start, ...) is warned and ignored. res.controller_code says which ran. With
+%     SimulationInputOnly, run "clear firmware_control_task" before each sim of the returned input.
 %   Controller=ctrl: the model's Controller settings (controller_settings; default open loop,
 %     the duty command above). With a closed-loop ctrl the current reference follows
 %     ctrl.IL_ref_profile, whose first value ctrl.IL_ref0 is set here to the average phase
@@ -130,6 +137,7 @@ function res = simulate_converter(p, options)
         options.Plant (1,1) string {mustBeMember(options.Plant, ["Simscape", "SPS", "GSSAM", "GSSAM_expint", "CasADi"])} = "GSSAM_expint"
         options.Order (1,1) double {mustBeInteger, mustBeNonnegative} = 12
         options.Controller struct = struct([])
+        options.ControllerCode (1,1) string {mustBeMember(options.ControllerCode, ["MATLAB", "Firmware"])} = "MATLAB"
         options.SimulationInputOnly (1,1) logical = false
         options.LoadCurrent (1,1) struct = struct()
         options.TimingRuns (1,1) double {mustBeInteger, mustBeNonnegative} = 0
@@ -166,6 +174,7 @@ function res = simulate_converter(p, options)
         if isempty(ctrl)
             ctrl = controller_settings(p);             % open loop
         end
+        ctrl.code = double(options.ControllerCode == "Firmware");
         res = casadi_run(p, ctrl, circuits);
         return
     end
@@ -224,6 +233,7 @@ function res = simulate_converter(p, options)
     if isempty(ctrl)
         ctrl = controller_settings(p);                 % open loop
     end
+    ctrl.code = double(options.ControllerCode == "Firmware");   % control_task.m or the firmware's C code
     [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis);
 
     if gssam && circuits
@@ -350,6 +360,8 @@ function res = simulate_converter(p, options)
                 plant, run_name(p), p.t_end, p.f_sw/1e3);
     end
     reload_if_impedance_changed(p);
+    clear firmware_control_task   % ControllerCode "Firmware": its C state restarts (control_task's persistents
+                                  % restart with the model)
     t_sim = tic;
     out = sim(simIn);
     res.sim_time = toc(t_sim);
@@ -372,6 +384,7 @@ function res = simulate_converter(p, options)
     fprintf("    done in %.1f s (compile %.1f s, execution %.1f s)\n", res.sim_time, res.init_time, res.exec_time);
 
     res.plant = plant;
+    res.controller_code = options.ControllerCode;
     res.ctrl = ctrl;
     if options.SourceOperatingPoint
         res.src_op = source_operating_point(out.simlog, p.t_end, plant, src_side);
@@ -745,6 +758,7 @@ end
 function t = exec_once(simIn) %#ok<INUSD> (used inside evalc)
 %EXEC_ONCE Execution wall time of one run of simIn [s] (progress messages suppressed).
     out = [];
+    clear firmware_control_task   % C state restarts (ControllerCode "Firmware")
     evalc('out = sim(simIn);');
     t = out.SimulationMetadata.TimingInfo.ExecutionElapsedWallTime;
 end
@@ -827,6 +841,7 @@ end
 
 function res = casadi_run(p, ctrl, circuits)
 %CASADI_RUN The firmware controller on the CasADi averaged plant, one control period per step.
+%   ctrl.code 1: control_task passes each period to the firmware's C code (firmware_control_task).
 %   Each period k: ADC = sensor filter outputs + noise; control_task(d_cmd, IL_ref, ADC) ->
 %   D_bot, D_top; one CVODES step of p.T_ctrl with the model input u held. The duty command
 %   d_cmd follows p.duty_profile or p.d0 (duty_profile_of, as the model's block Duty); the
@@ -859,7 +874,7 @@ function res = casadi_run(p, ctrl, circuits)
     D = zeros(N, n);                      % duty of the main switch
     REF = zeros(N, size(ctrl.IL_ref_profile.v, 2));
     XE = [];  TL = zeros(N, 2);  TS = zeros(N, 2*n);
-    clear control_task                    % reset the controller state (persistent variables)
+    clear control_task firmware_control_task   % reset the controller state (persistent variables, C state)
     fprintf("  CasADi plant (%s): simulating %.3f s (%d control periods)...\n", converter, p.t_end, N);
     t_exec = tic;
     for k = 1:N
@@ -889,6 +904,8 @@ function res = casadi_run(p, ctrl, circuits)
     fprintf("    done in %.1f s (model build %.1f s, execution %.1f s)\n", res.sim_time, res.init_time, res.exec_time);
 
     res.plant = "CasADi";
+    codes = ["MATLAB", "Firmware"];
+    res.controller_code = codes(1 + ctrl.code);
     res.ctrl = ctrl;
     res.t = t;
     res.IL = X(:, 1:n);

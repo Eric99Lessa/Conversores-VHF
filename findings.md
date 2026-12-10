@@ -124,7 +124,130 @@ were not redone (their runs were deleted on 2026-12-02).
   (4.853 V, exact and harmonic agree) and phase 2 reversed (+0.83/-0.76/+0.83 A, 4.41-4.47 V, where Simscape is).
   The harmonic models start symmetric: 0.73 A pre / 0.82 A step error in that case only.
 
+## Telemetry rate budget (estimate, 2026-12-10)
+Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
+10 Hz (SPI_POLL_PERIOD_MS = 100; the bench CSVs step 0.1 s). Limits, N = values per sample (today 17):
+f_max = min(f_ctrl = 1 kHz, baud / (10 B_uart), 1 / (8 B_spi / f_spi + ~40 us)); B_uart ~ 14 + 7.4 N (ASCII "%.4f"),
+10 + 4 N (binary float), 10 + 2 N (int16). N = 17: ASCII 82 / 659 / 1182 Hz at 115200 / 921600 / 2 M baud; binary
+float 148 / 1182 / 2095 Hz. SPI as is: ~1.3 kHz (17 floats only: ~2.8 kHz). UART is the bottleneck; 1 kHz (every
+control sample) needs ~921600 baud + binary, or 2 Mbaud ASCII, and the SPI poll synchronised / batched with the loop.
+Not implemented (estimate only).
+
+## MCPWM duty resolution (2026-12-10, from the IDF v4.4.2 driver source; not measured)
+`pwm.c` keeps the legacy driver's default clocks: group 160 MHz / 16 = 10 MHz, timer 10 MHz / 10 = 1 MHz. At
+20 kHz the period is 50 ticks: duty steps of 2 % (1 us), and `mcpwm_set_duty` truncates (floor of peak*duty/100),
+so the applied duty is up to 2 % below the command. The simulation's MCPWM does not quantize the duty. Possible
+fix (not done; awaiting the user): `mcpwm_group_set_resolution` / `mcpwm_timer_set_resolution` up to 160 MHz
+(8000 ticks, 0.0125 %), or 10 MHz timer (500 ticks, 0.2 %) keeping the 100 ns dead-time units.
+
+## Bench telemetry implementation (2026-12-10, Phase 13)
+- Frame: `magic 0xCAFE | seq (control period counter) | mask | groups | CRC16/X-25`, built by the control ESP32
+  (`telem_encode`, `communication.c`) and forwarded unchanged by the communication ESP32. Column table `telem_cols`
+  (name, type, scale) in `telem_values_t` order (types.h), checked by a static assert; the PC reads it from `INFO`.
+  Default frame 51 B (G1 has 6 values: the I_HV pseudo-measurement included), every group 211 B.
+- SPI master: one exchange per control period (1 ms), transfer length from the mask of the last frame (the slave owns
+  the mask, so the master follows a `G` change after one dropped frame). Not synchronised with the control loop: a
+  period may come twice (dropped by seq) or be skipped (gap). The slave's per-transaction `ESP_LOGI` removed (1 kHz).
+- UART: driver with a 4 kB TX buffer, stdout through the driver; a frame is forwarded only with 1 kB left for text.
+  `B <baud>` switches at runtime.
+- Applied duty (G4): `mcpwm_get_duty` x period ticks, rounded (exact for up to 8000 ticks); sent as ticks.
+- Loop time: `esp_cpu_get_ccount` / `esp_clk_cpu_freq`; the first period saturates (65535 us, flagged as overrun).
+- Checks: xtensa-gcc `-fsyntax-only -Wall -Wextra` for Boost / complementary, COMMS_MODE on, IL_OUT_WITH_SENSOR (clean);
+  the encoder compiled on the host and decoded by `telemetry_frame.py` (every value within 1/2 LSB, seq wrap,
+  saturation flags, a corrupted byte dropped by CRC); `serial_telemetry.py` against a fake ESP32 on a pty (INFO,
+  G, gaps, a duplicate, overruns, CSV).
+- Found on the way, fixed the same day (user): `model.c` Buck branch used `SIG_I_LOW` (#40): `model_derivatives` takes
+  the load current of the capacitor's side (`model_load_current`: I_HIGH in Boost / complementary, sum(IL) - C V_LV'
+  in Buck, as the simulation's `load_balance`). The capacitor derivative was `sum - I_load/C` (sum not divided by C):
+  now `(sum - I_load)/C` in every mode (simulation: C V' = sum(a IL) - I_load). #41: in OP_MODE_STANDALONE the `I`
+  command was ignored (IL_ref = IL_eq + a Kp_V = 0 voltage loop). User (2026-12-10): IL_eq only makes sense inside a
+  voltage loop (with a fixed voltage, as in open loop, it means nothing), and whether a voltage loop needs it depends
+  on its method. Now `VOLTAGE_CTRL` (config.h): OFF (default) IL_ref = `I` command, IL_eq never evaluated; PI_EQ
+  IL_ref = IL_eq(Vout_ref) + PI of the regulated side's voltage error (closed loop only; placeholder gains, #43).
+  OP_MODE_INTEGRATED with a voltage loop is a compile error (the larger system gives IL_ref). G3 = IL_ref used;
+  `vctrl` in TINFO. `p11` / `p22` were `{1.0}` (first signal only): 1 for every signal now.
+- #42 (fixed the same day): PLANT_ID_ON / LOAD_ID_ON didn't compile (`observer.c`: no calibration.h / math.h /
+  optim.h includes, `SIG_V_IN` / `SIG_V_OUT` / `SIG_I_OUT` undeclared, `clamp_array` only in control.c). Ported the
+  simulation's equations (control_task.m plant_id_update / load_id_update): the plant ID regressed on the model's IL'
+  (`x_dot_model`, computed from theta_sys itself: zero residual, nothing learned), now on the KF's `x_dot_hat`; Buck
+  and complementary residuals added (load side by PWM_MODE as model.c); load ID on LV in Buck (I_load by the
+  balance). `clamp_array` moved to optim.c.
+
+## Firmware C code in the simulation (2026-12-10)
+
+`Firmware/main/control.c` split: `control_step.c` / `.h` (hardware-free: laws, Kalman, identification, voltage
+loop; `control_params_t` with the old hard-coded values as `control_params_default`, `control_state_t`,
+`control_refs_t`), `control.c` the ESP32 glue (ADC -> `control_step` -> PWM -> telemetry). Hardware-free headers
+`control_config.h` (mode selections `#ifndef`, overridable with `-D`) and `control_types.h`; `config.h` /
+`types.h` include them. The MEX (`converter_control/controller/firmware`) compiles `control_step.c`, `model.c`,
+`observer.c`, `optim.c` unchanged.
+
+Found by it: **the firmware's feedback linearization had the sign of L*u_IL inverted** in Boost and complementary
+(`d = 1 - (num + L u)/den`, `d_top = (num + L u)/V_HV`): positive feedback on the current error, the boost
+current ran away (phases at -12 / 107 / 99 A within 60 ms in the CasADi run). Fixed to `- L u`, as
+`control_task.m` (`duty_fb_lin`) and L IL' = V_LV - R_L IL - (VD + V_HV)(1 - d); Buck keeps `+` (the simulation's
+too). After the fix: Boost FL within 0.14 A of `control_task`.
+
+Comparison (Boost, LV DC, HV 5 Ohm, Kalman, CasADi, 80 ms, reference 9.26 -> 8 A at 20 ms):
+- Open loop: plant current within 1.2e-6 A; estimates within 0.012 (IL, V) / 0.04 A (I_HV) after 10 periods,
+  the start differs (the first KF steps), 1e-7 after 200 periods (step-level test, random measurements).
+- Feedback linearization (Kp_i 440, Ki_i 9.87e4): IL 6.9 (MATLAB) vs 7.0 A (firmware), duty 0.272 / 0.278.
+  Both settle ~1 A below the 8 A reference: same in both codes, not from the port (not investigated).
+- PI (Kp_i 6.3e-4, Ki_i 0.04): MATLAB 9.17 A (duty 0.38), firmware 3.75 A (duty 0.018). Not a port error: the
+  firmware has **no bumpless start** (duty 0, integrators 0 at boot and when the mode switches from open loop,
+  the integrator does not run in open loop), and `duty_in_range` is strict (`d > DUTY_MIN`), so at duty 0 the
+  integrator stays frozen and only Kp err moves the duty. On the bench: closing the loop from an open-loop
+  duty drops the duty to Kp err (≈ 0) at once. Decision for the user (behaviour change): preload the integrator
+  at the switch (as `control_task`), and/or integrate when the error drives the duty out of saturation.
+- `controller_settings` leaves Kp_i = Ki_i = 0 without gains: the wrapper refuses closed loop then (it used to
+  fall back to the firmware's built-in gains).
+
+### Anti-windup, complementary PI, Simulink plants (2026-12-10, user)
+
+User: keep the firmware's start (duty 0, integrator 0: no preload, as on the bench), fix the strict limits.
+- Anti-windup, firmware and `control_task.m` alike: `d > DUTY_MIN && d < DUTY_MAX` froze the integral for good
+  once the duty sat on a limit (duty 0 at start: only Kp err moved it). `>=` would disable the anti-windup (a
+  clamped duty is always inside), so now conditional integration: the integral stops only while the driven duty is
+  at a limit and the error pushes it further out (`integrator_free`; direction +1 Boost / Buck, -1 complementary,
+  where raising d_top lowers IL). No other strict limit comparison in the firmware or `control_task.m`.
+- Similar sign bug: the firmware's complementary PI wrote `duty_top = u` (positive feedback); now `1 - u`, as
+  `control_task`. (Unnoticed so far because Kp_pi there is 3.8e-6.)
+- Not changed, start differences kept as real: the firmware's KF starts at x = 0 (`control_task` at the first
+  measurement): a few ms of estimate transient.
+- #46: `control_task.m` dispatches on `ctrl.code` (coder.extrinsic in the Controller block); no `.slx` change.
+  GSSAM_expint Boost PI: steady state 8.03 / 8.04 / 7.96 (firmware) vs 7.99 / 8.05 / 8.06 A; the start differs
+  (plant at the d0 = 0.38 steady state, firmware at duty 0: IL swings to -22.5 A in the GSSAM, below the zero
+  current a diode boost can't reach, #1). FL in both codes settles ~1 A under the reference (Boost 6.9 / 7.0,
+  Bidirectional 6.4 / 7.1 A with ref 8): shared by both codes, not investigated.
+
 ## Untested changes
+
+- `ControllerCode="Firmware"` on the Simscape / SPS plants (only the GSSAM_expint and CasADi were run), on Buck
+  (MEX built, not simulated), with load / plant ID on, and with `SimulationInputOnly` (the caller must
+  `clear firmware_control_task` before each sim).
+
+- Firmware: `control_step` split (2026-12-10) is xtensa-gcc clean in 14 variants and runs as the MEX (Boost);
+  not run on the ESP32: check on the bench that control_task's timing (t_exec_us) did not grow (the state is a
+  static struct, the telemetry copies are the same). Buck / complementary MEX built, not simulated; the FL sign
+  fix in complementary is untested (compare with `ControllerCode="Firmware"` on a Bidirectional run).
+- 2026-12-10 #42 plant / load identification (observer.c, PLANT_ID_ON / LOAD_ID_ON): syntax-checked in the three
+  PWM modes only, never run (both OFF in config.h). Check: Boost open loop with PLANT_ID_ON, G10 (RL, VD) settling
+  near the simulation's values; Buck sign of the residual (IL HV -> LV positive, as model.c).
+- 2026-12-10 VOLTAGE_CTRL_PI_EQ (control.c): syntax-checked (3 modes x load ID off / on), never run.
+- 2026-12-10 #40 / #41 / KF covariance (model.c, control.c): syntax-checked in the three PWM modes only. Untested on
+  the ESP32: Buck `x_dot_model` voltage term (from the balance it equals x_dot_hat[V_LV] by construction), the
+  corrected capacitor derivative (G9, x_dot_model_Vc, should now track x_dot_V_HV), the `I` command in closed loop.
+  Check: closed loop with `F il_ref_steps.csv`, G3 follows the profile.
+- 2026-12-10 Bench telemetry (Phase 13: firmware communication.c, uart_task.c, control.c, adc.c, pwm.c, types.h,
+  config.h, main.c; python telemetry_frame.py, serial_telemetry.py): no ESP32 build (`idf.py` not here) nor bench run.
+  Untested: the SPI slave with transfers shorter than the queued length, `uart_get_tx_buffer_free_size` pacing, the
+  B baud switch on a real bridge (the pty ignores the baud; the fallback path from 115200), the loop time values,
+  `esp_vfs_dev_uart_use_driver` with ESP_LOG. Check: build and flash both, run the script, `G` with a few groups, look
+  at gaps / duplicates / overruns at the end, compare `d_bot_*` (ticks / 50) with `d_bot_ctrl_*`.
+- 2026-12-10 `Firmware/python/serial_telemetry.py` profiles (`F <file.csv>`, `Tests/<name>_commands.csv`): tested
+  with a fake serial port (send times within ~1 ms, spacing check, the three file formats). Untested: on the ESP32
+  (commands applied, the SPI delay up to 100 ms) and the full interactive script. Check: `F duty_step.csv` on the bench
+  with a low duty, then compare `_commands.csv` with the telemetry's d_bot / d_top.
 - 2026-12-10 `Matlab/dcm` (study code, standalone): tested on the 7 `dcm_cases` (DC source, resistor). Untested:
   `dcm_harmonic` with `x0=` given, `DeadTimeComp=false`, LogPoints other than 99, generator / variac / ZIP circuits
   (not supported: `dcm_leg` assumes a DC source and resistor). Check: a run against `dcm_exact` from the same state.

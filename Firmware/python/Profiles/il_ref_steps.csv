@@ -1,0 +1,5 @@
+# Closed-loop current reference staircase [A per phase]; set the mode (M ...) first.
+t,IL_ref
+0,10
+1.0,14
+2.0,16
