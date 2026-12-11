@@ -580,3 +580,29 @@ appended at the end, oldest first.
   roadmap row; READMEs point to `control_step.c`. Learnings: CLAUDE.md (integrator start / anti-windup convention,
   firmware core in the simulation), findings.md (how to compare the two codes). 69 `observers/docs/img` PNGs added
   to the project: runChecks 11/11. Pages rendered in headless Chrome (EN light, PT dark).
+- 2026-12-10: DCM models ported into the one test model (user: "only one possible way to simulate"): plants
+  `PWL` (Plant / PWL: exact event-driven switched model, `PwlConverter` stepped by `pwl_step` once per T/3, meas every
+  T_sensor) and `GSSAM_DCM` (GSSAM / State update / DCM step: `gssam_dcm_step` rebuilds A from the predicted intervals
+  every T/3 and returns the sample propagator; options DCMPredictor, DCMSubsteps). Both get the Controller's gate
+  duties with its dead-time compensation (user: GSSAM / GSSAM_expint keep no dead time, T/3 events; note in
+  CLAUDE.md). `dcm_leg` numeric (Simulink parameter); `dcm_exact`, `dcm_harmonic`, `dcm_reference` deleted;
+  `run_dcm_study` runs every model through simulate_converter. Buck 3 Ohm 5 ms: PWL 0.819 A / GSSAM_DCM 0.806 A /
+  GSSAM_expint 0.451 A per phase. One extrinsic call per sample was 3x slower than one per T/3 (same results to
+  1.5e-13). Loop audit: 16 configurations, none.
+- 2026-12-10: DCM study rerun through the plants (results/20261210_185227, ~45 min): harmonic models identical to the
+  standalone run to 3-4 digits (buck / boost), PWL = the old exact model (<= 0.39 mA after the step, pre-step 21-25 mA, #30)
+  once its period means are compared on its own T/30 samples. DCM page: section 7 (plants), results tables / cost /
+  conclusions regenerated, rendered EN light / PT dark. run_model_audit: 4 new configurations (PWL, GSSAM_DCM), model clean.
+  runChecks 11/11. Diagrams of Plant/PWL and State update/DCM step functional, layout not prettified yet.
+- 2026-12-10: CCM vs DCM plants timing (user: are the DCM models faster or close?): `dcm/benchmark_dcm_plants`
+  (TimingRuns as in gssam/benchmark_plants, 7 DCM cases, results/benchmark_20261210_195833). Per 0.1 s: GSSAM_expint
+  0.6-1.3 s; PWL 4-6 s (exact); GSSAM_DCM 6 edge 10-21 s, 12 edge 26-57 s; order 0 average 12-17 s (Bidirectional
+  350-460 s); Simscape 15-93 s. No DCM model is close; PWL is the fastest and most accurate of them. Details and the
+  swap / CPU caveat in findings.md. Script fix: readtable renames the column "case" (keyword): VariableNamingRule preserve.
+- 2026-12-11 (overnight, user: make the DCM methods faster, then rerun order 12 only): PWL and GSSAM_DCM compiled
+  in their blocks (`pwl_state` / `pwl_step`, `gssam_dcm_state` / `gssam_dcm_step`, `dcm_phase_matrices`; PwlConverter
+  deleted), model `SimCompilerOptimization` on, GSSAM_DCM per-phase rebuild + Taylor / cached propagators
+  (`p.dcm_quantum`), `dcm_gates` zero-length fix. Study rerun results/20261211_000813 (errors identical to 4 digits,
+  11 min), benchmark results/benchmark_20261211_001928: per 0.1 s GSSAM_expint 0.47-0.49 s, PWL 0.59-0.81 s (was
+  4-6 s), GSSAM_DCM 12 edge 0.68-5.5 s (was 26-57 s). DCM page (section 7, tables, cost, conclusion 6, files),
+  dcm/README, LEARNINGS, skill, findings.md updated; page rendered EN light / PT dark. run_model_audit: 17 loop configurations clean (PWL, GSSAM_DCM included), model_check healthy, runChecks 11/11.

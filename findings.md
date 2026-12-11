@@ -111,7 +111,12 @@ were not redone (their runs were deleted on 2026-12-02).
   the (unmodified) model when the option differs from the last run's (root appdata).
 
 ### DCM study results (2026-12-10, Matlab/dcm, results/20261209_233748; page Matlab/dcm/docs/index.html)
-- Exact event-driven switched model (`dcm_exact`) vs Simscape, 7 cases: period means <= 0.39 mA / 0.07 mV RMS after the
+- Rerun through the plants PWL / GSSAM_DCM of simulate_converter (results/20261210_185227): the same errors to 3-4
+  digits in buck / boost (harmonic models) and for the exact model (PWL; its means vs Simscape's on the same T/30 samples:
+  trapezoids over 30 samples alone cost ~1 mA); Bidirectional slightly different (the Controller's compensation, from
+  its estimate, replaces the study's period-mean sign). Runs 0.1 s: PWL 3.5-6.5 s, GSSAM_DCM edge 16-21 s, average in the
+  Bidirectional 218-389 s (DCMSubsteps 5).
+- Exact event-driven switched model (`dcm_exact`, now PwlConverter / plant PWL) vs Simscape, 7 cases: period means <= 0.39 mA / 0.07 mV RMS after the
   step and at the end, waveform <= 0.17 mA; 1-3 s per 0.1 s (Simscape 37-286 s). Pre-step mean error 21-25 mA in the boost
   and Bidirectional LV cases (waveform 0.05 mA there): not investigated.
 - Harmonic model with interval indicators (`dcm_harmonic`), averaged IL error after the step: GSSAM 0.57-1.94 A (buck),
@@ -123,6 +128,58 @@ were not redone (their runs were deleted on 2026-12-02).
 - Bidirectional HV 5 Ohm, d 0.383: two steady states through the per-phase dead-time compensation sign: symmetric
   (4.853 V, exact and harmonic agree) and phase 2 reversed (+0.83/-0.76/+0.83 A, 4.41-4.47 V, where Simscape is).
   The harmonic models start symmetric: 0.73 A pre / 0.82 A step error in that case only.
+
+### CCM vs DCM plants: execution time (2026-12-10, dcm/benchmark_dcm_plants, results/benchmark_20261210_195833)
+The 7 DCM cases (0.1 s), simulate_converter TimingRuns=3 (exec only, compile excluded; "average" in the Bidirectional
+timed once); accuracy = the DCM study's avg_IL_step (period-mean IL error after the step, vs Simscape).
+| plant | exec per 0.1 s, buck/boost | Bidirectional | x GSSAM_expint | avg IL err after step |
+|---|---|---|---|---|
+| GSSAM_expint 12 (default, CCM) | 0.58-1.3 s | 0.95-1.1 s | 1 | 0.56-10.7 A |
+| GSSAM ode45 12 (CCM) | 9.9-15.8 s | 14.7-17.7 s | 12-18 | - |
+| GSSAM_DCM 12 edge | 26-34 s | 37-57 s | 23-61 | 19-830 mA |
+| GSSAM_DCM 6 edge | 10-13 s | 16-21 s | 10-22 | 25-830 mA |
+| GSSAM_DCM 0 average | 12-17 s | 346-462 s | 13-490 | 1-820 mA |
+| PWL (exact) | 4.2-5.7 s | 5.0-5.9 s | 4-7 | <= 0.4 mA |
+| Simscape | 15-93 s | 35-66 s | 25-113 | reference |
+- No DCM model is close to GSSAM_expint: PWL, the fastest, is 4-7x slower; the harmonic GSSAM_DCM 10-60x.
+- PWL dominates the other DCM models: exact and 2-10x faster than GSSAM_DCM. GSSAM_DCM cost (profile, buck 3 Ohm 10 ms,
+  3.1 s exec): expm of the 101-state matrix every T/3 1.13 s, dcm_harmonic_matrices 1.02 s, prediction 0.27 s, rest
+  Simulink + extrinsic calls. GSSAM_expint recomputes expm only when d changes and is compiled.
+- Caveat: GSSAM_DCM 12 edge took 26-57 s here vs 16-21 s in the study run (results/20261210_185227); 4.7 GB of swap in
+  use and cores often at 400-900 MHz (AC on, cpu0 median 0.8 GHz over the run). PWL and GSSAM_expint matched the study.
+  Ratios within one run are the comparison; absolute times are pessimistic.
+- Speedups not tried: PWL compiled (codegen, no extrinsic; 5x5 expm), Phi caching by interval signature in GSSAM_DCM.
+  Done 2026-12-11: next section.
+
+### DCM plants speed-up (2026-12-11, results/20261211_000813 + benchmark_20261211_001928)
+User (overnight): make the DCM methods faster, then rerun; only order 12 (fair against GSSAM_expint 12).
+- Both plants compiled in their MATLAB Function blocks (no coder.extrinsic): `pwl_state` / `pwl_step` (PwlConverter
+  class deleted; bitwise-identical results), `gssam_dcm_step` called every sample with its state in a persistent
+  variable (passing the 2.6 MB state struct through the block every sample was 3x slower). Fixed-size arrays everywhere
+  (`dcm_gates` 1x4 + count, `dcm_intervals` struct of 8 slots, numeric predictor codes).
+- `SimCompilerOptimization` on in the model: results identical, PWL 2.2x and GSSAM_expint 16 % faster; cold build ~84 s.
+  `SimIntegrity` off would give ~15 % more on GSSAM_DCM: not done (it drops the bounds checks; ask).
+- GSSAM_DCM: per T/3 only the changed phase's blocks rebuilt (`dcm_phase_matrices`; bus block built directly, = P1
+  version to 0). Per sample: intervals keyed on positions mod T and lengths rounded to `dcm_quantum` (2^-30 T, option
+  p.dcm_quantum); a key seen once -> Taylor of e^{A Ts} on x (dense A*x, ||A Ts||_1 ~ 2.6 -> 1 substep, ~30 terms,
+  0.10 ms); seen twice -> expm of the Van Loan matrix (1.1 ms) cached (32 slots), then Phi x + G u (0.002 ms).
+  Error vs uncached: <= 1.7e-7 A, 2.7e-8 V (q = 0: 1e-12). Larger quanta (2^-16..2^-24 T) gave no speed in DCM.
+- In DCM the predicted extinction time drifts ~6e-5 T per period while the bus settles, so keys never repeat and the
+  Taylor step is the cost (~5 s per 0.1 s); in CCM / near-CCM the keys repeat (0.7 s).
+- Tried and dropped: sparse / index-loop A*x (6.2 s vs 1.7 s per 30 ms), precedence `(dt/k)*A*term` (4.1 s; fixed to
+  `(dt/k)*(A*term)`).
+- Bug fixed on the way: `dcm_gates` dropped the wrong interval at zero length (d = 0 in Low gating kept the low IGBT on;
+  Complementary at the clamp kept low across the dead time). Study cases unaffected.
+- Study rerun (models exact, h12_ccm, h12_avg, h12_edge, gssam; 11 min instead of ~45): errors identical to
+  results/20261210_185227 to 4 digits. Benchmark (TimingRuns=3, spread <= 3 %, battery, cores 0.4-2.2 GHz), per 0.1 s:
+| plant | exec per 0.1 s | x GSSAM_expint | before (2026-12-10) |
+|---|---|---|---|
+| GSSAM_expint 12 | 0.47-0.49 s | 1 | 0.6-1.3 s |
+| PWL (exact) | 0.59-0.81 s | 1.2-1.7 | 4.2-5.9 s |
+| GSSAM_DCM 12 edge | 0.68-5.5 s (DCM cases ~5 s) | 1.4-12 | 26-57 s |
+| GSSAM_DCM 12 average (study run) | 0.9-12.8 s | 2-27 | 69-382 s |
+| Simscape (cached) | 15-93 s | 30-200 | same |
+- PWL is now close to the default GSSAM and exact: the DCM plant to use. GSSAM_DCM stays slower than PWL in every case.
 
 ## Telemetry rate budget (estimate, 2026-12-10)
 Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
@@ -275,6 +332,17 @@ How to compare the two controller codes (learned in #44-#48):
 
 ## Untested changes
 
+- 2026-12-11 DCM speed-up: `dcm_gates` zero-length fix (d = 0 / d = 1 in Low or High gating, Complementary at the duty
+  clamp) not simulated: no study case reaches those duties. Check: PWL boost at d = 0 for 5 ms, the low IGBT never on.
+  `p.dcm_quantum` other than 0 and 2^-30 T; GSSAM_DCM orders 0 and 6 and DCMPredictor "ccm" after the change only in
+  5 ms checks (not timed in the benchmark).
+
+- 2026-12-10 PWL / GSSAM_DCM plants: closed loop (PI, FL, observers) only through the algebraic-loop audit
+  (4 converters x open / PI, no loops), never simulated closed loop; ControllerCode="Firmware" on them not run;
+  DCMSubsteps other than 1 and 5. `dcm_harmonic_matrices` takes the GSSAM input u = [V_src; VD; I_load], so a
+  current load would enter, but side circuits and LoadCurrent are refused (#31). Check: a PI step on a DCM case
+  (buck 3 Ohm) with PWL vs Simscape.
+
 - `ControllerCode="Firmware"` with `SimulationInputOnly` (the caller must `clear firmware_control_task` before
   each sim); AC sources (generator, variac) and the ZIP load; DMA sampling (refused by the firmware wrapper).
 
@@ -300,9 +368,6 @@ How to compare the two controller codes (learned in #44-#48):
   with a fake serial port (send times within ~1 ms, spacing check, the three file formats). Untested: on the ESP32
   (commands applied, the SPI delay up to 100 ms) and the full interactive script. Check: `F duty_step.csv` on the bench
   with a low duty, then compare `_commands.csv` with the telemetry's d_bot / d_top.
-- 2026-12-10 `Matlab/dcm` (study code, standalone): tested on the 7 `dcm_cases` (DC source, resistor). Untested:
-  `dcm_harmonic` with `x0=` given, `DeadTimeComp=false`, LogPoints other than 99, generator / variac / ZIP circuits
-  (not supported: `dcm_leg` assumes a DC source and resistor). Check: a run against `dcm_exact` from the same state.
 - 2026-12-09 `ModelFreeF="Model"` (control_task model_free_estimate, diagnostic): tested Boost (pwm_mode 0), DC, GSSAM.
   Untested: Buck (F = -(VD + V_LV + IL R_L)/L) and complementary (F = (V_LV - IL R_L - V_HV)/L) branches; check by a
   Buck / Bidirectional MF run with "Model" against FL (they should match, as in the Boost).

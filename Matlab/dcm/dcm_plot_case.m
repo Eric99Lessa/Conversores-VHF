@@ -2,12 +2,13 @@ function dcm_plot_case(S, c, out, docs, here)
 %DCM_PLOT_CASE Figures of one case of run_dcm_study: averaged values and waveforms.
 %   <case>_avg.png: period means of phase 1's current and of the load-side voltage, Simscape (black)
 %   and the models; <case>_inst.png: phase 1's current in the transient and final windows;
-%   <case>_idle.png: the fraction of each period the phases are idle (exact model) against the
-%   predicted one (harmonic model, edge predictor). Saved to out and, with docs, to docs/img.
+%   <case>_idle.png: the fraction of each period the phases are idle (PWL plant, from its samples
+%   every T_sensor). Saved to out and, with docs, to docs/img.
 %   Figures invisible (batch), MATLAB's default colours, black for the reference.
 
     R = S.R;
-    show = ["avg_ccm", "avg_dcm", "h12_ccm", "h12_edge", "gssam"];
+    show = ["avg_ccm", "avg_dcm", "h12_ccm", "h12_avg", "h12_edge", "gssam"];
+    show = show(isfield(R, show));                      % the models the run has
     names = struct('exact', "exact switched", 'avg_ccm', "averaged CCM", 'avg_dcm', "averaged DCM (Sun)", ...
                    'h12_ccm', "harmonic 12, CCM", 'h12_avg', "harmonic 12, DCM avg.", ...
                    'h12_edge', "harmonic 12, DCM edge", 'h6_edge', "harmonic 6, DCM edge", 'gssam', "project GSSAM 12");
@@ -45,7 +46,7 @@ function dcm_plot_case(S, c, out, docs, here)
         ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
         k = S.sw_t >= wins(j, 1) & S.sw_t <= wins(j, 2);
         plot(ax, S.sw_t(k)*1e3, S.sw_IL(k, 1), 'k', 'LineWidth', 2.2, 'DisplayName', "Simscape");
-        for m = ["exact", "h12_ccm", "h12_edge", "gssam"]
+        for m = intersect(["exact", "h12_ccm", "h12_edge", "gssam"], string(fieldnames(R)).', "stable")
             r = R.(m);
             k = r.win.t >= wins(j, 1) & r.win.t <= wins(j, 2);
             plot(ax, r.win.t(k)*1e3, r.win.IL(k, 1), 'LineWidth', 1.2, 'Color', clr.(m), 'DisplayName', names.(m));
@@ -60,11 +61,11 @@ function dcm_plot_case(S, c, out, docs, here)
     % --- idle fraction
     f = figure('Visible', 'off', 'Position', [0 0 1100 300]);
     ax = axes(f); hold(ax, 'on'); grid(ax, 'on');
-    plot(ax, R.exact.t_avg*1e3, R.exact.idle(:, 1), 'k', 'LineWidth', 2, 'DisplayName', "exact switched (phase 1)");
-    plot(ax, R.h12_edge.t_dc*1e3, R.h12_edge.idle(:, 1), 'LineWidth', 1.2, 'Color', clr.h12_edge, 'DisplayName', "harmonic 12, edge (predicted)");
-    plot(ax, R.h12_avg.t_dc*1e3, R.h12_avg.idle(:, 1), 'LineWidth', 1.2, 'Color', clr.h12_avg, 'DisplayName', "harmonic 12, avg. (predicted)");
+    t_per = ((1:size(R.exact.idle, 1)) - 0.5)*(S.tc(2) - S.tc(1));
+    plot(ax, t_per*1e3, R.exact.idle, 'LineWidth', 1.2);
     xlim(ax, [0 100]); ylim(ax, [0 1]); xlabel(ax, 't (ms)'); ylabel(ax, "idle fraction of T");
-    legend(ax, 'Location', 'eastoutside'); title(ax, c.label + "  —  zero-current time per period");
+    legend(ax, "phase " + (1:size(R.exact.idle, 2)), 'Location', 'eastoutside');
+    title(ax, c.label + "  —  zero-current time per period (PWL)");
     files(end + 1) = c.name + "_idle.png";
     save_fig(f, files(end));
 

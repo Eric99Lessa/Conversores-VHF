@@ -30,12 +30,19 @@ Chrome): `docs/README.md`.
 - 7.6 GB RAM, MATLAB crashes when it runs out: one Simulink model open at a time (`load_system` to read),
   save after each structural edit, close what you opened, short check runs, restart before long runs.
 - Component values come from the data dictionaries (`Matlab/components/*.sldd`), never hard-coded.
+- Speed in MATLAB Function blocks: compiled code, not `coder.extrinsic` in a per-sample path (fixed-size arrays,
+  no strings in parameter structs); large state in a `persistent` inside the called function, never passed through
+  the block; the model's `SimCompilerOptimization` is on (PWL 2.2x faster, results identical). Time A/B in one
+  session: the cores run at 0.4-0.9 GHz on the charger.
 
 ## Converter conventions (decided; don't revisit without new data)
 Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - One test model, `Matlab/simulink/interleaved_3ph_converter.slx`; every simulation goes through
-  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (default) |
-  "CasADi").
+  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" (default) |
+  "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/dcm/`): DCM and dead time, DC source + resistor only so far.
+- Dead time only in the plants that model it (Simscape, SPS, PWL, GSSAM_DCM; the Controller then compensates).
+  GSSAM / GSSAM_expint have none on purpose: their T/3 instants are the only switching and duty events.
+  Adding it there changes every GSSAM result and study: ask first (user, 2026-12-10).
 - `converter_params(conv, LV=, HV=)`: `p.converter` = "Boost" | "Buck" | "Bidirectional" is the gating
   (the firmware's PWM modes 0/1/2: low IGBTs, high IGBTs, complementary); `p.lv_circuit` / `p.hv_circuit`
   one source (`source_circuits`: "DC", "Generator", "Variac") and one load ("Resistor", "ZIP"). The

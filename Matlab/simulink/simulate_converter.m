@@ -9,11 +9,30 @@ function res = simulate_converter(p, options)
 %     "GSSAM_expint"  the same with the exact discrete step (exponential integrator, block State
 %                     update / Exact step), fixed step h = T/p.expint_spp (T/3): fixed-step discrete
 %                     solver (the Controller and the Sensors are discrete too)
+%     "PWL"           exact event-driven switched model (Matlab/dcm: pwl_state, pwl_step, compiled
+%                     in the block): the piecewise-linear circuit with ideal-diode conduction states,
+%                     zero-current (DCM) intervals and the dead time, solved by matrix exponentials
+%                     between the gate edges and the current zero crossings; sampled every p.T_sensor
+%                     (fixed-step discrete solver). Within 0.4 mA of Simscape in the DCM study; about
+%                     as fast as GSSAM_expint (Matlab/dcm/benchmark_dcm_plants). IGBTs and diodes as
+%                     resistances (R_closed, R_open) and VD; no gate delay model beyond the pulse
+%                     shift t_gate_delay
+%     "GSSAM_DCM"     harmonic model of order Order with one indicator function per conduction
+%                     interval (dcm_phase_matrices): DCM and dead time, A rebuilt from the state
+%                     every T/3 (DCMPredictor), exact step every p.T_sensor (fixed-step discrete;
+%                     gssam_dcm_step, compiled: Taylor on the state for new intervals, cached
+%                     propagators for repeated ones, p.dcm_quantum the key rounding)
 %     "CasADi"        no Simulink: the firmware controller (control_task, the code of the model's
 %                     Controller) in a MATLAB loop, one control period per iteration, on the
 %                     averaged model (order 0 of interleavedConverterModel) + the sensor RC filters,
 %                     integrated by CasADi (CVODES) with the duty held (see casadi_run below)
-%   The first four are the Plant variants of simulink/interleaved_3ph_converter.slx.
+%   All but CasADi are the Plant variants of simulink/interleaved_3ph_converter.slx (GSSAM,
+%   GSSAM_expint and GSSAM_DCM share the GSSAM variant: State update ode45 / Exact step / DCM step).
+%   Only the DC source and the resistor for PWL and GSSAM_DCM so far (side circuits, LoadCurrent:
+%   an error). Dead time: modelled by Simscape, SPS, PWL and GSSAM_DCM (the Controller then runs
+%   with t_dead and its compensation); not by GSSAM / GSSAM_expint, whose T/3 instants are the
+%   only switching and duty events (the reason they were built without it; adding it there
+%   changes every GSSAM result).
 %   The converter comes from p (converter_params, converter_mode): p.converter "Boost" (only the
 %   low IGBTs), "Buck" (only the high IGBTs) or "Bidirectional" (both IGBTs of each leg, d_top =
 %   1 - d, dead time p.t_dead): workspace strings gating "Low" | "High" | "Complementary", the
@@ -73,6 +92,15 @@ function res = simulate_converter(p, options)
 %   compensation (t_dead = 0).
 %
 %   Options:
+%   DCMPredictor= GSSAM_DCM: how each phase's conduction intervals are found at its pulse start:
+%     "edge" (default: from the waveform's current there, closed-form integration of the period),
+%     "average" (from the phase's mean current, Sun et al.'s duty constraint; needs DCMSubsteps > 1,
+%     e.g. 5, or the phases oscillate apart) or "ccm" (no DCM: the GSSAM's
+%     assumption, with the dead time). Order 0 is the averaged model ("ccm" or "average").
+%   DCMSubsteps= GSSAM_DCM: predictions per step h (default 1), a divisor of p.sensor_spp/p.expint_spp.
+%   PWL starts at the same state as Simscape (the GSSAM's CCM waveforms at t = 0); GSSAM_DCM at its
+%   "ccm" steady state (dcm_steady_state). Results: PWL as the switching plants (res.t every
+%   T_sensor), GSSAM_DCM as the GSSAM plants (res.win: y at every sample inside the windows).
 %   ControllerCode= "MATLAB" (default: control_task.m, the simulation's controller) or "Firmware" (any
 %     plant; sets ctrl.code = 1, and control_task passes each period on): the firmware's own C code
 %     (Firmware/main/control_step.c as a MEX, converter_control/controller/firmware/firmware_control_task),
@@ -134,7 +162,9 @@ function res = simulate_converter(p, options)
 
     arguments
         p (1,1) struct
-        options.Plant (1,1) string {mustBeMember(options.Plant, ["Simscape", "SPS", "GSSAM", "GSSAM_expint", "CasADi"])} = "GSSAM_expint"
+        options.Plant (1,1) string {mustBeMember(options.Plant, ["Simscape", "SPS", "PWL", "GSSAM", "GSSAM_expint", "GSSAM_DCM", "CasADi"])} = "GSSAM_expint"
+        options.DCMPredictor (1,1) string {mustBeMember(options.DCMPredictor, ["ccm", "edge", "average"])} = "edge"
+        options.DCMSubsteps (1,1) double {mustBeInteger, mustBePositive} = 1
         options.Order (1,1) double {mustBeInteger, mustBeNonnegative} = 12
         options.Controller struct = struct([])
         options.ControllerCode (1,1) string {mustBeMember(options.ControllerCode, ["MATLAB", "Firmware"])} = "MATLAB"
@@ -166,6 +196,11 @@ function res = simulate_converter(p, options)
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
         error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
     end
+    dcm = ismember(plant, ["PWL", "GSSAM_DCM"]);
+    if dcm && (circuits || ~isempty(fieldnames(options.LoadCurrent)))
+        error("simulate_converter:dcm", "Plant ""%s"" has the ideal DC source and the resistor only (side " + ...
+              "circuits and LoadCurrent not ported yet).", plant);
+    end
     if plant == "CasADi"
         if options.SimulationInputOnly || options.TimingRuns > 0 || ~isempty(fieldnames(options.LoadCurrent))
             error("simulate_converter:casadi", "Plant ""CasADi"" takes only the Controller option.");
@@ -184,6 +219,10 @@ function res = simulate_converter(p, options)
     end
     gssam = startsWith(plant, "GSSAM");
     expint = plant == "GSSAM_expint";
+    gssam_dcm = plant == "GSSAM_DCM";
+    if gssam_dcm && options.DCMPredictor == "edge" && options.Order == 0
+        error("simulate_converter:dcm", "The ""edge"" predictor needs the waveform (Order >= 1).");
+    end
     order = p.ic_order;
     if gssam
         order = options.Order;
@@ -197,7 +236,7 @@ function res = simulate_converter(p, options)
     % LV (p.t_dead_shift,
     % converter_params: the compensated switching plant's low pulse starts t_dead late in CCM)
     t_delay = p.t_gate_delay;
-    if isfield(p, 't_dead_shift')
+    if isfield(p, 't_dead_shift') && ~gssam_dcm   % GSSAM_DCM: the dead time is in its intervals
         t_delay = t_delay + p.t_dead_shift;
     end
     gssam_p = struct('order', order, ...
@@ -228,6 +267,27 @@ function res = simulate_converter(p, options)
     % Start in the periodic steady state of the initial duty, at the source bus's start voltage
     [A, B] = gssam_matrices(p.d0*ones(p.n_phases, 1), order, gssam_p);   % u has duty d
     x0 = -A\(B*[start_voltage(p); p.VD; I0]);
+    if gssam_dcm
+        % GSSAM_DCM: its own matrices (conduction intervals; dead time with the Controller's
+        % compensation in CCM), the GSSAM's states, read by the same output blocks
+        gssam_p.T_sensor = p.T_sensor;
+        gssam_p.dcm = dcm_leg(p);
+        gssam_p.dcm_predictor = find(["ccm", "edge", "average"] == options.DCMPredictor);
+        gssam_p.dcm_substeps = options.DCMSubsteps;
+        % propagator cache key: interval positions rounded to T*2^-30 (5e-14 s at 20 kHz), well above
+        % the rounding of t mod T, so that a periodic steady state repeats its keys (gssam_dcm_step;
+        % effect on the currents < 0.2 uA, 2026-12-11); p.dcm_quantum overrides it (0: exact keys)
+        gssam_p.dcm_quantum = 2^-30*p.T;
+        if isfield(p, 'dcm_quantum')
+            gssam_p.dcm_quantum = p.dcm_quantum;
+        end
+        gssam_p.dcm_sub = p.sensor_spp/p.expint_spp/options.DCMSubsteps;   % samples between predictions
+        if mod(p.sensor_spp/p.expint_spp, options.DCMSubsteps) ~= 0
+            error("simulate_converter:step", "DCMSubsteps = %d must divide the samples per step, %d.", ...
+                  options.DCMSubsteps, p.sensor_spp/p.expint_spp);
+        end
+        x0 = dcm_steady_state(p, gssam_p.dcm, order);
+    end
 
     ctrl = options.Controller;
     if isempty(ctrl)
@@ -235,6 +295,21 @@ function res = simulate_converter(p, options)
     end
     ctrl.code = double(options.ControllerCode == "Firmware");   % control_task.m or the firmware's C code
     [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis);
+    if plant == "PWL" || gssam_dcm
+        % sampled every T_sensor (the Sensors' step): fixed-step discrete solver
+        simIn = simIn.setModelParameter("SolverType", "Fixed-step", "Solver", "FixedStepDiscrete", ...
+            "FixedStep", num2str(p.T_sensor, 17));
+    end
+    if plant == "PWL"
+        % the exact switched model starts where Simscape does: the GSSAM's (CCM) waveforms at t = 0
+        pwl_p = dcm_leg(p);
+        [IL0, V_load0] = waveforms_at_t0(x0, n_basis, p.n_phases);
+        pwl_p.x0 = [gssam_p.i_dir*IL0(:); V_load0];
+        pwl_p.T_sensor = p.T_sensor;
+        pwl_p.ns = p.sensor_spp/p.expint_spp;            % samples per step h (one pulse start each)
+        simIn = simIn.setVariable("pwl_p", pwl_p);
+        solver_str = sprintf("exact event-driven, sampled every T/%d", p.sensor_spp);
+    end
 
     if gssam && circuits
         % Side circuits (Inputs u / Circuits): the GSSAM gives them V_load(t) and the current it
@@ -275,7 +350,10 @@ function res = simulate_converter(p, options)
         end
         simIn = simIn.setVariable("log_windows", windows.log);
         simIn = simIn.setModelParameter("TimeOut", max_run_time);
-        if expint
+        if gssam_dcm
+            solver_str = sprintf("DCM exact step, sampled every T/%d, predictor %s, %d substeps", ...
+                                 p.sensor_spp, options.DCMPredictor, options.DCMSubsteps);
+        elseif expint
             % Every phase takes its duty (i-1)*T/n_phases after an update: on a step boundary
             if mod(p.expint_spp, p.n_phases) ~= 0
                 error("simulate_converter:step", "p.expint_spp = %d must be a multiple of n_phases = %d.", ...
@@ -355,6 +433,8 @@ function res = simulate_converter(p, options)
     if gssam
         fprintf("  GSSAM order %d (%d states, %s): simulating %.2f s (limit %.0f s)...\n", ...
                 order, n_states, solver_str, p.t_end, max_run_time);
+    elseif plant == "PWL"
+        fprintf("  PWL model (%s, %s): simulating %.2f s...\n", run_name(p), solver_str, p.t_end);
     else
         fprintf("  Switching model (%s, %s): simulating %.2f s at f_sw = %.0f kHz...\n", ...
                 plant, run_name(p), p.t_end, p.f_sw/1e3);
@@ -557,7 +637,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %SIMULATION_INPUT Simulink.SimulationInput of simulink/interleaved_3ph_converter.slx.
 %   [simIn, ctrl] = SIMULATION_INPUT(p, plant, ctrl, x0, n_basis) sets the variables
 %   every plant needs:
-%     plant      "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (the Plant variant)
+%     plant      "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" | "GSSAM_DCM" (the Plant variant)
 %     lv_side, hv_side
 %                what each bus is connected to (the LV side / HV side variants of the
 %                switching plants), from p.lv_circuit / p.hv_circuit: "Source" (ideal DC
@@ -580,9 +660,10 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %     IL_ref_profile
 %                current reference per phase (block IL_ref, From Workspace, held between
 %                points): ctrl.IL_ref_profile
-%     t_dead     dead time of the complementary gates (p.t_dead) for a switching plant
-%                (Simscape or SPS) with complementary gating; 0 for a GSSAM plant (no dead time in the model, so the
-%                Controller's dead-time compensation is off)
+%     t_dead     dead time of the complementary gates (p.t_dead) for a plant that models it
+%                (Simscape, SPS, PWL, GSSAM_DCM) with complementary gating; 0 for the GSSAM and
+%                GSSAM_expint plants (no dead time in the model, so the Controller's dead-time
+%                compensation is off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
 %     duty_profile
 %                duty command of the main switch (block Duty, From Workspace, held between
@@ -598,7 +679,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 
     arguments
         p (1,1) struct
-        plant (1,1) string {mustBeMember(plant, ["Simscape", "SPS", "GSSAM", "GSSAM_expint"])}
+        plant (1,1) string {mustBeMember(plant, ["Simscape", "SPS", "PWL", "GSSAM", "GSSAM_expint", "GSSAM_DCM"])}
         ctrl (1,1) struct
         x0 (:,1) double
         n_basis (1,1) double {mustBeInteger, mustBePositive}
@@ -611,14 +692,14 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
               "Bidirectional with the source on HV (GSSAM described by the low IGBT).");
     end
     t_dead = 0;
-    if mode.gating == "Complementary" && ismember(plant, ["Simscape", "SPS"])
+    if mode.gating == "Complementary" && ismember(plant, ["Simscape", "SPS", "PWL", "GSSAM_DCM"])
         t_dead = p.t_dead;
     end
 
     % Initial values (source side: its constant voltage): the GSSAM waveforms at t = 0 for a
     % switching plant; the DC states for a GSSAM plant (its Sensors filter the averaged outputs)
     X0 = reshape(x0, n_basis, p.n_phases + 1);
-    if ismember(plant, ["Simscape", "SPS"])
+    if ismember(plant, ["Simscape", "SPS", "PWL"])
         [IL0, V_load0] = waveforms_at_t0(x0, n_basis, p.n_phases);
     else
         IL0 = X0(1, 1:p.n_phases);

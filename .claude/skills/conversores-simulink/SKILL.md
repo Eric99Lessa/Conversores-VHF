@@ -33,11 +33,11 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
    p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
-   % other plants: Plant="SPS" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default)
+   % other plants: Plant="SPS" | "PWL" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default) | "GSSAM_DCM"
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
-   Run the loop check in each configuration touched: plants Simscape, SPS, GSSAM, GSSAM_expint; Boost,
+   Run the loop check in each configuration touched: plants Simscape, SPS, PWL, GSSAM, GSSAM_expint, GSSAM_DCM; Boost,
    Buck, Bidirectional with the source on LV and on HV; open loop and closed loop (PI, feedback
    linearization, observer on).
 5. Project-wide: `run_model_audit` (`Matlab/simulink_audit/`, see its README) regenerates
@@ -62,9 +62,15 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   mask `domain` = "SPS"; powergui Continuous) → `meas`. SPS does not support Connection Labels: lay its lines out so they don't
   cross (one Ground block per device instead of a negative rail).
 - GSSAM plant: `duty` → Duty of u → Per-phase PWM latch → bus `inputs` (`d`, `u`) → State update
-  (variant: ode45 / Exact step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →
+  (variant: ode45 / Exact step / DCM step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →
   GSSAM meas (two identical rows: `meas` from `y`, `meas_sensor` from `y_dc`).
   Each logger that needs the time window has its own Clock + In log window beside it.
+- PWL plant: `duty` → Select duty (`D_bot`, `D_top`) → `PWL converter` (MATLAB Function, `dcm/pwl_step`
+  every T/3, samples every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Its parameter
+  `pwl_p` (`dcm_leg`), and `gssam_p.dcm` of the DCM step, are numeric structs (no strings in a
+  Simulink parameter). Both DCM blocks run their code compiled (code-generation compatible, no
+  `coder.extrinsic`): keep `dcm/` code fixed-size and string-free, and keep large state persistent
+  inside the called function (passing it in and out every sample copies it).
 - LV side / HV side subsystems (source or load) sit left of the power stage, each level with the
   physical port it connects to; the Solver Configuration beside the LV connection.
 - Utilities above the main path, each right above the block it feeds (Clock and `t_end` next to
@@ -99,7 +105,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   (`plant`, `lv_side`, `hv_side`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL_ref_profile`, `IL0`, `V_LV0`, `V_HV0`, `ac_source`, `zip_load`; for the GSSAM
   also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
-- Selectors: workspace strings `plant` = "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" (Plant and State
+- Selectors: workspace strings `plant` = "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" | "GSSAM_DCM" (Plant and State
   update variants), `lv_side`, `hv_side` = "Source" | "Load" (resistor), plus "Generator"
   (3-phase generator + diode rectifier), "Variac" (the same blocks fed by the 220 V / 60 Hz
   grid through a variac, `variac.sldd`; source values in the workspace struct `ac_source`) and "ZIP" (ZIP load, `+side_circuits/zip_load.ssc`),
@@ -133,7 +139,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   new `ctrl` fields numeric or logical, or leave them out of the model's copy the same way; don't make
   `ctrl` non-tunable again.
 - The build does not survive a MATLAB restart: the first run of a session costs ~2 min (cold:
-  openProject 27 s + compile ~110 s), the following ones ~1 s. Batch the runs of a study in one
+  openProject 14-27 s + compile 84-110 s), the following ones ~1 s.
+- `SimCompilerOptimization` is on (since 2026-12-11; Simulink's default is off): identical results,
+  PWL 2.2× and GSSAM_expint 16 % faster, cold build 84 s (not longer). Leave it on. Batch the runs of a study in one
   session; the "restart before long runs" rule costs one build.
 - Still non-tunable: `p` (Controller, Sensors, Duty/IL_ref update, logging, Progress), `gssam_p`,
   `log_windows`, the DMA scan's `n_block` / `n_IL`. Changing them rebuilds; they hold sizes and

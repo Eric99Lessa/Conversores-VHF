@@ -29,17 +29,19 @@
     <p lang="en">The project's GSSAM assumes each phase current never stops, and it fails when a phase current reaches zero: in the buck and the
       Bidirectional after a duty step its averaged current error is 0.6–1.9 A (task_plan #1, #2). This study, in <code>Matlab/dcm/</code>,
       models the zero-current intervals from the literature, builds an exact switched model to check them, puts the intervals into the
-      harmonic (GSSAM) model, and compares everything with Simscape on seven buck, boost and Bidirectional cases. The project's GSSAM is
-      unchanged.</p>
+      harmonic (GSSAM) model, and compares everything with Simscape on seven buck, boost and Bidirectional cases. Both models are now plants of
+      <code>simulate_converter</code>, <code>"PWL"</code> and <code>"GSSAM_DCM"</code> (section 7), both compiled; the default GSSAM
+      (GSSAM_expint) is unchanged. On cost (<a href="#cost">results</a>), the exact model is the DCM plant to use.</p>
     <p lang="pt-BR">O GSSAM do projeto supõe que a corrente de cada fase nunca para, e falha quando uma corrente de fase chega a zero: no buck e
       no Bidirecional depois de um degrau de razão cíclica o seu erro de corrente média é 0,6–1,9 A (task_plan #1, #2). Este estudo, em
       <code>Matlab/dcm/</code>, modela os intervalos de corrente zero a partir da literatura, constrói um modelo chaveado exato para
       verificá-los, põe os intervalos no modelo harmônico (GSSAM) e compara tudo com o Simscape em sete casos de buck, boost e Bidirecional.
-      O GSSAM do projeto não mudou.</p>
+      Os dois modelos agora são plantas do <code>simulate_converter</code>, <code>"PWL"</code> e <code>"GSSAM_DCM"</code> (seção 7), os dois
+      compilados; o GSSAM padrão (GSSAM_expint) não mudou. Pelo custo (<a href="#cost">resultados</a>), o modelo exato é a planta DCM a usar.</p>
     <div class="stats">
       <div><b>≤ 0.4 mA</b><span lang="en">exact switched model against Simscape, period means after the step</span><span lang="pt-BR">modelo chaveado exato contra o Simscape, médias por período depois do degrau</span></div>
       <div><b>1.4 → 0.06 A</b><span lang="en">buck 3 Ω, averaged current error after the step: GSSAM → harmonic 12 with "edge" intervals</span><span lang="pt-BR">buck 3 Ω, erro da corrente média depois do degrau: GSSAM → harmônico 12 com intervalos "edge"</span></div>
-      <div><b>3.7 → 0.007 A</b><span lang="en">the same, phase-current waveform</span><span lang="pt-BR">o mesmo, forma de onda da corrente de fase</span></div>
+      <div><b>1.2–1.7×</b><span lang="en">the exact switched model's (PWL) run time over the default GSSAM's, compiled</span><span lang="pt-BR">o tempo de execução do modelo chaveado exato (PWL) sobre o do GSSAM padrão, compilados</span></div>
       <div><b>2</b><span lang="en">steady states of the Bidirectional at 5 Ω, from the per-phase dead-time compensation</span><span lang="pt-BR">regimes permanentes do Bidirecional em 5 Ω, pela compensação de tempo morto por fase</span></div>
     </div>
   </div>
@@ -56,6 +58,7 @@
   <a href="#harmonic"><span lang="en">4 · Intervals in the GSSAM</span><span lang="pt-BR">4 · Intervalos no GSSAM</span></a>
   <a href="#predict"><span lang="en">5 · Predicting the intervals</span><span lang="pt-BR">5 · Prevendo os intervalos</span></a>
   <a href="#averaged"><span lang="en">6 · Averaged DCM model</span><span lang="pt-BR">6 · Modelo médio do DCM</span></a>
+  <a href="#plants"><span lang="en">7 · Plants in the model</span><span lang="pt-BR">7 · Plantas no modelo</span></a>
   <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
   <a href="#cost" class="sub"><span lang="en">Cost</span><span lang="pt-BR">Custo</span></a>
   <a href="#conclusions"><span lang="en">Conclusions</span><span lang="pt-BR">Conclusões</span></a>
@@ -209,10 +212,10 @@
 <section id="exact">
   <h2><span class="step">3</span><span lang="en">The exact switched model</span><span lang="pt-BR">O modelo chaveado exato</span></h2>
   <p class="lead" lang="en">Between two events every phase is in one state, so the circuit is linear and its solution a matrix exponential. Events
-    are the gate edges, known in advance, and the zero crossings, found on the exact solution (<code>dcm_exact</code>). It is the
+    are the gate edges, known in advance, and the zero crossings, found on the exact solution (<code>pwl_step</code>, the plant <code>"PWL"</code>). It is the
     continuous-time counterpart of Fang's period-to-period map [<a href="#ref4">4</a>], for three coupled phases.</p>
   <p class="lead" lang="pt-BR">Entre dois eventos cada fase está num estado, então o circuito é linear e a sua solução uma exponencial de matriz. Os
-    eventos são as bordas de gate, conhecidas de antemão, e os cruzamentos por zero, achados na solução exata (<code>dcm_exact</code>). É a
+    eventos são as bordas de gate, conhecidas de antemão, e os cruzamentos por zero, achados na solução exata (<code>pwl_step</code>, a planta <code>"PWL"</code>). É a
     contraparte em tempo contínuo do mapa de período a período de Fang [<a href="#ref4">4</a>], para três fases acopladas.</p>
   <div class="split l60">
     <div class="card derive" style="counter-reset: step 6">
@@ -241,9 +244,9 @@
     <div>
       <div class="callout ok"><b><span lang="en">Validated against Simscape</span><span lang="pt-BR">Validado contra o Simscape</span></b>
         <span lang="en">Period means within 0.39 mA and 0.07 mV RMS of Simscape after the step, waveform within 0.17 mA, in all seven cases
-          (<a href="#results">Results</a>); 1–3 s per 0.1 s against Simscape's 37–286 s.</span><span lang="pt-BR">Médias por período a menos de
+          (<a href="#results">Results</a>); 0.6–0.8 s per 0.1 s compiled (1–3 s interpreted) against Simscape's 15–93 s.</span><span lang="pt-BR">Médias por período a menos de
           0,39 mA e 0,07 mV RMS do Simscape depois do degrau, forma de onda a menos de 0,17 mA, nos sete casos (<a href="#results">Resultados</a>);
-          1–3 s por 0,1 s contra 37–286 s do Simscape.</span></div>
+          0,6–0,8 s por 0,1 s compilado (1–3 s interpretado) contra 15–93 s do Simscape.</span></div>
       <div class="callout"><b><span lang="en">A small exponential</span><span lang="pt-BR">Uma exponencial pequena</span></b>
         <span lang="en">The matrices are 5×5 (10×10 with Van Loan): a scaling-and-squaring Taylor series of degree 18 gives MATLAB's
           <code>expm</code> to rounding at a fifth of the time (<code>small_expm</code>).</span>
@@ -383,34 +386,63 @@
 </section>
 
 <!-- RESULTS -->
+<section id="plants">
+  <h2><span class="step">7</span><span lang="en">In the project's model: plants PWL and GSSAM_DCM</span><span lang="pt-BR">No modelo do projeto: plantas PWL e GSSAM_DCM</span></h2>
+  <p class="lead" lang="en">Both models are plants of <code>simulate_converter</code>, variants of <code>interleaved_3ph_converter</code>, so they
+    run with the same Controller, Sensors and logging as Simscape and the GSSAM: <code>simulate_converter(p, Plant="PWL")</code> and
+    <code>simulate_converter(p, Plant="GSSAM_DCM", Order=12, DCMPredictor="edge")</code>. Both take the Controller's gate duties with
+    its dead-time compensation (the Controller runs with <code>t_dead</code>, as for Simscape), and both run compiled inside their
+    MATLAB Function blocks (no MATLAB calls during the run). The PWL block moves its state over each \(h = T/3\), when one phase starts
+    its period and latches its duty, and returns the step's ten samples (every <code>T_sensor</code> = T/30). The DCM step block, every
+    sample, rebuilds the blocks of \(A\) of the phase whose intervals changed (every \(h\)) and steps the state exactly with \(A\) held:
+    a set of intervals seen for the first time by the Taylor series of \(e^{A T_s}\) applied to the state vector (to rounding), a set seen
+    again by its cached propagator \(x^+ = \Phi x + G u\) (one matrix exponential, then one matrix-vector product per sample). The GSSAM and GSSAM_expint plants keep no dead time: their \(T/3\) instants are the only switching and duty events.
+    Ideal DC source and resistor load only, so far.</p>
+  <p class="lead" lang="pt-BR">Os dois modelos são plantas do <code>simulate_converter</code>, variantes do <code>interleaved_3ph_converter</code>,
+    então rodam com o mesmo Controller, Sensors e registro que o Simscape e o GSSAM: <code>simulate_converter(p, Plant="PWL")</code> e
+    <code>simulate_converter(p, Plant="GSSAM_DCM", Order=12, DCMPredictor="edge")</code>. Os dois recebem as razões cíclicas de gate do
+    Controller com a sua compensação de tempo morto (o Controller roda com <code>t_dead</code>, como para o Simscape), e os dois rodam
+    compilados dentro dos seus blocos MATLAB Function (sem chamadas ao MATLAB durante a simulação). O bloco PWL avança o seu estado a cada
+    \(h = T/3\), quando uma fase começa o seu período e trava a sua razão cíclica, e devolve as dez amostras do passo (a cada
+    <code>T_sensor</code> = T/30). O bloco DCM step, a cada amostra, reconstrói os blocos de \(A\) da fase cujos intervalos mudaram (a cada
+    \(h\)) e avança o estado exatamente com \(A\) mantida: um conjunto de intervalos visto pela primeira vez pela série de Taylor de
+    \(e^{A T_s}\) aplicada ao vetor de estado (até o arredondamento), um conjunto já visto pelo seu propagador guardado
+    \(x^+ = \Phi x + G u\) (uma exponencial de matriz, depois um produto matriz-vetor por amostra). As plantas GSSAM e GSSAM_expint seguem sem tempo morto: os seus instantes \(T/3\) são os únicos eventos de chaveamento
+    e de razão cíclica. Por enquanto só fonte CC ideal e carga resistiva.</p>
+</section>
+
 <section id="results">
-  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/20261209_233748</span></h2>
+  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/20261211_000813</span></h2>
   <p class="lead" lang="en">Seven cases, 0.1 s each, ideal 12 V DC source, resistor load ≤ 5 Ω, duty step at 20 ms (applied at the next 1 kHz
     control update): the buck in DCM before and after the step, the boost and the Bidirectional source on LV crossing into DCM only after a step
     down, the Bidirectional source on HV with near-zero currents before the step. Errors are RMS against Simscape (<code>simulate_converter(p,
     Plant="Simscape")</code>), period means over \([kT, (k+1)T)\) in 21–40 ms (step) and 80–100 ms (end), the waveform in 23.5–24 ms. Every model
-    starts from the GSSAM's CCM steady state at the first duty, as Simscape does; the exact model from Simscape's first sample.</p>
+    is a plant of <code>simulate_converter</code> (section 7), open loop, with the Controller's dead-time compensation in the Bidirectional.
+    Simscape and PWL start from the GSSAM's CCM waveforms at the first duty, the harmonic models from their own "ccm" steady state. PWL's
+    period means come from its samples (every T/30), so Simscape's are taken the same way at those instants for its row.</p>
   <p class="lead" lang="pt-BR">Sete casos, 0,1 s cada, fonte CC ideal de 12 V, carga resistiva ≤ 5 Ω, degrau de razão cíclica em 20 ms (aplicado
     na próxima atualização do controle de 1 kHz): o buck em DCM antes e depois do degrau, o boost e o Bidirecional com fonte no LV entrando no
     DCM só depois de um degrau para baixo, o Bidirecional com fonte no HV com correntes perto de zero antes do degrau. Os erros são RMS contra o
     Simscape (<code>simulate_converter(p, Plant="Simscape")</code>), médias por período em \([kT, (k+1)T)\) em 21–40 ms (degrau) e 80–100 ms
-    (final), a forma de onda em 23,5–24 ms. Todo modelo parte do regime CCM do GSSAM na primeira razão cíclica, como o Simscape; o modelo exato
-    da primeira amostra do Simscape.</p>
+    (final), a forma de onda em 23,5–24 ms. Todo modelo é uma planta do <code>simulate_converter</code> (seção 7), em malha aberta, com a compensação
+    de tempo morto do Controller no Bidirecional. O Simscape e o PWL partem das formas de onda CCM do GSSAM na primeira razão cíclica, os
+    modelos harmônicos do seu próprio regime "ccm". As médias por período do PWL vêm das suas amostras (a cada T/30), então as do Simscape são
+    tomadas do mesmo jeito nesses instantes para a sua linha.</p>
   <div class="split l60">
     <div class="callout ok"><b><span lang="en">The exact switched model is a reference</span><span lang="pt-BR">O modelo chaveado exato é uma referência</span></b>
-      <span lang="en">Against Simscape in every case: period means ≤ 0.39 mA and 0.07 mV RMS after the step and at the end, waveform ≤ 0.17 mA;
+      <span lang="en">The plant PWL, against Simscape in every case: period means ≤ 0.39 mA and 0.07 mV RMS after the step and at the end, waveform ≤ 0.17 mA;
         the ripple, the zero crossings and the phase imbalance match. Before the step the mean error reaches 25 mA in the boost and the
         Bidirectional source on LV (not investigated; the waveform error there is 0.05 mA).</span>
-      <span lang="pt-BR">Contra o Simscape em todo caso: médias por período ≤ 0,39 mA e 0,07 mV RMS depois do degrau e no final, forma de onda
+      <span lang="pt-BR">A planta PWL, contra o Simscape em todo caso: médias por período ≤ 0,39 mA e 0,07 mV RMS depois do degrau e no final, forma de onda
         ≤ 0,17 mA; a ondulação, os cruzamentos por zero e o desequilíbrio entre fases coincidem. Antes do degrau o erro da média chega a 25 mA no
         boost e no Bidirecional com fonte no LV (não investigado; o erro da forma de onda ali é 0,05 mA).</span></div>
     <div class="callout warn"><b><span lang="en">Bidirectional (HV) 5 Ω: two steady states</span><span lang="pt-BR">Bidirecional (HV) 5 Ω: dois regimes</span></b>
-      <span lang="en">At \(d\) = 0.383 the phase means are near zero, and the dead-time compensation takes each phase's own sign. The exact model
+      <span lang="en">At \(d\) = 0.383 the phase means are near zero, and the dead-time compensation takes each phase's own sign. The exact model (PWL)
         settles at 4.853 V with three equal phases from a symmetric start, and at 4.41–4.47 V with phase 2 reversed (+0.83, −0.76, +0.83 A) from
         Simscape's start, which is where Simscape is. The harmonic models start symmetric and find the first, hence their 0.73 A error before the
         step and 0.82 A after it; at the end (\(d\) = 0.617, no reversal) they agree again.</span>
       <span lang="pt-BR">Em \(d\) = 0,383 as médias das fases ficam perto de zero, e a compensação de tempo morto toma o sinal de cada fase. O
-        modelo exato estabiliza em 4,853 V com três fases iguais a partir de um início simétrico, e em 4,41–4,47 V com a fase 2 invertida (+0,83,
+        modelo exato (PWL) estabiliza em 4,853 V com três fases iguais a partir de um início simétrico, e em 4,41–4,47 V com a fase 2 invertida (+0,83,
         −0,76, +0,83 A) a partir do início do Simscape, que é onde o Simscape está. Os modelos harmônicos partem simétricos e acham o primeiro,
         daí o erro de 0,73 A antes do degrau e 0,82 A depois; no final (\(d\) = 0,617, sem inversão) eles voltam a concordar.</span></div>
   </div>
@@ -420,285 +452,304 @@
   <p><b><span lang="en">Buck 1 Ω, 0.383 → 0.617</span><span lang="pt-BR">Buck 1 Ω, 0,383 → 0,617</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">4.9e-06</td><td class="num">8.3e-04</td><td class="num">2.0e-05</td><td class="num">3.5e-06</td><td class="num">1.67</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">0.57</td><td class="num">104</td><td class="num">—</td><td class="num">3.5e-06</td><td class="num">1.98</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">9.5e-03</td><td class="num">1.57</td><td class="num">—</td><td class="num">3.5e-06</td><td class="num">4.16</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">0.57</td><td class="num">104</td><td class="num">1.95</td><td class="num">3.5e-06</td><td class="num">14.6</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">9.5e-03</td><td class="num">1.53</td><td class="num">0.041</td><td class="num">3.5e-06</td><td class="num">36.0</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.026</td><td class="num">3.12</td><td class="num">5.8e-03</td><td class="num">3.5e-06</td><td class="num">14.2</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.025</td><td class="num">3.30</td><td class="num">0.013</td><td class="num">3.5e-06</td><td class="num">4.98</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">0.57</td><td class="num">103</td><td class="num">1.95</td><td class="num">3.5e-06</td><td class="num">0.71</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">5.4e-06</td><td class="num">9.3e-04</td><td class="num">1.1e-07</td><td class="num">4.5e-06</td><td class="num">0.58</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">0.57</td><td class="num">104</td><td class="num">—</td><td class="num">3.5e-06</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">8.8e-03</td><td class="num">1.48</td><td class="num">—</td><td class="num">3.5e-06</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">0.57</td><td class="num">104</td><td class="num">1.95</td><td class="num">3.5e-06</td><td class="num">0.62</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">8.8e-03</td><td class="num">1.44</td><td class="num">0.028</td><td class="num">3.5e-06</td><td class="num">0.9</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.026</td><td class="num">3.13</td><td class="num">5.3e-03</td><td class="num">3.5e-06</td><td class="num">0.7</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.025</td><td class="num">3.31</td><td class="num">0.011</td><td class="num">3.5e-06</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">0.57</td><td class="num">103</td><td class="num">1.95</td><td class="num">3.5e-06</td><td class="num">0.5</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">4,9e-06</td><td class="num">8,3e-04</td><td class="num">2,0e-05</td><td class="num">3,5e-06</td><td class="num">1,67</td></tr>
-    <tr><td>médio, CCM</td><td class="num">0,57</td><td class="num">104</td><td class="num">—</td><td class="num">3,5e-06</td><td class="num">1,98</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">9,5e-03</td><td class="num">1,57</td><td class="num">—</td><td class="num">3,5e-06</td><td class="num">4,16</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">0,57</td><td class="num">104</td><td class="num">1,95</td><td class="num">3,5e-06</td><td class="num">14,6</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">9,5e-03</td><td class="num">1,53</td><td class="num">0,041</td><td class="num">3,5e-06</td><td class="num">36,0</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,026</td><td class="num">3,12</td><td class="num">5,8e-03</td><td class="num">3,5e-06</td><td class="num">14,2</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,025</td><td class="num">3,30</td><td class="num">0,013</td><td class="num">3,5e-06</td><td class="num">4,98</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">0,57</td><td class="num">103</td><td class="num">1,95</td><td class="num">3,5e-06</td><td class="num">0,71</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">5,4e-06</td><td class="num">9,3e-04</td><td class="num">1,1e-07</td><td class="num">4,5e-06</td><td class="num">0,58</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">0,57</td><td class="num">104</td><td class="num">—</td><td class="num">3,5e-06</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">8,8e-03</td><td class="num">1,48</td><td class="num">—</td><td class="num">3,5e-06</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">0,57</td><td class="num">104</td><td class="num">1,95</td><td class="num">3,5e-06</td><td class="num">0,62</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">8,8e-03</td><td class="num">1,44</td><td class="num">0,028</td><td class="num">3,5e-06</td><td class="num">0,9</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,026</td><td class="num">3,13</td><td class="num">5,3e-03</td><td class="num">3,5e-06</td><td class="num">0,7</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,025</td><td class="num">3,31</td><td class="num">0,011</td><td class="num">3,5e-06</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">0,57</td><td class="num">103</td><td class="num">1,95</td><td class="num">3,5e-06</td><td class="num">0,5</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/buck_R1_step_avg.png" alt="buck_R1_step avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/buck_R1_step_inst.png" alt="buck_R1_step inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/buck_R1_step_idle.png" alt="buck_R1_step idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/buck_R1_step_idle.png" alt="buck_R1_step idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-buck_R3_step">
   <p><b><span lang="en">Buck 3 Ω, 0.383 → 0.617</span><span lang="pt-BR">Buck 3 Ω, 0,383 → 0,617</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">1.1e-04</td><td class="num">0.026</td><td class="num">1.4e-05</td><td class="num">4.5e-07</td><td class="num">1.64</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">1.40</td><td class="num">496</td><td class="num">—</td><td class="num">0.045</td><td class="num">2.03</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">0.026</td><td class="num">16.4</td><td class="num">—</td><td class="num">3.8e-03</td><td class="num">3.14</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">1.40</td><td class="num">496</td><td class="num">3.74</td><td class="num">0.045</td><td class="num">15.1</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.023</td><td class="num">15.5</td><td class="num">0.034</td><td class="num">4.3e-03</td><td class="num">39.2</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.061</td><td class="num">17.1</td><td class="num">6.5e-03</td><td class="num">3.3e-03</td><td class="num">13.5</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.083</td><td class="num">19.8</td><td class="num">0.014</td><td class="num">2.4e-03</td><td class="num">4.97</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">1.40</td><td class="num">498</td><td class="num">3.74</td><td class="num">0.045</td><td class="num">0.62</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">1.1e-04</td><td class="num">0.026</td><td class="num">1.0e-05</td><td class="num">8.4e-08</td><td class="num">0.68</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">1.4</td><td class="num">496</td><td class="num">—</td><td class="num">0.045</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">0.024</td><td class="num">16.2</td><td class="num">—</td><td class="num">3.8e-03</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">1.4</td><td class="num">496</td><td class="num">3.74</td><td class="num">0.045</td><td class="num">0.6</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.021</td><td class="num">15.3</td><td class="num">0.031</td><td class="num">4.3e-03</td><td class="num">12.8</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.061</td><td class="num">17.1</td><td class="num">6.0e-03</td><td class="num">3.3e-03</td><td class="num">5.4</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.083</td><td class="num">19.8</td><td class="num">0.013</td><td class="num">2.4e-03</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">1.4</td><td class="num">498</td><td class="num">3.74</td><td class="num">0.045</td><td class="num">0.48</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">1,1e-04</td><td class="num">0,026</td><td class="num">1,4e-05</td><td class="num">4,5e-07</td><td class="num">1,64</td></tr>
-    <tr><td>médio, CCM</td><td class="num">1,40</td><td class="num">496</td><td class="num">—</td><td class="num">0,045</td><td class="num">2,03</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">0,026</td><td class="num">16,4</td><td class="num">—</td><td class="num">3,8e-03</td><td class="num">3,14</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">1,40</td><td class="num">496</td><td class="num">3,74</td><td class="num">0,045</td><td class="num">15,1</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,023</td><td class="num">15,5</td><td class="num">0,034</td><td class="num">4,3e-03</td><td class="num">39,2</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,061</td><td class="num">17,1</td><td class="num">6,5e-03</td><td class="num">3,3e-03</td><td class="num">13,5</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,083</td><td class="num">19,8</td><td class="num">0,014</td><td class="num">2,4e-03</td><td class="num">4,97</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">1,40</td><td class="num">498</td><td class="num">3,74</td><td class="num">0,045</td><td class="num">0,62</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">1,1e-04</td><td class="num">0,026</td><td class="num">1,0e-05</td><td class="num">8,4e-08</td><td class="num">0,68</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">1,4</td><td class="num">496</td><td class="num">—</td><td class="num">0,045</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">0,024</td><td class="num">16,2</td><td class="num">—</td><td class="num">3,8e-03</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">1,4</td><td class="num">496</td><td class="num">3,74</td><td class="num">0,045</td><td class="num">0,6</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,021</td><td class="num">15,3</td><td class="num">0,031</td><td class="num">4,3e-03</td><td class="num">12,8</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,061</td><td class="num">17,1</td><td class="num">6,0e-03</td><td class="num">3,3e-03</td><td class="num">5,4</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,083</td><td class="num">19,8</td><td class="num">0,013</td><td class="num">2,4e-03</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">1,4</td><td class="num">498</td><td class="num">3,74</td><td class="num">0,045</td><td class="num">0,48</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/buck_R3_step_avg.png" alt="buck_R3_step avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/buck_R3_step_inst.png" alt="buck_R3_step inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/buck_R3_step_idle.png" alt="buck_R3_step idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/buck_R3_step_idle.png" alt="buck_R3_step idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-buck_R5_step">
   <p><b><span lang="en">Buck 5 Ω, 0.383 → 0.617</span><span lang="pt-BR">Buck 5 Ω, 0,383 → 0,617</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">1.4e-04</td><td class="num">0.032</td><td class="num">1.4e-05</td><td class="num">2.1e-07</td><td class="num">1.59</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">1.94</td><td class="num">886</td><td class="num">—</td><td class="num">0.097</td><td class="num">1.05</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">0.024</td><td class="num">15.3</td><td class="num">—</td><td class="num">2.0e-03</td><td class="num">3.39</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">1.94</td><td class="num">886</td><td class="num">4.14</td><td class="num">0.097</td><td class="num">12.7</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.020</td><td class="num">14.0</td><td class="num">0.029</td><td class="num">3.0e-03</td><td class="num">34.5</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.073</td><td class="num">15.5</td><td class="num">7.3e-03</td><td class="num">2.9e-03</td><td class="num">15.2</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.094</td><td class="num">29.2</td><td class="num">0.014</td><td class="num">6.5e-03</td><td class="num">5.11</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">1.94</td><td class="num">887</td><td class="num">4.14</td><td class="num">0.097</td><td class="num">0.55</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">1.4e-04</td><td class="num">0.032</td><td class="num">1.2e-05</td><td class="num">1.4e-07</td><td class="num">0.66</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">1.94</td><td class="num">886</td><td class="num">—</td><td class="num">0.097</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">0.024</td><td class="num">14.9</td><td class="num">—</td><td class="num">2.0e-03</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">1.94</td><td class="num">886</td><td class="num">4.13</td><td class="num">0.097</td><td class="num">0.6</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.02</td><td class="num">13.7</td><td class="num">0.023</td><td class="num">3.0e-03</td><td class="num">12.3</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.072</td><td class="num">15.5</td><td class="num">6.3e-03</td><td class="num">2.9e-03</td><td class="num">5.58</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.095</td><td class="num">29.2</td><td class="num">0.012</td><td class="num">6.5e-03</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">1.94</td><td class="num">887</td><td class="num">4.14</td><td class="num">0.097</td><td class="num">0.48</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">1,4e-04</td><td class="num">0,032</td><td class="num">1,4e-05</td><td class="num">2,1e-07</td><td class="num">1,59</td></tr>
-    <tr><td>médio, CCM</td><td class="num">1,94</td><td class="num">886</td><td class="num">—</td><td class="num">0,097</td><td class="num">1,05</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">0,024</td><td class="num">15,3</td><td class="num">—</td><td class="num">2,0e-03</td><td class="num">3,39</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">1,94</td><td class="num">886</td><td class="num">4,14</td><td class="num">0,097</td><td class="num">12,7</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,020</td><td class="num">14,0</td><td class="num">0,029</td><td class="num">3,0e-03</td><td class="num">34,5</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,073</td><td class="num">15,5</td><td class="num">7,3e-03</td><td class="num">2,9e-03</td><td class="num">15,2</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,094</td><td class="num">29,2</td><td class="num">0,014</td><td class="num">6,5e-03</td><td class="num">5,11</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">1,94</td><td class="num">887</td><td class="num">4,14</td><td class="num">0,097</td><td class="num">0,55</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">1,4e-04</td><td class="num">0,032</td><td class="num">1,2e-05</td><td class="num">1,4e-07</td><td class="num">0,66</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">1,94</td><td class="num">886</td><td class="num">—</td><td class="num">0,097</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">0,024</td><td class="num">14,9</td><td class="num">—</td><td class="num">2,0e-03</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">1,94</td><td class="num">886</td><td class="num">4,13</td><td class="num">0,097</td><td class="num">0,6</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,02</td><td class="num">13,7</td><td class="num">0,023</td><td class="num">3,0e-03</td><td class="num">12,3</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,072</td><td class="num">15,5</td><td class="num">6,3e-03</td><td class="num">2,9e-03</td><td class="num">5,58</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,095</td><td class="num">29,2</td><td class="num">0,012</td><td class="num">6,5e-03</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">1,94</td><td class="num">887</td><td class="num">4,14</td><td class="num">0,097</td><td class="num">0,48</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/buck_R5_step_avg.png" alt="buck_R5_step avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/buck_R5_step_inst.png" alt="buck_R5_step inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/buck_R5_step_idle.png" alt="buck_R5_step idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/buck_R5_step_idle.png" alt="buck_R5_step idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-boost_R5_down">
   <p><b><span lang="en">Boost 5 Ω, 0.617 → 0.383</span><span lang="pt-BR">Boost 5 Ω, 0,617 → 0,383</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">1.3e-06</td><td class="num">0.018</td><td class="num">2.0e-05</td><td class="num">6.5e-06</td><td class="num">1.35</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">10.7</td><td class="num">7312</td><td class="num">—</td><td class="num">5.5e-03</td><td class="num">1.05</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">0.019</td><td class="num">15.6</td><td class="num">—</td><td class="num">5.5e-03</td><td class="num">2.88</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">10.7</td><td class="num">7312</td><td class="num">10.5</td><td class="num">7.0e-05</td><td class="num">12.6</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.019</td><td class="num">5.67</td><td class="num">0.070</td><td class="num">5.1e-05</td><td class="num">35.7</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.23</td><td class="num">31.3</td><td class="num">0.017</td><td class="num">5.6e-05</td><td class="num">13.3</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.22</td><td class="num">42.2</td><td class="num">0.046</td><td class="num">8.6e-05</td><td class="num">5.17</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">10.7</td><td class="num">7309</td><td class="num">10.5</td><td class="num">7.0e-05</td><td class="num">0.56</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">1.3e-06</td><td class="num">0.019</td><td class="num">5.1e-07</td><td class="num">7.2e-06</td><td class="num">0.63</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">10.7</td><td class="num">7312</td><td class="num">—</td><td class="num">5.5e-03</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">0.021</td><td class="num">15.7</td><td class="num">—</td><td class="num">5.5e-03</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">10.7</td><td class="num">7312</td><td class="num">10.5</td><td class="num">7.0e-05</td><td class="num">0.61</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.021</td><td class="num">5.82</td><td class="num">0.13</td><td class="num">5.1e-05</td><td class="num">6.65</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.23</td><td class="num">31.3</td><td class="num">0.014</td><td class="num">5.6e-05</td><td class="num">3.15</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.22</td><td class="num">42.2</td><td class="num">0.042</td><td class="num">8.6e-05</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">10.7</td><td class="num">7309</td><td class="num">10.5</td><td class="num">7.0e-05</td><td class="num">0.47</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">1,3e-06</td><td class="num">0,018</td><td class="num">2,0e-05</td><td class="num">6,5e-06</td><td class="num">1,35</td></tr>
-    <tr><td>médio, CCM</td><td class="num">10,7</td><td class="num">7312</td><td class="num">—</td><td class="num">5,5e-03</td><td class="num">1,05</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">0,019</td><td class="num">15,6</td><td class="num">—</td><td class="num">5,5e-03</td><td class="num">2,88</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">10,7</td><td class="num">7312</td><td class="num">10,5</td><td class="num">7,0e-05</td><td class="num">12,6</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,019</td><td class="num">5,67</td><td class="num">0,070</td><td class="num">5,1e-05</td><td class="num">35,7</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,23</td><td class="num">31,3</td><td class="num">0,017</td><td class="num">5,6e-05</td><td class="num">13,3</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,22</td><td class="num">42,2</td><td class="num">0,046</td><td class="num">8,6e-05</td><td class="num">5,17</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">10,7</td><td class="num">7309</td><td class="num">10,5</td><td class="num">7,0e-05</td><td class="num">0,56</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">1,3e-06</td><td class="num">0,019</td><td class="num">5,1e-07</td><td class="num">7,2e-06</td><td class="num">0,63</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">10,7</td><td class="num">7312</td><td class="num">—</td><td class="num">5,5e-03</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">0,021</td><td class="num">15,7</td><td class="num">—</td><td class="num">5,5e-03</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">10,7</td><td class="num">7312</td><td class="num">10,5</td><td class="num">7,0e-05</td><td class="num">0,61</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,021</td><td class="num">5,82</td><td class="num">0,13</td><td class="num">5,1e-05</td><td class="num">6,65</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,23</td><td class="num">31,3</td><td class="num">0,014</td><td class="num">5,6e-05</td><td class="num">3,15</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,22</td><td class="num">42,2</td><td class="num">0,042</td><td class="num">8,6e-05</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">10,7</td><td class="num">7309</td><td class="num">10,5</td><td class="num">7,0e-05</td><td class="num">0,47</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/boost_R5_down_avg.png" alt="boost_R5_down avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/boost_R5_down_inst.png" alt="boost_R5_down inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/boost_R5_down_idle.png" alt="boost_R5_down idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/boost_R5_down_idle.png" alt="boost_R5_down idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-bidir_hv_R1_step">
   <p><b><span lang="en">Bidir. (HV) 1 Ω, 0.383 → 0.617</span><span lang="pt-BR">Bidir. (HV) 1 Ω, 0,383 → 0,617</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">1.4e-05</td><td class="num">1.3e-03</td><td class="num">2.0e-05</td><td class="num">1.2e-05</td><td class="num">1.67</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">1.44</td><td class="num">381</td><td class="num">—</td><td class="num">1.2e-05</td><td class="num">1.49</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">1.3e-03</td><td class="num">0.087</td><td class="num">—</td><td class="num">1.2e-05</td><td class="num">122</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">1.44</td><td class="num">381</td><td class="num">1.95</td><td class="num">1.2e-05</td><td class="num">14.5</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">1.3e-03</td><td class="num">0.084</td><td class="num">0.026</td><td class="num">1.2e-05</td><td class="num">176</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.019</td><td class="num">3.48</td><td class="num">0.031</td><td class="num">1.2e-05</td><td class="num">16.4</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.033</td><td class="num">6.39</td><td class="num">0.062</td><td class="num">1.2e-05</td><td class="num">7.02</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">0.56</td><td class="num">103</td><td class="num">1.95</td><td class="num">1.2e-05</td><td class="num">0.60</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">1.5e-05</td><td class="num">1.5e-03</td><td class="num">3.6e-07</td><td class="num">1.4e-05</td><td class="num">0.66</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">1.44</td><td class="num">381</td><td class="num">—</td><td class="num">1.2e-05</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">1.3e-03</td><td class="num">0.053</td><td class="num">—</td><td class="num">1.2e-05</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">1.44</td><td class="num">381</td><td class="num">1.95</td><td class="num">1.2e-05</td><td class="num">0.66</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">1.3e-03</td><td class="num">0.05</td><td class="num">0.021</td><td class="num">1.2e-05</td><td class="num">1.54</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.019</td><td class="num">3.47</td><td class="num">0.03</td><td class="num">1.2e-05</td><td class="num">0.75</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.033</td><td class="num">6.39</td><td class="num">0.061</td><td class="num">1.2e-05</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">0.56</td><td class="num">103</td><td class="num">1.95</td><td class="num">1.2e-05</td><td class="num">0.49</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">1,4e-05</td><td class="num">1,3e-03</td><td class="num">2,0e-05</td><td class="num">1,2e-05</td><td class="num">1,67</td></tr>
-    <tr><td>médio, CCM</td><td class="num">1,44</td><td class="num">381</td><td class="num">—</td><td class="num">1,2e-05</td><td class="num">1,49</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">1,3e-03</td><td class="num">0,087</td><td class="num">—</td><td class="num">1,2e-05</td><td class="num">122</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">1,44</td><td class="num">381</td><td class="num">1,95</td><td class="num">1,2e-05</td><td class="num">14,5</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">1,3e-03</td><td class="num">0,084</td><td class="num">0,026</td><td class="num">1,2e-05</td><td class="num">176</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,019</td><td class="num">3,48</td><td class="num">0,031</td><td class="num">1,2e-05</td><td class="num">16,4</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,033</td><td class="num">6,39</td><td class="num">0,062</td><td class="num">1,2e-05</td><td class="num">7,02</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">0,56</td><td class="num">103</td><td class="num">1,95</td><td class="num">1,2e-05</td><td class="num">0,60</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">1,5e-05</td><td class="num">1,5e-03</td><td class="num">3,6e-07</td><td class="num">1,4e-05</td><td class="num">0,66</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">1,44</td><td class="num">381</td><td class="num">—</td><td class="num">1,2e-05</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">1,3e-03</td><td class="num">0,053</td><td class="num">—</td><td class="num">1,2e-05</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">1,44</td><td class="num">381</td><td class="num">1,95</td><td class="num">1,2e-05</td><td class="num">0,66</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">1,3e-03</td><td class="num">0,05</td><td class="num">0,021</td><td class="num">1,2e-05</td><td class="num">1,54</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,019</td><td class="num">3,47</td><td class="num">0,03</td><td class="num">1,2e-05</td><td class="num">0,75</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,033</td><td class="num">6,39</td><td class="num">0,061</td><td class="num">1,2e-05</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">0,56</td><td class="num">103</td><td class="num">1,95</td><td class="num">1,2e-05</td><td class="num">0,49</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/bidir_hv_R1_step_avg.png" alt="bidir_hv_R1_step avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/bidir_hv_R1_step_inst.png" alt="bidir_hv_R1_step inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/bidir_hv_R1_step_idle.png" alt="bidir_hv_R1_step idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/bidir_hv_R1_step_idle.png" alt="bidir_hv_R1_step idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-bidir_hv_R5_step">
   <p><b><span lang="en">Bidir. (HV) 5 Ω, 0.383 → 0.617</span><span lang="pt-BR">Bidir. (HV) 5 Ω, 0,383 → 0,617</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">3.9e-04</td><td class="num">0.071</td><td class="num">1.7e-04</td><td class="num">2.4e-06</td><td class="num">2.95</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">4.51</td><td class="num">1279</td><td class="num">—</td><td class="num">4.32</td><td class="num">1.42</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">0.82</td><td class="num">109</td><td class="num">—</td><td class="num">2.4e-06</td><td class="num">145</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">4.51</td><td class="num">1279</td><td class="num">8.32</td><td class="num">4.32</td><td class="num">15.4</td></tr>
-    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.82</td><td class="num">109</td><td class="num">0.034</td><td class="num">2.4e-06</td><td class="num">201</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">0.82</td><td class="num">109</td><td class="num">7.3e-03</td><td class="num">9.2e-04</td><td class="num">19.8</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.83</td><td class="num">113</td><td class="num">0.027</td><td class="num">1.8e-03</td><td class="num">8.85</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">1.35</td><td class="num">643</td><td class="num">3.88</td><td class="num">0.045</td><td class="num">0.54</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">3.9e-04</td><td class="num">0.071</td><td class="num">1.7e-04</td><td class="num">2.4e-06</td><td class="num">0.82</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">3.34</td><td class="num">1151</td><td class="num">—</td><td class="num">3.26</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">0.82</td><td class="num">109</td><td class="num">—</td><td class="num">2.4e-06</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">3.34</td><td class="num">1151</td><td class="num">3.88</td><td class="num">3.26</td><td class="num">0.68</td></tr>
+    <tr class="best"><td>harmonic 12, "average"</td><td class="num">0.82</td><td class="num">109</td><td class="num">0.035</td><td class="num">2.4e-06</td><td class="num">12.3</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.82</td><td class="num">109</td><td class="num">8.2e-03</td><td class="num">9.2e-04</td><td class="num">4.74</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.83</td><td class="num">113</td><td class="num">0.027</td><td class="num">1.8e-03</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">1.35</td><td class="num">643</td><td class="num">3.88</td><td class="num">0.045</td><td class="num">0.47</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">3,9e-04</td><td class="num">0,071</td><td class="num">1,7e-04</td><td class="num">2,4e-06</td><td class="num">2,95</td></tr>
-    <tr><td>médio, CCM</td><td class="num">4,51</td><td class="num">1279</td><td class="num">—</td><td class="num">4,32</td><td class="num">1,42</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">0,82</td><td class="num">109</td><td class="num">—</td><td class="num">2,4e-06</td><td class="num">145</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">4,51</td><td class="num">1279</td><td class="num">8,32</td><td class="num">4,32</td><td class="num">15,4</td></tr>
-    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,82</td><td class="num">109</td><td class="num">0,034</td><td class="num">2,4e-06</td><td class="num">201</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">0,82</td><td class="num">109</td><td class="num">7,3e-03</td><td class="num">9,2e-04</td><td class="num">19,8</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,83</td><td class="num">113</td><td class="num">0,027</td><td class="num">1,8e-03</td><td class="num">8,85</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">1,35</td><td class="num">643</td><td class="num">3,88</td><td class="num">0,045</td><td class="num">0,54</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">3,9e-04</td><td class="num">0,071</td><td class="num">1,7e-04</td><td class="num">2,4e-06</td><td class="num">0,82</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">3,34</td><td class="num">1151</td><td class="num">—</td><td class="num">3,26</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">0,82</td><td class="num">109</td><td class="num">—</td><td class="num">2,4e-06</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">3,34</td><td class="num">1151</td><td class="num">3,88</td><td class="num">3,26</td><td class="num">0,68</td></tr>
+    <tr class="best"><td>harmônico 12, "average"</td><td class="num">0,82</td><td class="num">109</td><td class="num">0,035</td><td class="num">2,4e-06</td><td class="num">12,3</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,82</td><td class="num">109</td><td class="num">8,2e-03</td><td class="num">9,2e-04</td><td class="num">4,74</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,83</td><td class="num">113</td><td class="num">0,027</td><td class="num">1,8e-03</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">1,35</td><td class="num">643</td><td class="num">3,88</td><td class="num">0,045</td><td class="num">0,47</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/bidir_hv_R5_step_avg.png" alt="bidir_hv_R5_step avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/bidir_hv_R5_step_inst.png" alt="bidir_hv_R5_step inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/bidir_hv_R5_step_idle.png" alt="bidir_hv_R5_step idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/bidir_hv_R5_step_idle.png" alt="bidir_hv_R5_step idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
 <div class="pane" id="c-bidir_lv_R5_down">
   <p><b><span lang="en">Bidir. (LV) 5 Ω, 0.617 → 0.383</span><span lang="pt-BR">Bidir. (LV) 5 Ω, 0,617 → 0,383</span></b></p>
   <table lang="en">
     <tr><th>model</th><th class="num">I<sub>L</sub> mean, step (A)</th><th class="num" style="text-transform:none">V MEAN, STEP (mV)</th><th class="num">I<sub>L</sub> wave, step (A)</th><th class="num">I<sub>L</sub> mean, end (A)</th><th class="num">run (s)</th></tr>
-    <tr><td>exact switched</td><td class="num">2.4e-05</td><td class="num">5.3e-03</td><td class="num">3.8e-05</td><td class="num">2.8e-05</td><td class="num">1.11</td></tr>
-    <tr><td>averaged, CCM</td><td class="num">6.34</td><td class="num">1887</td><td class="num">—</td><td class="num">5.6e-03</td><td class="num">1.27</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">0.13</td><td class="num">17.9</td><td class="num">—</td><td class="num">5.6e-03</td><td class="num">122</td></tr>
-    <tr><td>harmonic 12, "ccm"</td><td class="num">6.34</td><td class="num">1887</td><td class="num">3.37</td><td class="num">2.8e-05</td><td class="num">15.4</td></tr>
-    <tr><td>harmonic 12, "average"</td><td class="num">0.13</td><td class="num">18.6</td><td class="num">0.18</td><td class="num">2.8e-05</td><td class="num">180</td></tr>
-    <tr class="best"><td>harmonic 12, "edge"</td><td class="num">0.083</td><td class="num">9.56</td><td class="num">0.017</td><td class="num">2.8e-05</td><td class="num">16.6</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">0.086</td><td class="num">10.9</td><td class="num">0.043</td><td class="num">3.1e-05</td><td class="num">7.44</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">4.28</td><td class="num">993</td><td class="num">5.53</td><td class="num">2.8e-05</td><td class="num">0.54</td></tr>
+    <tr><td>exact switched (PWL)</td><td class="num">2.3e-05</td><td class="num">3.6e-03</td><td class="num">1.5e-05</td><td class="num">2.7e-05</td><td class="num">0.64</td></tr>
+    <tr><td>averaged, CCM¹</td><td class="num">6.35</td><td class="num">1887</td><td class="num">—</td><td class="num">5.6e-03</td><td class="num">—</td></tr>
+    <tr><td>averaged DCM (Sun), order 0¹</td><td class="num">0.099</td><td class="num">10.9</td><td class="num">—</td><td class="num">5.6e-03</td><td class="num">—</td></tr>
+    <tr><td>harmonic 12, "ccm"</td><td class="num">6.34</td><td class="num">1887</td><td class="num">3.38</td><td class="num">2.8e-05</td><td class="num">0.66</td></tr>
+    <tr><td>harmonic 12, "average"</td><td class="num">0.098</td><td class="num">11.5</td><td class="num">0.15</td><td class="num">2.8e-05</td><td class="num">1.8</td></tr>
+    <tr class="best"><td>harmonic 12, "edge"</td><td class="num">0.083</td><td class="num">9.55</td><td class="num">0.019</td><td class="num">2.8e-05</td><td class="num">0.8</td></tr>
+    <tr><td>harmonic 6, "edge"¹</td><td class="num">0.086</td><td class="num">10.9</td><td class="num">0.045</td><td class="num">3.1e-05</td><td class="num">—</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">4.28</td><td class="num">993</td><td class="num">5.53</td><td class="num">2.8e-05</td><td class="num">0.49</td></tr>
   </table>
   <table lang="pt-BR">
     <tr><th>modelo</th><th class="num">I<sub>L</sub> média, degrau (A)</th><th class="num" style="text-transform:none">V MÉDIA, DEGRAU (mV)</th><th class="num">I<sub>L</sub> onda, degrau (A)</th><th class="num">I<sub>L</sub> média, final (A)</th><th class="num">execução (s)</th></tr>
-    <tr><td>chaveado exato</td><td class="num">2,4e-05</td><td class="num">5,3e-03</td><td class="num">3,8e-05</td><td class="num">2,8e-05</td><td class="num">1,11</td></tr>
-    <tr><td>médio, CCM</td><td class="num">6,34</td><td class="num">1887</td><td class="num">—</td><td class="num">5,6e-03</td><td class="num">1,27</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">0,13</td><td class="num">17,9</td><td class="num">—</td><td class="num">5,6e-03</td><td class="num">122</td></tr>
-    <tr><td>harmônico 12, "ccm"</td><td class="num">6,34</td><td class="num">1887</td><td class="num">3,37</td><td class="num">2,8e-05</td><td class="num">15,4</td></tr>
-    <tr><td>harmônico 12, "average"</td><td class="num">0,13</td><td class="num">18,6</td><td class="num">0,18</td><td class="num">2,8e-05</td><td class="num">180</td></tr>
-    <tr class="best"><td>harmônico 12, "edge"</td><td class="num">0,083</td><td class="num">9,56</td><td class="num">0,017</td><td class="num">2,8e-05</td><td class="num">16,6</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">0,086</td><td class="num">10,9</td><td class="num">0,043</td><td class="num">3,1e-05</td><td class="num">7,44</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">4,28</td><td class="num">993</td><td class="num">5,53</td><td class="num">2,8e-05</td><td class="num">0,54</td></tr>
+    <tr><td>chaveado exato (PWL)</td><td class="num">2,3e-05</td><td class="num">3,6e-03</td><td class="num">1,5e-05</td><td class="num">2,7e-05</td><td class="num">0,64</td></tr>
+    <tr><td>médio, CCM¹</td><td class="num">6,35</td><td class="num">1887</td><td class="num">—</td><td class="num">5,6e-03</td><td class="num">—</td></tr>
+    <tr><td>médio DCM (Sun), ordem 0¹</td><td class="num">0,099</td><td class="num">10,9</td><td class="num">—</td><td class="num">5,6e-03</td><td class="num">—</td></tr>
+    <tr><td>harmônico 12, "ccm"</td><td class="num">6,34</td><td class="num">1887</td><td class="num">3,38</td><td class="num">2,8e-05</td><td class="num">0,66</td></tr>
+    <tr><td>harmônico 12, "average"</td><td class="num">0,098</td><td class="num">11,5</td><td class="num">0,15</td><td class="num">2,8e-05</td><td class="num">1,8</td></tr>
+    <tr class="best"><td>harmônico 12, "edge"</td><td class="num">0,083</td><td class="num">9,55</td><td class="num">0,019</td><td class="num">2,8e-05</td><td class="num">0,8</td></tr>
+    <tr><td>harmônico 6, "edge"¹</td><td class="num">0,086</td><td class="num">10,9</td><td class="num">0,045</td><td class="num">3,1e-05</td><td class="num">—</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">4,28</td><td class="num">993</td><td class="num">5,53</td><td class="num">2,8e-05</td><td class="num">0,49</td></tr>
   </table>
   <div class="grid figs">
     <figure><img src="img/bidir_lv_R5_down_avg.png" alt="bidir_lv_R5_down avg"><figcaption><span lang="en">Period means of phase 1's current and of the load-side voltage, 10–60 ms.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e da tensão do lado da carga, 10–60 ms.</span></figcaption></figure>
     <figure><img src="img/bidir_lv_R5_down_inst.png" alt="bidir_lv_R5_down inst"><figcaption><span lang="en">Phase 1's current after the step and at the end.</span><span lang="pt-BR">Corrente da fase 1 depois do degrau e no final.</span></figcaption></figure>
-    <figure><img src="img/bidir_lv_R5_down_idle.png" alt="bidir_lv_R5_down idle"><figcaption><span lang="en">Zero-current fraction of each period: exact against the predictors.</span><span lang="pt-BR">Fração de corrente zero de cada período: exato contra os preditores.</span></figcaption></figure>
+    <figure><img src="img/bidir_lv_R5_down_idle.png" alt="bidir_lv_R5_down idle"><figcaption><span lang="en">Zero-current fraction of each period, per phase (PWL, from its samples every T/30).</span><span lang="pt-BR">Fração de corrente zero de cada período, por fase (PWL, das suas amostras a cada T/30).</span></figcaption></figure>
   </div>
 </div>
   </div>
   <p lang="en">Green row: the smallest averaged current error after the step, apart from the exact model. "—": order-0 models have no
-    waveform.</p>
+    waveform. ¹ Orders 0 and 6: errors of the previous run (results/20261210_185227; the code has changed since by less than 0.2 µA), not
+    rerun: this run compares order 12 with the GSSAM, the order choice is a separate study; their cost after the speed-up is not measured.</p>
   <p lang="pt-BR">Linha verde: o menor erro de corrente média depois do degrau, fora o modelo exato. "—": modelos de ordem 0 não têm forma de
-    onda.</p>
+    onda. ¹ Ordens 0 e 6: erros da rodada anterior (results/20261210_185227; o código mudou desde então menos de 0,2 µA), não rodadas de
+    novo: esta rodada compara a ordem 12 com o GSSAM, a escolha da ordem é um estudo à parte; o seu custo depois da aceleração não foi medido.</p>
 
-  <h3 id="cost"><span lang="en">Cost</span><span lang="pt-BR">Custo</span></h3>
-  <div class="card"><table lang="en">
-    <tr><th>model</th><th class="num">run for 0.1 s (s)</th><th>note</th></tr>
-    <tr><td>Simscape</td><td class="num">37–286</td><td>of which compile 8–190 s</td></tr>
-    <tr><td>exact switched</td><td class="num">1.1–3.0</td><td>MATLAB, 5×5 exponentials, 17k–120k of them</td></tr>
-    <tr><td>averaged DCM (Sun), order 0</td><td class="num">2.9–4.2</td><td>buck, boost; 122–145 s in the Bidirectional (bisection of the "average" predictor)</td></tr>
-    <tr><td>harmonic 12, "edge"</td><td class="num">13–20</td><td>MATLAB, one 101×101 exponential per T/3 step (A depends on the state)</td></tr>
-    <tr><td>harmonic 6, "edge"</td><td class="num">5.0–8.8</td><td>waveform error 2–4 times order 12's</td></tr>
-    <tr><td>harmonic 12, "average"</td><td class="num">35–201</td><td>three predictions per step (see below)</td></tr>
-    <tr><td>project GSSAM 12</td><td class="num">0.54–0.71</td><td>Simulink, compiled; execution only</td></tr>
+  <h3 id="cost"><span lang="en">Cost</span><span lang="pt-BR">Custo</span> <span class="tag">results/benchmark_20261211_001928</span></h3>
+  <div class="split l60"><div class="card"><table lang="en">
+    <tr><th>model</th><th class="num">run for 0.1 s (s)</th><th class="num">× GSSAM_expint</th><th>note</th></tr>
+    <tr><td>Simscape</td><td class="num">15–93</td><td class="num">30–200</td><td>cached runs (2026-12-09), plus compile 8–190 s</td></tr>
+    <tr class="best"><td>exact switched (PWL)</td><td class="num">0.59–0.81</td><td class="num">1.2–1.7</td><td>5×5 exponentials between the events</td></tr>
+    <tr><td>harmonic 12, "edge"</td><td class="num">0.68–5.5</td><td class="num">1.4–12</td><td>~5 s in DCM (buck 3, 5 Ω; Bidir. HV 5 Ω): new intervals at every step; 0.7–3.2 s where they repeat</td></tr>
+    <tr><td>harmonic 12, "average"</td><td class="num">0.9–12.8</td><td class="num">—</td><td>study run (one run per case); five predictions per step</td></tr>
+    <tr><td>project GSSAM 12</td><td class="num">0.47–0.49</td><td class="num">1</td><td>GSSAM_expint</td></tr>
   </table><table lang="pt-BR">
-    <tr><th>modelo</th><th class="num">execução para 0,1 s (s)</th><th>nota</th></tr>
-    <tr><td>Simscape</td><td class="num">37–286</td><td>dos quais compilação 8–190 s</td></tr>
-    <tr><td>chaveado exato</td><td class="num">1,1–3,0</td><td>MATLAB, exponenciais 5×5, 17 mil–120 mil delas</td></tr>
-    <tr><td>médio DCM (Sun), ordem 0</td><td class="num">2,9–4,2</td><td>buck, boost; 122–145 s no Bidirecional (bissecção do preditor "average")</td></tr>
-    <tr><td>harmônico 12, "edge"</td><td class="num">13–20</td><td>MATLAB, uma exponencial 101×101 por passo de T/3 (A depende do estado)</td></tr>
-    <tr><td>harmônico 6, "edge"</td><td class="num">5,0–8,8</td><td>erro de forma de onda 2–4 vezes o da ordem 12</td></tr>
-    <tr><td>harmônico 12, "average"</td><td class="num">35–201</td><td>três previsões por passo (ver abaixo)</td></tr>
-    <tr><td>GSSAM 12 do projeto</td><td class="num">0,54–0,71</td><td>Simulink, compilado; só execução</td></tr>
+    <tr><th>modelo</th><th class="num">execução para 0,1 s (s)</th><th class="num">× GSSAM_expint</th><th>nota</th></tr>
+    <tr><td>Simscape</td><td class="num">15–93</td><td class="num">30–200</td><td>simulações guardadas (2026-12-09), mais compilação 8–190 s</td></tr>
+    <tr class="best"><td>chaveado exato (PWL)</td><td class="num">0,59–0,81</td><td class="num">1,2–1,7</td><td>exponenciais 5×5 entre os eventos</td></tr>
+    <tr><td>harmônico 12, "edge"</td><td class="num">0,68–5,5</td><td class="num">1,4–12</td><td>~5 s em DCM (buck 3, 5 Ω; Bidir. HV 5 Ω): intervalos novos a cada passo; 0,7–3,2 s onde eles se repetem</td></tr>
+    <tr><td>harmônico 12, "average"</td><td class="num">0,9–12,8</td><td class="num">—</td><td>rodada do estudo (uma por caso); cinco previsões por passo</td></tr>
+    <tr><td>GSSAM 12 do projeto</td><td class="num">0,47–0,49</td><td class="num">1</td><td>GSSAM_expint</td></tr>
   </table></div>
-  <p lang="en">The times compare plain MATLAB code with each other, not with the compiled GSSAM. With 5 states and a few events per period, the
-    exact switched model is cheaper here than any harmonic model in MATLAB.</p>
-  <p lang="pt-BR">Os tempos comparam código MATLAB simples entre si, não com o GSSAM compilado. Com 5 estados e poucos eventos por período, o
-    modelo chaveado exato é aqui mais barato que qualquer modelo harmônico em MATLAB.</p>
+  <figure><img src="img/benchmark.png" alt="benchmark"><figcaption><span lang="en">Execution for 0.1 s, median over the seven cases (log scale).</span><span lang="pt-BR">Execução para 0,1 s, mediana dos sete casos (escala log).</span></figcaption></figure></div>
+  <p lang="en"><code>benchmark_dcm_plants</code>, the method of the GSSAM study: the Simulink execution of <code>simulate_converter</code>
+    (compile excluded), the mean of three timing runs (<code>TimingRuns=3</code>, spread ≤ 3 %), every plant in the same MATLAB session, on
+    battery (cores at 0.4–2.2 GHz; the charger locks them at 400 MHz). Before the speed-up (2026-12-10, the plants calling interpreted MATLAB
+    code once per T/3): PWL 3.5–6.5 s, "edge" 16–21 s, "average" 69–382 s. What it took: both plants compiled (code generation instead of
+    <code>coder.extrinsic</code>, fixed-size arrays), the model's compiler optimization on (PWL 2.2× and GSSAM_expint 16 % faster), and for
+    the harmonic model the blocks of \(A\) rebuilt only for the phase that changed, the Taylor step for new intervals and the cached
+    propagators for repeated ones (keys: interval positions rounded to \(T\,2^{-30}\), currents within 0.2 µA). In DCM the predicted
+    extinction time moves at every period while the bus settles, so its intervals never repeat and the Taylor step (~30 matrix-vector
+    products per sample) is the cost.</p>
+  <p lang="pt-BR"><code>benchmark_dcm_plants</code>, o método do estudo do GSSAM: a execução Simulink do <code>simulate_converter</code>
+    (sem a compilação), a média de três rodadas de tempo (<code>TimingRuns=3</code>, dispersão ≤ 3 %), toda planta na mesma sessão do MATLAB,
+    na bateria (núcleos a 0,4–2,2 GHz; o carregador os trava em 400 MHz). Antes da aceleração (2026-12-10, as plantas chamando código MATLAB
+    interpretado uma vez por T/3): PWL 3,5–6,5 s, "edge" 16–21 s, "average" 69–382 s. O que foi feito: as duas plantas compiladas (geração de
+    código em vez de <code>coder.extrinsic</code>, vetores de tamanho fixo), a otimização do compilador do modelo ligada (PWL 2,2× e
+    GSSAM_expint 16 % mais rápidos), e no modelo harmônico os blocos de \(A\) reconstruídos só para a fase que mudou, o passo de Taylor para
+    intervalos novos e os propagadores guardados para os repetidos (chaves: posições dos intervalos arredondadas a \(T\,2^{-30}\), correntes
+    a menos de 0,2 µA). Em DCM o instante de extinção previsto muda a cada período enquanto o barramento se acomoda, então os seus intervalos
+    nunca se repetem e o passo de Taylor (~30 produtos matriz-vetor por amostra) é o custo.</p>
   <div class="callout"><b><span lang="en">The "average" predictor needs sub-steps</span><span lang="pt-BR">O preditor "average" precisa de subpassos</span></b>
     <span lang="en">Sun's constraint is continuous: \(d_2\) follows the mean current at every instant. Evaluated once per period at the pulse start
       and held, it becomes a sampled feedback and oscillates: in the buck at 3 Ω the three phases ended at −0.89, −0.42, −0.69 A and 8.15 V
       (exact: −0.82 A each, 7.42 V). Predicting every phase three times per T/3 step fixes it (−0.83 A, 7.46 V; 10 and 30 sub-steps give the same
-      digits). The "edge" predictor integrates the period from the current it starts with, and needs no sub-steps.</span>
+      digits); the plant uses <code>DCMSubsteps=5</code>, a divisor of the 10 samples per step. The "edge" predictor integrates the period from the current it starts with, and needs no sub-steps.</span>
     <span lang="pt-BR">A restrição de Sun é contínua: \(d_2\) segue a corrente média a cada instante. Avaliada uma vez por período no início do
       pulso e mantida, ela vira uma realimentação amostrada e oscila: no buck em 3 Ω as três fases terminaram em −0,89, −0,42, −0,69 A e 8,15 V
       (exato: −0,82 A cada, 7,42 V). Prever todas as fases três vezes por passo de T/3 resolve (−0,83 A, 7,46 V; 10 e 30 subpassos dão os mesmos
-      dígitos). O preditor "edge" integra o período a partir da corrente com que ele começa e não precisa de subpassos.</span></div>
+      dígitos); a planta usa <code>DCMSubsteps=5</code>, um divisor das 10 amostras por passo. O preditor "edge" integra o período a partir da corrente com que ele começa e não precisa de subpassos.</span></div>
 </section>
 
 <section id="conclusions">
   <h2><span lang="en">Conclusions</span><span lang="pt-BR">Conclusões</span></h2>
   <div class="card"><ol lang="en">
     <li><b>The intervals fix the GSSAM's DCM error.</b> Averaged current error after the step: buck 0.57 / 1.40 / 1.94 A (GSSAM) against
-      0.026 / 0.061 / 0.073 A ("edge") and 0.009 / 0.023 / 0.020 A ("average"); boost 10.7 A against 0.23 / 0.019 A; Bidirectional source on LV
-      4.3 A against 0.08 / 0.13 A. Waveform after the step: 1.95–10.5 A against 6–31 mA ("edge").</li>
+      0.026 / 0.061 / 0.073 A ("edge") and 0.009 / 0.021 / 0.020 A ("average"); boost 10.7 A against 0.23 / 0.021 A; Bidirectional source on LV
+      4.3 A against 0.08 / 0.10 A. Waveform after the step: 1.95–10.5 A against 5–30 mA ("edge").</li>
     <li><b>"edge" gives the waveform, "average" the means.</b> The "average" predictor (Sun's constraint) has the smaller averaged error in the
-      buck and boost, the "edge" one the smaller waveform error there (4–7 times). Both need the intervals of every phase at every step, so
+      buck and boost, the "edge" one the smaller waveform error there (4–9 times). Both need the intervals of every phase at every step, so
       \(A\) is recomputed each step.</li>
-    <li><b>Order 0 with Sun's correction is a good averaged model</b> in buck and boost (9–26 mA, ~3 s), as [<a href="#ref3">3</a>] reports.
+    <li><b>Order 0 with Sun's correction is a good averaged model</b> in buck and boost (9–24 mA, ~8 s), as [<a href="#ref3">3</a>] reports.
       Without the correction of step 6, or with the predictor held for a period, it is wrong.</li>
     <li><b>The Bidirectional's dead time matters near zero current</b>, and the per-phase sign of the dead-time compensation makes the
       converter bistable at small load (5 Ω, \(d\) = 0.383). That concerns the controller more than the model (task_plan #18, #19): a
       common sign, or a deadband around zero, would remove it.</li>
     <li><b>For the project's GSSAM (#1, #2)</b>: the "edge" predictor and the interval indicators of step 4 can replace the PWM coefficients
-      of <code>gssam_matrices</code> with no change in the states; the cost is one exponential per step. Not done here: it changes the
-      project's default plant, and that is the user's decision.</li>
+      of <code>gssam_matrices</code> with no change in the states. Done as the plant <code>"GSSAM_DCM"</code> (section 7), next to
+      GSSAM_expint; making it the default changes every GSSAM result, the user's decision (#28).</li>
+    <li><b>Cost: PWL is the DCM plant to use.</b> Compiled, the exact switched model runs 0.6–0.8 s per 0.1 s, 1.2–1.7 times GSSAM_expint,
+      with Simscape's waveform (≤ 0.4 mA). The harmonic model with intervals costs 1.4–12 times GSSAM_expint (~5 s per 0.1 s in DCM), more
+      than PWL in every case, and is less accurate; its interest is the harmonic state itself (as the GSSAM's observers and studies use it).</li>
   </ol><ol lang="pt-BR">
     <li><b>Os intervalos corrigem o erro do GSSAM no DCM.</b> Erro de corrente média depois do degrau: buck 0,57 / 1,40 / 1,94 A (GSSAM) contra
-      0,026 / 0,061 / 0,073 A ("edge") e 0,009 / 0,023 / 0,020 A ("average"); boost 10,7 A contra 0,23 / 0,019 A; Bidirecional com fonte no LV
-      4,3 A contra 0,08 / 0,13 A. Forma de onda depois do degrau: 1,95–10,5 A contra 6–31 mA ("edge").</li>
+      0,026 / 0,061 / 0,073 A ("edge") e 0,009 / 0,021 / 0,020 A ("average"); boost 10,7 A contra 0,23 / 0,021 A; Bidirecional com fonte no LV
+      4,3 A contra 0,08 / 0,10 A. Forma de onda depois do degrau: 1,95–10,5 A contra 5–30 mA ("edge").</li>
     <li><b>"edge" dá a forma de onda, "average" as médias.</b> O preditor "average" (restrição de Sun) tem o menor erro médio no buck e no
-      boost, o "edge" o menor erro de forma de onda ali (4–7 vezes). Os dois precisam dos intervalos de toda fase a cada passo, então \(A\) é
+      boost, o "edge" o menor erro de forma de onda ali (4–9 vezes). Os dois precisam dos intervalos de toda fase a cada passo, então \(A\) é
       recalculada a cada passo.</li>
-    <li><b>A ordem 0 com a correção de Sun é um bom modelo médio</b> no buck e no boost (9–26 mA, ~3 s), como [<a href="#ref3">3</a>]
+    <li><b>A ordem 0 com a correção de Sun é um bom modelo médio</b> no buck e no boost (9–24 mA, ~8 s), como [<a href="#ref3">3</a>]
       relata. Sem a correção do passo 6, ou com o preditor mantido por um período, ela erra.</li>
     <li><b>O tempo morto do Bidirecional importa perto de corrente zero</b>, e o sinal por fase da compensação de tempo morto torna o conversor
       biestável em carga pequena (5 Ω, \(d\) = 0,383). Isso diz respeito mais ao controlador que ao modelo (task_plan #18, #19): um sinal comum,
       ou uma zona morta em torno de zero, o eliminaria.</li>
     <li><b>Para o GSSAM do projeto (#1, #2)</b>: o preditor "edge" e as indicadoras de intervalo do passo 4 podem substituir os coeficientes de
-      PWM do <code>gssam_matrices</code> sem mudar os estados; o custo é uma exponencial por passo. Não foi feito aqui: muda a planta padrão do
-      projeto, e isso é decisão do usuário.</li>
+      PWM do <code>gssam_matrices</code> sem mudar os estados. Feito como a planta <code>"GSSAM_DCM"</code> (seção 7), ao lado do
+      GSSAM_expint; torná-la o padrão muda todo resultado do GSSAM, decisão do usuário (#28).</li>
+    <li><b>Custo: o PWL é a planta DCM a usar.</b> Compilado, o modelo chaveado exato roda 0,6–0,8 s por 0,1 s, 1,2–1,7 vez o GSSAM_expint,
+      com a forma de onda do Simscape (≤ 0,4 mA). O modelo harmônico com intervalos custa 1,4–12 vezes o GSSAM_expint (~5 s por 0,1 s em DCM),
+      mais que o PWL em todo caso, e é menos preciso; o seu interesse é o próprio estado harmônico (como os observadores e estudos do GSSAM o usam).</li>
   </ol></div>
 </section>
 <!-- /RESULTS -->
@@ -709,10 +760,11 @@
     <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
     <tr><td><code>run_dcm_study.m</code></td><td><span lang="en">the study: every case, every model, metrics and figures (results/&lt;stamp&gt;/, docs/img with docs = true)</span><span lang="pt-BR">o estudo: todo caso, todo modelo, métricas e figuras (results/&lt;stamp&gt;/, docs/img com docs = true)</span></td></tr>
     <tr><td><code>dcm_cases.m</code></td><td><span lang="en">the seven test cases</span><span lang="pt-BR">os sete casos de teste</span></td></tr>
-    <tr><td><code>dcm_leg.m</code>, <code>dcm_gates.m</code></td><td><span lang="en">conduction states of a leg (step 2); gate intervals of a period, dead time and its compensation</span><span lang="pt-BR">estados de condução de um braço (passo 2); intervalos de gate de um período, tempo morto e a sua compensação</span></td></tr>
-    <tr><td><code>dcm_exact.m</code></td><td><span lang="en">exact switched model (step 3)</span><span lang="pt-BR">modelo chaveado exato (passo 3)</span></td></tr>
-    <tr><td><code>dcm_harmonic.m</code>, <code>dcm_harmonic_matrices.m</code>, <code>dcm_intervals.m</code></td><td><span lang="en">harmonic model with intervals (steps 4–6) and the predictors</span><span lang="pt-BR">modelo harmônico com intervalos (passos 4–6) e os preditores</span></td></tr>
-    <tr><td><code>dcm_reference.m</code>, <code>dcm_period_means.m</code>, <code>dcm_plot_case.m</code></td><td><span lang="en">Simscape runs (saved in reference/), period means, figures</span><span lang="pt-BR">simulações Simscape (salvas em reference/), médias por período, figuras</span></td></tr>
+    <tr><td><code>dcm_leg.m</code>, <code>dcm_gates.m</code></td><td><span lang="en">numeric description of the converter for both plants, conduction states of a leg (step 2); gate intervals of a period from the written duty, with the dead time</span><span lang="pt-BR">descrição numérica do conversor para as duas plantas, estados de condução de um braço (passo 2); intervalos de gate de um período a partir da razão cíclica escrita, com o tempo morto</span></td></tr>
+    <tr><td><code>pwl_state.m</code>, <code>pwl_step.m</code></td><td><span lang="en">exact switched model (step 3), the plant <code>"PWL"</code>: the initial state and one step T/3 (compiled in the block)</span><span lang="pt-BR">modelo chaveado exato (passo 3), a planta <code>"PWL"</code>: o estado inicial e um passo T/3 (compilado no bloco)</span></td></tr>
+    <tr><td><code>gssam_dcm_step.m</code>, <code>gssam_dcm_state.m</code>, <code>dcm_harmonic_matrices.m</code>, <code>dcm_phase_matrices.m</code>, <code>dcm_intervals.m</code>, <code>dcm_steady_state.m</code></td><td><span lang="en">harmonic model with intervals (steps 4–6), the plant <code>"GSSAM_DCM"</code>: one sample (compiled in the block) and its state with the propagator cache, the matrices and one phase's blocks, the predictors, the initial state</span><span lang="pt-BR">modelo harmônico com intervalos (passos 4–6), a planta <code>"GSSAM_DCM"</code>: uma amostra (compilada no bloco) e o seu estado com o cache de propagadores, as matrizes e os blocos de uma fase, os preditores, o estado inicial</span></td></tr>
+    <tr><td><code>benchmark_dcm_plants.m</code></td><td><span lang="en">execution time of GSSAM_expint, GSSAM_DCM and PWL on the seven cases, with the study's accuracy (results/benchmark_&lt;stamp&gt;/)</span><span lang="pt-BR">tempo de execução do GSSAM_expint, GSSAM_DCM e PWL nos sete casos, com a precisão do estudo (results/benchmark_&lt;stamp&gt;/)</span></td></tr>
+    <tr><td><code>dcm_period_means.m</code>, <code>dcm_plot_case.m</code></td><td><span lang="en">period means, figures (Simscape runs cached in reference/)</span><span lang="pt-BR">médias por período, figuras (simulações Simscape guardadas em reference/)</span></td></tr>
   </table></div>
 </section>
 

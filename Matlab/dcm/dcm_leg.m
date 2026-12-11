@@ -1,9 +1,9 @@
 function leg = dcm_leg(p)
-%DCM_LEG Conduction states of one half-bridge leg, for the DCM study models.
-%   leg = DCM_LEG(p) (p from converter_params) returns the coefficients of one phase in each of
-%   its conduction states, over the physical phase current i = IL (from LV to the switch node,
-%   as res.IL of simulate_converter), the load-side bus voltage V_load, the source voltage V_src
-%   and the diode drop VD:
+%DCM_LEG Numeric description of the converter for the DCM plants (PWL, GSSAM_DCM).
+%   leg = DCM_LEG(p) (p from converter_params) returns, numeric only (a Simulink parameter: the
+%   field dcm of gssam_p, and pwl_p), the circuit values and the coefficients of one phase in each
+%   of its conduction states, over the physical phase current i = IL (from LV to the switch node),
+%   the load-side bus voltage V_load, the source voltage V_src and the diode drop VD:
 %       L di/dt   = leg.VL(s, :) * [i; V_load; V_src; VD]
 %       C dV_load/dt gets leg.IC(s) * i from the phase (plus -V_load/R_load, once)
 %   s = leg.LOW_POS, LOW_NEG, HIGH_POS, HIGH_NEG, IDLE:
@@ -15,11 +15,18 @@ function leg = dcm_leg(p)
 %     high IGBT V_HV + R_closed*i   high diode V_HV + VD + R_open*i
 %   and L di/dt = V_LV - R_L*i - v_node. Load on HV (source on LV): the leg feeds the HV bus with
 %   i while the node is on HV. Load on LV (source on HV): the LV bus gives i to every phase.
-%   Also: leg.src_lv (1: source on LV), leg.gating ("Low" | "High" | "Complementary").
+%   Also: leg.src_lv (1: source on LV), leg.i_dir (+1 / -1, gssam_leg), leg.on_hv (1 in the HIGH
+%   states), leg.gating (leg.LOW 1 | leg.HIGH 2 | leg.COMP 3: "Low" | "High" | "Complementary"),
+%   leg.u_low (the switched duty is D_bot, else D_top; gssam_leg), and p's T, L, C (load side),
+%   R_load, V_src, VD, t_dead, t_gate_delay, n_phases.
 
     leg.LOW_POS = 1; leg.LOW_NEG = 2; leg.HIGH_POS = 3; leg.HIGH_NEG = 4; leg.IDLE = 5;
-    leg.src_lv = double(bus_sides(p) == "LV");
-    leg.gating = struct('Boost', "Low", 'Buck', "High", 'Bidirectional', "Complementary").(p.converter);
+    leg.LOW = 1; leg.HIGH = 2; leg.COMP = 3;
+    g = gssam_leg(p);
+    leg.src_lv = g.src_lv;
+    leg.i_dir = g.i_dir;
+    leg.u_low = g.u_low;
+    leg.gating = struct('Boost', 1, 'Buck', 2, 'Bidirectional', 3).(p.converter);
 
     % v_node = a*i + b*V_HV + c*VD  per state
     a = [p.R_closed, p.R_open, p.R_open, p.R_closed, 0];
@@ -41,5 +48,15 @@ function leg = dcm_leg(p)
     end
     leg.VL = VL;                            % IDLE row stays zero
     leg.IC = IC;
+    leg.on_hv = b(:);
     leg.C = load_capacitance(p);
+    leg.T = p.T;
+    leg.L = p.L;
+    leg.R_load = p.R_load;
+    leg.V_src = source_voltage(p);
+    leg.VD = p.VD;
+    leg.t_dead = 0;                         % only the complementary gates have one
+    if isfield(p, 't_dead'), leg.t_dead = p.t_dead; end
+    leg.t_gate_delay = p.t_gate_delay;
+    leg.n_phases = p.n_phases;
 end

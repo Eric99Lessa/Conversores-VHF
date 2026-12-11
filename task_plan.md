@@ -224,14 +224,18 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [x] 12.4 Validate the exact model against Simscape (cases at R_load <= 5 Ohm, 12 V)
 - [x] 12.5 Study: errors and cost of each model per case; results/ + figures
 - [x] 12.6 Page `Matlab/dcm/docs/index.html` (articles, method, results), links, README
-- [ ] #28 User decision: port the interval indicators + "edge" predictor into `gssam_matrices` (fixes #1, #2; one
-  expm per step). Learnings: `Matlab/dcm/LEARNINGS.md`
+- [x] 12.7 Ported into interleaved_3ph_converter (user, 2026-12-10): plants `PWL` and `GSSAM_DCM` of simulate_converter;
+  standalone dcm_exact / dcm_harmonic / dcm_reference deleted, run_dcm_study through simulate_converter (rerun 2026-12-10)
+- [ ] #28 User decision: GSSAM_DCM ("edge") as the default GSSAM in place of GSSAM_expint (fixes #1, #2; one
+  1.4-12x GSSAM_expint run time, PWL 1.2-1.7x and exact; dead time in the plant). Learnings: `Matlab/dcm/LEARNINGS.md`
 - [ ] #29 User decision: per-phase dead-time compensation sign makes the Bidirectional (HV, 5 Ohm, d 0.383) bistable;
   common sign or deadband around zero (controller convention; with #18, #19)
 - [ ] #30 Exact model pre-step period-mean error 21-25 mA (boost, Bidirectional LV; waveform 0.05 mA): not investigated
 - [ ] #31 DCM study only with ideal DC source + resistor: generator, variac, ZIP load not covered
-- [ ] #32 "average" predictor in the Bidirectional is 30-50x slower (bisection per prediction): closed form or "edge" only
-- **Status:** study done 2026-12-10 (results/20261209_233748); #28-#32 open (#28, #29 await the user)
+- [x] 12.8 Speed-up (2026-12-11): both plants compiled, GSSAM_DCM per-phase rebuild + Taylor / cached propagators; PWL
+  1.2-1.7x GSSAM_expint, GSSAM_DCM 12 edge 1.4-12x (results/benchmark_20261211_001928)
+- [ ] #32 "average" predictor in the Bidirectional HV 5 Ohm still 12 s per 0.1 s (was 30-50x "edge"; now 2.6x): closed form or "edge" only
+- **Status:** study done 2026-12-10 (results/20261209_233748; through the plants PWL / GSSAM_DCM: results/20261210_185227); sped up and rerun 2026-12-11 (results/20261211_000813, order 12 only; order choice a later study); #28-#32 open (#28, #29 await the user)
 
 ### Phase 13: Bench telemetry at 1 kHz (user, 2026-12-10; implemented, not run on the ESP32s)
 

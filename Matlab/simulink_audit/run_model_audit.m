@@ -108,6 +108,13 @@ cfg(end+1, :) = {"GSSAM_expint, Bidirectional (source HV), open loop", simulate_
 p = converter_params("Boost");
 cfg(end+1, :) = {"GSSAM_expint, Boost, PI", simulate_converter(p, Plant="GSSAM_expint", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
+cfg(end+1, :) = {"PWL, Boost, PI", simulate_converter(p, Plant="PWL", SimulationInputOnly=true, ...
+    Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
+cfg(end+1, :) = {"GSSAM_DCM, Boost, PI", simulate_converter(p, Plant="GSSAM_DCM", SimulationInputOnly=true, ...
+    Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
+p = converter_params("Bidirectional", LV="Resistor", HV="DC");
+cfg(end+1, :) = {"PWL, Bidirectional (source HV), open loop", simulate_converter(p, Plant="PWL", SimulationInputOnly=true)};
+cfg(end+1, :) = {"GSSAM_DCM, Bidirectional (source HV), open loop", simulate_converter(p, Plant="GSSAM_DCM", SimulationInputOnly=true)};
 t = table(string.empty(0, 1), string.empty(0, 1), string.empty(0, 1), 'VariableNames', ["Rule", "Path", "Detail"]);
 for i = 1:size(cfg, 1)
     evalc('r = audit_simulink_model("interleaved_3ph_converter", SimulationInput=cfg{i, 2});');

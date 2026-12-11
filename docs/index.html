@@ -505,6 +505,13 @@
         <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td><span lang="en">generalized state-space averaged model
           (harmonics up to an order, ode45 or exact step T/3); the default, order 12</span><span lang="pt-BR">modelo médio
           generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); o padrão, ordem 12</span></td></tr>
+        <tr><td><code>"PWL"</code></td><td><span lang="en">exact event-driven switched model: piecewise-linear circuit, zero-current (DCM)
+          and dead-time intervals, matrix exponentials between the events; Simscape's waveform at 1.2-1.7 times the default GSSAM's run time</span><span lang="pt-BR">modelo
+          chaveado exato por eventos: circuito linear por partes, intervalos de corrente nula (DCM) e de tempo morto, exponenciais
+          de matriz entre os eventos; a forma de onda do Simscape em 1,2-1,7 vez o tempo de execução do GSSAM padrão</span> (<a href="../Matlab/dcm/docs/index.html">DCM</a>)</td></tr>
+        <tr><td><code>"GSSAM_DCM"</code></td><td><span lang="en">the GSSAM with one indicator function per conduction interval:
+          DCM and dead time, A rebuilt from the state every T/3 (1.4-12 times the default GSSAM's run time)</span><span lang="pt-BR">o GSSAM com uma função indicadora por
+          intervalo de condução: DCM e tempo morto, A reconstruída a partir do estado a cada T/3 (1,4-12 vezes o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/dcm/docs/index.html">DCM</a>)</td></tr>
         <tr><td><code>"CasADi"</code></td><td><span lang="en">the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink</span>
           <span lang="pt-BR">o controlador do firmware em um laço MATLAB sobre o modelo médio (CVODES), sem Simulink</span></td></tr>
       </table>
