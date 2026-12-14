@@ -606,3 +606,42 @@ appended at the end, oldest first.
   11 min), benchmark results/benchmark_20261211_001928: per 0.1 s GSSAM_expint 0.47-0.49 s, PWL 0.59-0.81 s (was
   4-6 s), GSSAM_DCM 12 edge 0.68-5.5 s (was 26-57 s). DCM page (section 7, tables, cost, conclusion 6, files),
   dcm/README, LEARNINGS, skill, findings.md updated; page rendered EN light / PT dark. run_model_audit: 17 loop configurations clean (PWL, GSSAM_DCM included), model_check healthy, runChecks 11/11.
+- 2026-12-11: DCM page section 3 (PWL) rewritten as a derivation (user: more didactic): state with the appended 1, phase
+  rows from (a_s, b_s, c_s), capacitor row, worked buck-DCM matrix, exact step, Newton crossing, state changes, gate
+  schedule, outputs; sketch of one buck period with its events; callouts (affine -> linear, code map, expm_small,
+  what "exact" means). Removed the stale Van Loan period-integral text (page and LEARNINGS). Later steps renumbered;
+  rendered EN light / PT dark. Last commit message fixed (blank line after the subject), force-pushed as 6e09aaf.
+- 2026-12-11 / 12-13: PWL plant with the AC sources (Plant / PWL / Source bus / Circuits: the GSSAM's source-side circuit
+  driven by the PWL samples, V_src its average over each T/3 held for the next; `pwl_step` takes `s.V_src`):
+  `dcm/run_pwl_sources` (open loop, 5 Ohm, duty staircase 0.3 -> 0.7 -> 0.3, 0.71 s; results/pwl_sources_20261211_074003).
+  Period-mean IL error RMS: DC 0.08 / 0.0007 mA (boost / buck), generator 5.9 mA (boost, Bidirectional LV), variac 239 mA
+  (426 mA at d = 0.7, growing with the duty). PWL 68-87 s with an AC source (the side circuit's ode23t), Simscape 754-2476 s.
+  DCM page: results subsection #pwl-sources (EN / PT, rendered light / dark); figures redrawn (the last panel showed the
+  last hold, not the d = 0.7 one). run_model_audit: + "PWL, Boost, generator (LV)", 18 loop configurations clean; open: 2
+  line crossings in Plant/PWL (layout after the method is accepted), rectifier_test literal.
+- 2026-12-13: Shared Simscape / SPS run cache (user: avoid unnecessary Simscape and SPS runs): `simulate_converter`
+  saves every Simscape / SPS run in `Matlab/reference_runs/` (git-ignored) and loads it for the same key
+  (`simulink/run_cache.m`: p without the GSSAM-only fields, open loop also without the ADC noise; plant and the
+  options that change the result; MD5 of the subsystem files, dictionaries and, closed loop only, the controller code).
+  Options `Cache` (default true), `Refresh`. dcm/run_dcm_study, run_pwl_sources, benchmark_dcm_plants and
+  gssam/tools/switching_reference call simulate_converter directly (their own caches removed). Imported the 12
+  usable old runs (dcm/reference; the 4 of gssam/reference were of an old p format that no current call matched);
+  every DCM and PWL-sources case and the GSSAM study's p hit. Old folders left on disk (dcm/reference 900 MB).
+  run_model_audit and runChecks 11/11.
+- 2026-12-13: DCM plants take every circuit of the CCM plants. GSSAM_DCM: side circuits (generator, variac, ZIP) and
+  LoadCurrent through the GSSAM's Inputs u (`simulate_converter`: steady state at the start voltage with the resistor,
+  then `leg.R_load = Inf`, I_load from u). PWL: a current load (`s.I_load` = u(3), `pwl_p.current_load`, R_load Inf)
+  for ZIP (the load-side circuit's average over each T/3, held) and LoadCurrent; with a resistor the PWL keeps it
+  (Boost / Buck PWL runs identical before / after). `dcm/run_dcm_sources` (was run_pwl_sources: both plants, + ZIP case;
+  results/dcm_sources_20261213; old PWL runs converted). Worst hold IL error PWL / GSSAM_DCM (mA): DC 0.21 / 22,
+  generator 5.4 / 9.7, variac 426 / 420 (same in both: the shared held V_src, #49), ZIP 0.95 / 286 (GSSAM_DCM on the
+  falling duties, near zero current, not verified). DCM page: section "AC sources and the ZIP load", scope callout, step 7,
+  files; rendered EN light / PT dark. gssam/benchmark_plants: + PWL, GSSAM_DCM (LoadCurrent), not run yet.
+- 2026-12-13: old caches dcm/reference/ (900 MB) and gssam/reference/ deleted (user); mentions removed (.gitignore,
+  gssam README / page / run_gssam_study, saved_runs).
+- 2026-12-13: gssam/benchmark_plants with PWL and GSSAM_DCM (LoadCurrent), on battery (results/benchmarks/20261213_231643;
+  Simscape and SPS from run_cache). Execution: Simscape 35.4 s (saved run), SPS 11.3, ode45 12 9.66, PWL 0.63, GSSAM_DCM 0.73,
+  exact step 12 0.47 s. DC error IL: PWL 46 mA, GSSAM_DCM 54 mA, GSSAM 0.26 A; final ripple IL / V_LV: PWL 0.37 / 1.58 %,
+  GSSAM_DCM 0.39 / 1.59 %, GSSAM 12 0.26 / 0.64 % (DCM plants' larger ripple error not checked). Fix: gssam_windows log margin
+  T (was T/2): the exact step's logger started the final window one step late (ripple error 1e5 % in the first run).
+  GSSAM page / README benchmark table and figure updated; page rendered PT dark.

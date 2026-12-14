@@ -33,7 +33,7 @@
       cada conversor, e o compara com o modelo chaveado (Simscape) para saber quantos harmônicos são necessários.</p>
     <div class="stats">
       <div><b>0.26 %</b><span lang="en">inductor-current ripple error at order 12</span><span lang="pt-BR">erro na ondulação da corrente do indutor na ordem 12</span></div>
-      <div><b>≈ 210×</b><span lang="en">faster than Simscape (exact step, order 12)</span><span lang="pt-BR">mais rápido que o Simscape (passo exato, ordem 12)</span></div>
+      <div><b>75–210×</b><span lang="en">faster than Simscape (exact step, order 12; benchmarks of 2026-12-13 and 12-02)</span><span lang="pt-BR">mais rápido que o Simscape (passo exato, ordem 12; comparações de 2026-12-13 e 12-02)</span></div>
       <div><b>100</b><span lang="en">states at order 12 (3 currents + 1 voltage, 25 each)</span><span lang="pt-BR">estados na ordem 12 (3 correntes + 1 tensão, 25 cada)</span></div>
       <div><b><span lang="en">default</span><span lang="pt-BR">padrão</span></b><span lang="en">plant of every simulation (<code>GSSAM_expint</code>)</span><span lang="pt-BR">planta de toda simulação (<code>GSSAM_expint</code>)</span></div>
     </div>
@@ -809,33 +809,45 @@
   </div></div>
 
   <!-- benchmark -->
-  <h3 id="benchmark"><span lang="en">Plant benchmark</span><span lang="pt-BR">Comparação de plantas</span> <span class="tag">2026-12-02 · <code>benchmark_plants.m</code></span></h3>
+  <h3 id="benchmark"><span lang="en">Plant benchmark</span><span lang="pt-BR">Comparação de plantas</span> <span class="tag">2026-12-13 · <code>benchmark_plants.m</code></span></h3>
   <div>
     <div class="card">
       <p style="margin-top:0" lang="en">Every Plant variant on the study case (Bidir. source HV, 80 µH, measured load current, step
-        0.383 → 0.617), 0.1 s simulated, one after the other in a fresh MATLAB session. Errors against Simscape: DC error RMS over
+        0.383 → 0.617), 0.1 s simulated, one after the other in one MATLAB session, on battery. The DCM plants (PWL, GSSAM_DCM,
+        <a href="../../dcm/docs/index.html">DCM page</a>) get the measured load current too. Errors against Simscape: DC error RMS over
         the whole run, ripple error RMS in the final window. (Not CasADi: averaged, no ripple to compare.)</p>
       <p style="margin-top:0" lang="pt-BR">Todas as variantes de Plant no caso do estudo (Bidir. fonte HV, 80 µH, corrente de carga
-        medida, degrau 0,383 → 0,617), 0,1 s simulado, uma após a outra em uma sessão nova do MATLAB. Erros contra o Simscape: erro
+        medida, degrau 0,383 → 0,617), 0,1 s simulado, uma após a outra em uma sessão do MATLAB, na bateria. As plantas DCM (PWL,
+        GSSAM_DCM, <a href="../../dcm/docs/index.html">página do DCM</a>) também recebem a corrente de carga medida. Erros contra o Simscape: erro
         CC RMS na simulação toda, erro da ondulação RMS na janela final. (Sem o CasADi: médio, sem ondulação para comparar.)</p>
       <table>
         <tr><th>Plant</th><th class="num"><span lang="en">States</span><span lang="pt-BR">Estados</span></th><th class="num"><span lang="en">Compile</span><span lang="pt-BR">Compilação</span> [s]</th>
             <th class="num"><span lang="en">Execution</span><span lang="pt-BR">Execução</span> [s]</th><th class="num">Total [s]</th>
             <th class="num"><span lang="en">DC err</span><span lang="pt-BR">Erro CC</span> I<sub>L</sub> [A]</th><th class="num"><span lang="en">DC err</span><span lang="pt-BR">Erro CC</span> V<sub>LV</sub> <span style="text-transform:none">[mV]</span></th>
             <th class="num"><span lang="en">Ripple</span><span lang="pt-BR">Ondul.</span> I<sub>L</sub></th><th class="num"><span lang="en">Ripple</span><span lang="pt-BR">Ondul.</span> V<sub>LV</sub></th></tr>
-        <tr><td><span lang="en">Simscape (reference)</span><span lang="pt-BR">Simscape (referência)</span></td><td class="num">–</td><td class="num">120.0</td><td class="num">21.7</td><td class="num">143.6</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td></tr>
-        <tr><td>SPS</td><td class="num">–</td><td class="num">8.0</td><td class="num">9.6</td><td class="num">18.3</td><td class="num">0.039</td><td class="num">6.3</td><td class="num">0.00004 %</td><td class="num">0.042 %</td></tr>
-        <tr><td>GSSAM ode45, <span lang="en">order</span><span lang="pt-BR">ordem</span> 3</td><td class="num">28</td><td class="num">4.0</td><td class="num">1.39</td><td class="num">5.9</td><td class="num">0.261</td><td class="num">47.9</td><td class="num">2.25 %</td><td class="num">10.1 %</td></tr>
-        <tr><td>GSSAM ode45, <span lang="en">order</span><span lang="pt-BR">ordem</span> 12</td><td class="num">100</td><td class="num">3.3</td><td class="num">10.0</td><td class="num">14.2</td><td class="num">0.261</td><td class="num">47.9</td><td class="num">0.27 %</td><td class="num">0.60 %</td></tr>
-        <tr><td>GSSAM <span lang="en">exact step</span><span lang="pt-BR">passo exato</span> (T/3), <span lang="en">order</span><span lang="pt-BR">ordem</span> 3</td><td class="num">28</td><td class="num">3.2</td><td class="num">0.065</td><td class="num">3.5</td><td class="num">0.261</td><td class="num">47.9</td><td class="num">2.17 %</td><td class="num">7.66 %</td></tr>
-        <tr class="best"><td><b>GSSAM <span lang="en">exact step</span><span lang="pt-BR">passo exato</span> (T/3), <span lang="en">order</span><span lang="pt-BR">ordem</span> 12</b></td><td class="num">100</td><td class="num">1.7</td><td class="num"><b>0.102</b></td><td class="num"><b>2.6</b></td><td class="num">0.261</td><td class="num">47.9</td><td class="num">0.26 %</td><td class="num">0.64 %</td></tr>
+        <tr><td><span lang="en">Simscape (reference)</span><span lang="pt-BR">Simscape (referência)</span>¹</td><td class="num">–</td><td class="num">12.8</td><td class="num">35.4</td><td class="num">48.4</td><td class="num">–</td><td class="num">–</td><td class="num">–</td><td class="num">–</td></tr>
+        <tr><td>SPS</td><td class="num">–</td><td class="num">101.3</td><td class="num">11.3</td><td class="num">113.9</td><td class="num">0.039</td><td class="num">6.3</td><td class="num">0.00003 %</td><td class="num">0.040 %</td></tr>
+        <tr><td>PWL (<span lang="en">exact switched, DCM</span><span lang="pt-BR">chaveado exato, DCM</span>)</td><td class="num">–</td><td class="num">1.0</td><td class="num">0.63</td><td class="num">2.4</td><td class="num">0.046</td><td class="num">6.8</td><td class="num">0.37 %</td><td class="num">1.58 %</td></tr>
+        <tr><td>GSSAM ode45, <span lang="en">order</span><span lang="pt-BR">ordem</span> 3</td><td class="num">28</td><td class="num">1.7</td><td class="num">2.14</td><td class="num">4.4</td><td class="num">0.261</td><td class="num">47.9</td><td class="num">2.17 %</td><td class="num">7.71 %</td></tr>
+        <tr><td>GSSAM ode45, <span lang="en">order</span><span lang="pt-BR">ordem</span> 12</td><td class="num">100</td><td class="num">1.3</td><td class="num">9.66</td><td class="num">11.4</td><td class="num">0.261</td><td class="num">47.9</td><td class="num">0.27 %</td><td class="num">0.58 %</td></tr>
+        <tr><td>GSSAM <span lang="en">exact step</span><span lang="pt-BR">passo exato</span> (T/3), <span lang="en">order</span><span lang="pt-BR">ordem</span> 3</td><td class="num">28</td><td class="num">1.0</td><td class="num">0.42</td><td class="num">1.8</td><td class="num">0.261</td><td class="num">47.6</td><td class="num">2.17 %</td><td class="num">7.66 %</td></tr>
+        <tr class="best"><td><b>GSSAM <span lang="en">exact step</span><span lang="pt-BR">passo exato</span> (T/3), <span lang="en">order</span><span lang="pt-BR">ordem</span> 12</b></td><td class="num">100</td><td class="num">1.0</td><td class="num"><b>0.47</b></td><td class="num"><b>1.8</b></td><td class="num">0.261</td><td class="num">47.6</td><td class="num">0.26 %</td><td class="num">0.64 %</td></tr>
+        <tr><td>GSSAM_DCM, <span lang="en">order</span><span lang="pt-BR">ordem</span> 12, "edge"</td><td class="num">100</td><td class="num">1.2</td><td class="num">0.73</td><td class="num">2.4</td><td class="num">0.054</td><td class="num">7.8</td><td class="num">0.39 %</td><td class="num">1.59 %</td></tr>
       </table>
-      <p class="muted" style="margin:10px 0 0"><span lang="en">Simscape's compile is the first of the session, so execution is the fairer
-        comparison: SPS 2.3×, exact step order 12 ≈ 210×, ode45 order 12 2.2× faster than Simscape. ode45 vs exact step: the same at
-        order 12, worse at order 3 (10.1 % / 7.7 %), 100× slower. <code>results/benchmarks/20261202_174126</code>.</span>
-        <span lang="pt-BR">A compilação do Simscape é a primeira da sessão, então a execução é a comparação mais justa: SPS 2,3×,
-        passo exato ordem 12 ≈ 210×, ode45 ordem 12 2,2× mais rápido que o Simscape. ode45 vs passo exato: igual na ordem 12, pior
-        na ordem 3 (10,1 % / 7,7 %), 100× mais lento. <code>results/benchmarks/20261202_174126</code>.</span></p>
+      <p class="muted" style="margin:10px 0 0"><span lang="en">¹ Simscape and SPS: their saved runs (<code>run_cache</code>; Simscape
+        from 2026-12-09), so their times are those runs'; the other compiles are a warm session (the Controller already built), so
+        execution is the fair comparison: SPS 3.1×, GSSAM exact step order 12 75×, PWL 56×, GSSAM_DCM 48×, ode45 order 12 3.7× faster
+        than Simscape. PWL and GSSAM_DCM model the dead time and the zero-current intervals: their DC error is 5× smaller than the
+        GSSAM's (46 / 54 mA against 0.26 A); their ripple error (0.4 % / 1.6 %) is larger than the GSSAM's order 12 (0.26 % / 0.64 %),
+        cause not checked (PWL is exact between its T/30 samples, so the comparison's sampling is a suspect).
+        <code>results/benchmarks/20261213_231643</code> (the 2026-12-02 run: Simscape 21.7 s, GSSAM exact step order 12 0.10 s).</span>
+        <span lang="pt-BR">¹ Simscape e SPS: as suas simulações guardadas (<code>run_cache</code>; Simscape de 2026-12-09), então os seus
+        tempos são os delas; as outras compilações são de uma sessão já aquecida (o Controller já compilado), então a execução é a
+        comparação justa: SPS 3,1×, GSSAM passo exato ordem 12 75×, PWL 56×, GSSAM_DCM 48×, ode45 ordem 12 3,7× mais rápidos que o
+        Simscape. PWL e GSSAM_DCM modelam o tempo morto e os intervalos de corrente zero: o seu erro CC é 5× menor que o do GSSAM
+        (46 / 54 mA contra 0,26 A); o seu erro de ondulação (0,4 % / 1,6 %) é maior que o do GSSAM de ordem 12 (0,26 % / 0,64 %), causa
+        não verificada (o PWL é exato entre as suas amostras a cada T/30, então a amostragem da comparação é suspeita).
+        <code>results/benchmarks/20261213_231643</code> (a rodada de 2026-12-02: Simscape 21,7 s, GSSAM passo exato ordem 12 0,10 s).</span></p>
     </div>
     <div class="split" style="margin-top:14px">
       <figure><img src="img/benchmark.png" alt="Plant benchmark: run time and accuracy"><figcaption><span lang="en">Left: compile and execution time of each plant. Right: final-window ripple error against Simscape.</span><span lang="pt-BR">Esquerda: tempo de compilação e de execução de cada planta. Direita: erro da ondulação na janela final contra o Simscape.</span></figcaption></figure>
@@ -1053,12 +1065,12 @@ run_gssam_study</code></pre>
       <tr><td><code>symbolic/</code></td><td><span lang="en">symbolic derivation: <code>interleavedConverterModel</code>, <code>approxPWM</code> (step 2), <code>approxSystemFourier</code> (step 3); <code>build_symbolic_gssam</code> writes one order as <code>gssam_ss.m</code>, the reference of <code>tools/test_gssam_matrices</code></span>
         <span lang="pt-BR">dedução simbólica: <code>interleavedConverterModel</code>, <code>approxPWM</code> (passo 2), <code>approxSystemFourier</code> (passo 3); <code>build_symbolic_gssam</code> escreve uma ordem como <code>gssam_ss.m</code>, a referência de <code>tools/test_gssam_matrices</code></span></td></tr>
       <tr><td><code>../simulink/simulate_converter.m</code></td><td><span lang="en">one run of the converter model with any plant from periodic steady state</span><span lang="pt-BR">uma simulação do modelo do conversor com qualquer planta a partir do regime periódico</span></td></tr>
-      <tr><td><code>tools/switching_reference.m</code></td><td><span lang="en">switching (Simscape) run with nominal components, cached in <code>reference/</code></span><span lang="pt-BR">simulação chaveada (Simscape) com componentes nominais, guardada em <code>reference/</code></span></td></tr>
+      <tr><td><code>tools/switching_reference.m</code></td><td><span lang="en">switching (Simscape) run with nominal components, saved by <code>simulate_converter</code> in <code>Matlab/reference_runs/</code> (<code>run_cache</code>)</span><span lang="pt-BR">simulação chaveada (Simscape) com componentes nominais, guardada pelo <code>simulate_converter</code> em <code>Matlab/reference_runs/</code> (<code>run_cache</code>)</span></td></tr>
       <tr><td><code>benchmark_plants.m</code></td><td><span lang="en">run time and accuracy of every Plant variant, in <code>results/benchmarks/</code></span><span lang="pt-BR">tempo e precisão de cada variante de Plant, em <code>results/benchmarks/</code></span></td></tr>
       <tr><td><code>tools/compare_gssam.m</code>, <code>plot_gssam_comparison.m</code>, <code>replot_gssam_study.m</code>, <code>gssam_ops.m</code>, <code>gssam_order_gain.m</code></td><td><span lang="en">error metrics, choice of the order, figures</span><span lang="pt-BR">métricas de erro, escolha da ordem, figuras</span></td></tr>
       <tr><td><code>tools/gssam_windows.m</code>, <code>tools/saved_runs.m</code></td><td><span lang="en">comparison windows, run cache</span><span lang="pt-BR">janelas de comparação, cache de simulações</span></td></tr>
       <tr><td><code>tools/test_gssam_matrices.m</code></td><td><span lang="en">checks <code>gssam_matrices</code> against the symbolic model</span><span lang="pt-BR">verifica <code>gssam_matrices</code> contra o modelo simbólico</span></td></tr>
-      <tr><td><code>symbolic/generated/</code>, <code>results/</code>, <code>reference/</code></td><td><span lang="en">generated models, studies and switching runs (not tracked by git)</span><span lang="pt-BR">modelos gerados, estudos e simulações chaveadas (fora do git)</span></td></tr>
+      <tr><td><code>symbolic/generated/</code>, <code>results/</code></td><td><span lang="en">generated models and studies (not tracked by git; switching runs: <code>Matlab/reference_runs/</code>)</span><span lang="pt-BR">modelos gerados e estudos (fora do git; simulações chaveadas: <code>Matlab/reference_runs/</code>)</span></td></tr>
     </table>
   </div>
 </section>
@@ -1119,8 +1131,8 @@ run_gssam_study</code></pre>
 </main>
 </div>
 
-<footer><span lang="en">GSSAM · figures copied to <code>docs/img/</code> from <code>results/studies/*/20261202_19{4415,4507,4816}</code> and <code>results/benchmarks/20261202_174126</code></span>
-  <span lang="pt-BR">GSSAM · figuras copiadas para <code>docs/img/</code> de <code>results/studies/*/20261202_19{4415,4507,4816}</code> e <code>results/benchmarks/20261202_174126</code></span></footer>
+<footer><span lang="en">GSSAM · figures copied to <code>docs/img/</code> from <code>results/studies/*/20261202_19{4415,4507,4816}</code> and <code>results/benchmarks/20261213_231643</code></span>
+  <span lang="pt-BR">GSSAM · figuras copiadas para <code>docs/img/</code> de <code>results/studies/*/20261202_19{4415,4507,4816}</code> e <code>results/benchmarks/20261213_231643</code></span></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
 

@@ -17,7 +17,7 @@ ports it to the project's GSSAM or extends it. Open work: `task_plan.md` Phase 1
 
 ## Modelling
 - An exact event-driven switched model is cheap for this circuit: 5 states, a few events per period,
-  5×5 exponentials (Van Loan for the period integrals). 1-3 s per 0.1 s interpreted, 0.6-0.8 s compiled (2026-12-11), within 0.4 mA of Simscape.
+  5×5 exponentials (outputs sampled every T/30; period means from the samples). 1-3 s per 0.1 s interpreted, 0.6-0.8 s compiled (2026-12-11), within 0.4 mA of Simscape.
   It is the better reference for model studies than Simscape (minutes, compile included).
 - The GSSAM generalizes to DCM by replacing the PWM signal by one indicator function per conduction
   interval (Q0 = δ/T, Qk = e^{-jkωα}(1 - e^{-jkωδ})/(j2πk)); idle intervals drop out. The states

@@ -16,8 +16,10 @@ function [s, Y] = pwl_step(s, t, D_bot, D_top, pwl_p)
 %   bracket on the exact solution). At a crossing with no gate the current stays at zero (DCM);
 %   with a gate it continues through the other device of that leg. Dead time: the diode of the
 %   current's sign conducts, and a current that reaches zero inside it stays there until the next
-%   turn-on. Bus voltages: the source one is leg.V_src, the load one the state (resistor
-%   leg.R_load). Validated against Simscape in the DCM study (Matlab/dcm/docs).
+%   turn-on. Bus voltages: the source one is s.V_src (pwl_state: leg.V_src; the block sets it from
+%   its input every call), the load one the state (resistor
+%   leg.R_load, plus the current s.I_load: pwl_state: leg.I_load0; the block sets it every call with
+%   leg.current_load). Validated against Simscape in the DCM study (Matlab/dcm/docs).
 
     leg = pwl_p;
     n = leg.n_phases;
@@ -53,7 +55,7 @@ function s = advance(s, t1, d, leg)
         for k = 1:n
             [st(k), s] = conduction(s, k, leg);
         end
-        A = interval_matrix(st, leg);
+        A = interval_matrix(st, s.V_src, s.I_load, leg);
         z1 = expm_small(A*dt)*s.z;
         % zero crossings: the first one ends the interval
         tc = dt;  kc = 0;
@@ -100,11 +102,11 @@ function [y, s] = meas(s, leg)
         [c, s] = conduction(s, k, leg);
         on_hv(k) = leg.on_hv(c);
     end
-    I_load = V_load/leg.R_load;
+    I_load = V_load/leg.R_load + s.I_load;
     if leg.src_lv
-        V_LV = leg.V_src;  V_HV = V_load;  I_LV = -sum(IL);  I_HV = I_load;
+        V_LV = s.V_src;  V_HV = V_load;  I_LV = -sum(IL);  I_HV = I_load;
     else
-        V_LV = V_load;  V_HV = leg.V_src;  I_LV = I_load;  I_HV = sum(on_hv.*IL);
+        V_LV = V_load;  V_HV = s.V_src;  I_LV = I_load;  I_HV = sum(on_hv.*IL);
     end
     y = [IL; V_LV; V_HV; I_LV; I_HV];
 end
@@ -123,7 +125,7 @@ end
 function [c, s] = conduction(s, k, leg)
     n = leg.n_phases;
     V_load = s.z(n + 1);
-    if leg.src_lv, V_LV = leg.V_src; V_HV = V_load; else, V_LV = V_load; V_HV = leg.V_src; end
+    if leg.src_lv, V_LV = s.V_src; V_HV = V_load; else, V_LV = V_load; V_HV = s.V_src; end
     g = gate_of(s, k, s.t + 1e-12*leg.T);
     i = s.z(k);
     if s.idle(k) && g == 0
@@ -146,7 +148,7 @@ function [c, s] = conduction(s, k, leg)
     if c == leg.IDLE, s.idle(k) = true; end
 end
 
-function A = interval_matrix(st, leg)
+function A = interval_matrix(st, V_src, I_load, leg)
     n = leg.n_phases;
     A = zeros(n + 2);
     iv = n + 1;
@@ -154,10 +156,11 @@ function A = interval_matrix(st, leg)
         r = leg.VL(st(k), :);
         A(k, k) = r(1)/leg.L;
         A(k, iv) = r(2)/leg.L;
-        A(k, n + 2) = (r(3)*leg.V_src + r(4)*leg.VD)/leg.L;
+        A(k, n + 2) = (r(3)*V_src + r(4)*leg.VD)/leg.L;
         A(iv, k) = leg.IC(st(k))/leg.C;
     end
     A(iv, iv) = -1/(leg.R_load*leg.C);
+    A(iv, n + 2) = -I_load/leg.C;           % current load (0 with the resistor alone)
 end
 
 function tau = crossing_time(A, z0, zk_end, h, k)

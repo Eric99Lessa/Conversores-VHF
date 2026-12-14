@@ -465,6 +465,27 @@ Changes made for cases nobody runs yet: check them the first time the case is us
   5 ms GSSAM_expint run and the loop checks (Simscape, SPS, GSSAM_expint). Not run: Simscape, SPS,
   CasADi plants; Variac on HV; closed loop. `p.rpm` / `p.variac_ratio` now from the source side's
   voltage (V_HV with the source on HV).
+  First Simscape run (2026-12-11, `dcm/run_pwl_sources`, Buck, generator on HV at 43.9 V, 5 Ohm on LV,
+  d0 = 0.3, open loop): stops at t = 4.92 us with 1000 consecutive zero crossings of
+  Plant/Simscape/Half bridge 3ph/High U (IGBT), also with V_src_start 10 and 20 mV higher. Cause not
+  checked; the case is left out of the PWL comparison.
+- 2026-12-11, PWL plant with a source circuit (Plant / PWL / Source bus / Circuits): tested on Boost
+  (generator, variac) and Bidirectional (generator) with the source on LV, open loop, SideSolver
+  "Variable". Not run: AC source on HV (no Simscape reference, above), SideSolver "Fixed", closed loop,
+  `p.src_op` / `SourceOperatingPoint` with PWL (paths added in `source_op_roots`), SideCircuits=true
+  with the DC source.
+  Result (#49, open): against Simscape the PWL is exact with the DC source (< 0.25 mA), 3-5 mA with the generator,
+  105-426 mA with the variac (growing with the duty, 1 % of the 44.6 A peak at d = 0.7). Suspect: V_src held over
+  T/3 (the variac's bus moves the most within a step). Not checked.
+- 2026-12-13, GSSAM_DCM with the side circuits / LoadCurrent and PWL with a current load (ZIP, LoadCurrent):
+  tested open loop on the dcm_sources cases (Boost DC / generator / variac / ZIP, Buck DC, Bidirectional LV
+  generator); LoadCurrent only in a 10 ms PWL check (2 A constant: I_load follows), the GSSAM benchmark with
+  LoadCurrent not run yet (#52). Not run: AC source or ZIP on LV (buck), closed
+  loop, SideSolver "Fixed", GSSAM_DCM order 0 / "average" with circuits. GSSAM_DCM with LoadCurrent starts
+  at the resistor's steady state (not at the measured current's).
+- 2026-12-13, run cache (simulink/run_cache.m): the key does not see the top model, simulate_converter or,
+  in open loop, the controller code (Refresh=true after changing them). Closed-loop runs and SPS runs not
+  saved or reloaded yet (only open-loop Simscape tested).
 - 2026-12-05, `current_control_test.m`: only CasADi short runs tested. Not run: the control-page
   tests with `docs = true` (GSSAM_expint, figure names), Simscape / SPS (compact_result), "ModelFree".
 - 2026-12-05, observer experiments read their data from `observers/observer_dataset.m` (Simscape Boost run,

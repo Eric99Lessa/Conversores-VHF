@@ -39,7 +39,7 @@ Chrome): `docs/README.md`.
 Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - One test model, `Matlab/simulink/interleaved_3ph_converter.slx`; every simulation goes through
   `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" (default) |
-  "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/dcm/`): DCM and dead time, DC source + resistor only so far.
+  "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/dcm/`): DCM and dead time, every source / load circuit and LoadCurrent, as the GSSAM.
 - Dead time only in the plants that model it (Simscape, SPS, PWL, GSSAM_DCM; the Controller then compensates).
   GSSAM / GSSAM_expint have none on purpose: their T/3 instants are the only switching and duty events.
   Adding it there changes every GSSAM result and study: ask first (user, 2026-12-10).
@@ -48,6 +48,9 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   one source (`source_circuits`: "DC", "Generator", "Variac") and one load ("Resistor", "ZIP"). The
   source side sets the power flow (`converter_mode(p).flow`): Boost needs it on LV, Buck on HV,
   Bidirectional either (source on HV: simulation only). Names: `run_name(p)`.
+- Simscape / SPS runs are saved and reused by `simulate_converter` (`simulink/run_cache.m`, `Matlab/reference_runs/`):
+  studies call it directly, no own caches. `Refresh=true` after changing the Simscape / SPS variants inside the
+  top model, `simulate_converter` or the Controller's open-loop path (not in the key).
 - Bus quantities by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`bus_sides`).
 - Duty `p.d0` = the switched IGBT's: low IGBT in Boost and Bidirectional (d_top = 1 - d; the firmware's
   complementary duty_cmd is d_top, `control_task` converts), high IGBT in Buck. Tests are profiles:

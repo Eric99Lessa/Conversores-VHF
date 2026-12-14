@@ -28,8 +28,9 @@ function res = simulate_converter(p, options)
 %                     integrated by CasADi (CVODES) with the duty held (see casadi_run below)
 %   All but CasADi are the Plant variants of simulink/interleaved_3ph_converter.slx (GSSAM,
 %   GSSAM_expint and GSSAM_DCM share the GSSAM variant: State update ode45 / Exact step / DCM step).
-%   Only the DC source and the resistor for PWL and GSSAM_DCM so far (side circuits, LoadCurrent:
-%   an error). Dead time: modelled by Simscape, SPS, PWL and GSSAM_DCM (the Controller then runs
+%   GSSAM_DCM and PWL: every source and load circuit and LoadCurrent, through the GSSAM's inputs
+%   (GSSAM_DCM: its initial steady state with the resistor p.R_load; PWL: the resistor stays in
+%   the model with a resistor load, a ZIP load or LoadCurrent is its input I_load). Dead time: modelled by Simscape, SPS, PWL and GSSAM_DCM (the Controller then runs
 %   with t_dead and its compensation); not by GSSAM / GSSAM_expint, whose T/3 instants are the
 %   only switching and duty events (the reason they were built without it; adding it there
 %   changes every GSSAM result).
@@ -129,6 +130,9 @@ function res = simulate_converter(p, options)
 %     it (from the GSSAM state, ripple included) and gives V_src; the load-side circuit is driven
 %     at the GSSAM's V_load(t) (ripple included) and gives I_load (the resistor leaves A(d)); both
 %     enter the GSSAM as their averages over each GSSAM step. The GSSAM keeps its own step.
+%     The PWL plant connects the same source side (Plant / PWL / Source bus / Circuits), driven by
+%     its samples every T_sensor; its V_src is that circuit's average over the last step h = T/3,
+%     held over the next step (one step behind); its resistor load stays in the PWL model; a ZIP load is its I_load the same way.
 %     Start of an AC source: its bus capacitor and the GSSAM's initial state at p.V_src_start (the
 %     loaded mean bus voltage at p.d0, from the open-loop pre-runs of loaded_start) if p has it, else
 %     at source_voltage(p) (the rectifier's no-load voltage: the source then settles for ~20 ms).
@@ -159,6 +163,14 @@ function res = simulate_converter(p, options)
 %     memory or OS hiccup). res.exec_times = the N samples [s], res.exec_time = their mean,
 %     res.exec_time_std, res.exec_time_main = the main run's (it includes first-call costs:
 %     the first run of a MATLAB session takes several times longer). Default 0: one run.
+%   Cache (default true): a Simscape / SPS run is saved in Matlab/reference_runs/ (run_cache:
+%     key = p without the GSSAM-only fields, the options that change the result, a hash of the
+%     plants' subsystem files, dictionaries and, in closed loop, the controller code) and a later
+%     call with the same key loads it instead of simulating (res.cache_loaded, res.cache_name;
+%     its sim / exec times are the saved run's). Not with SimulationInputOnly, TimingRuns or
+%     p.src_op. Refresh=true simulates and saves again: after a change of the Simscape / SPS
+%     variants inside interleaved_3ph_converter.slx, of simulate_converter itself, or of the
+%     Controller's open-loop path, which the key does not see (run_cache).
 
     arguments
         p (1,1) struct
@@ -176,7 +188,23 @@ function res = simulate_converter(p, options)
         options.SideSolver (1,1) string {mustBeMember(options.SideSolver, ["Variable", "Fixed"])} = "Variable"
         options.LogWindows (:,2) double = zeros(0, 2)
         options.SourceOperatingPoint (1,1) logical = false
+        options.Cache (1,1) logical = true
+        options.Refresh (1,1) logical = false
     end
+
+    % Simscape / SPS: a saved run with the same key (run_cache) instead of simulating
+    cached = options.Cache && ismember(options.Plant, ["Simscape", "SPS"]) && ~options.SimulationInputOnly ...
+             && options.TimingRuns == 0 && ~isfield(p, 'src_op');
+    if cached && ~options.Refresh
+        [res, file] = run_cache("load", p, options);
+        if ~isempty(res)
+            [~, res.cache_name] = fileparts(file);
+            res.cache_loaded = true;
+            fprintf("  %s: loading saved run %s\n", options.Plant, res.cache_name);
+            return
+        end
+    end
+    p_key = p;                                    % the key is the caller's p (changed below)
 
     plant = options.Plant;
     src_op = [];                                  % applied below (not a model parameter of p)
@@ -195,11 +223,6 @@ function res = simulate_converter(p, options)
     circuits = options.SideCircuits || src_circuit ~= "DC" || load_circuit ~= "Resistor";
     if circuits && startsWith(plant, "GSSAM") && ~isempty(fieldnames(options.LoadCurrent))
         error("simulate_converter:sideCircuit", "LoadCurrent and the side circuits both set the load.");
-    end
-    dcm = ismember(plant, ["PWL", "GSSAM_DCM"]);
-    if dcm && (circuits || ~isempty(fieldnames(options.LoadCurrent)))
-        error("simulate_converter:dcm", "Plant ""%s"" has the ideal DC source and the resistor only (side " + ...
-              "circuits and LoadCurrent not ported yet).", plant);
     end
     if plant == "CasADi"
         if options.SimulationInputOnly || options.TimingRuns > 0 || ~isempty(fieldnames(options.LoadCurrent))
@@ -253,7 +276,7 @@ function res = simulate_converter(p, options)
     gssam_p.inv_h = 1/gssam_p.h;                    % step average of the side circuits' signals
 
     % Load of a GSSAM plant: resistor R_load (I_load = 0), or current I_load(t) with R_load removed
-    current_load = gssam && ~isempty(fieldnames(options.LoadCurrent));
+    current_load = (gssam || plant == "PWL") && ~isempty(fieldnames(options.LoadCurrent));
     I0 = 0;
     I_load_ts = timeseries([0; 0], [0; p.t_end]);
     if current_load
@@ -286,7 +309,11 @@ function res = simulate_converter(p, options)
             error("simulate_converter:step", "DCMSubsteps = %d must divide the samples per step, %d.", ...
                   options.DCMSubsteps, p.sensor_spp/p.expint_spp);
         end
+        gssam_p.dcm.V_src = start_voltage(p);       % its steady state at the source bus's start voltage
         x0 = dcm_steady_state(p, gssam_p.dcm, order);
+        if current_load || circuits
+            gssam_p.dcm.R_load = Inf;                 % the load is the input I_load (started with the resistor)
+        end
     end
 
     ctrl = options.Controller;
@@ -306,18 +333,33 @@ function res = simulate_converter(p, options)
         [IL0, V_load0] = waveforms_at_t0(x0, n_basis, p.n_phases);
         pwl_p.x0 = [gssam_p.i_dir*IL0(:); V_load0];
         pwl_p.T_sensor = p.T_sensor;
-        pwl_p.ns = p.sensor_spp/p.expint_spp;            % samples per step h (one pulse start each)
+        pwl_p.ns = 1;                                    % one sample per call (the block's step T_sensor)
+        pwl_p.V_src = start_voltage(p);                  % source bus at t = 0 (then the Source bus input)
+        if current_load || load_circuit == "ZIP"
+            % the load is the Source bus's I_load (LoadCurrent's I_load_ts, or the ZIP load-side
+            % circuit's average over each h, held over the next), not the resistor
+            pwl_p.current_load = 1;
+            pwl_p.R_load = Inf;
+            pwl_p.I_load0 = I0;
+            if ~current_load
+                pwl_p.I_load0 = V_load0/p.R_load;        % ZIP: its power is the resistor's at the start
+            end
+        end
         simIn = simIn.setVariable("pwl_p", pwl_p);
         solver_str = sprintf("exact event-driven, sampled every T/%d", p.sensor_spp);
     end
 
-    if gssam && circuits
+    if (gssam || plant == "PWL") && circuits
         % Side circuits (Inputs u / Circuits): the GSSAM gives them V_load(t) and the current it
         % draws from the source bus (ripple included); they give back the averages over each
-        % GSSAM step of the source voltage and the load current. The resistor leaves A(d)
+        % GSSAM step of the source voltage and the load current. The resistor leaves A(d).
+        % PWL (Plant / PWL / Source bus / Circuits): the same source side, driven by the PWL
+        % samples; its resistor stays in the PWL model (the load side's I_load is used only with ZIP)
         X0 = reshape(x0, n_basis, p.n_phases + 1);
         I_load0 = X0(1, end)/gssam_p.R_load;
-        gssam_p.R_load = Inf;
+        if gssam
+            gssam_p.R_load = Inf;
+        end
         simIn = simIn.setVariable("gssam_inputs", "Circuits");
         simIn = simIn.setVariable("side_avg_ic", -[start_voltage(p); I_load0]*gssam_p.h);
         side_spp = 30;
@@ -333,6 +375,28 @@ function res = simulate_converter(p, options)
                   side_spp, p.expint_spp);
         end
         side_step = num2str(p.T/side_spp, 17);
+    end
+    if plant == "PWL"
+        % its Source bus reads gssam_p (u_src, the step h, VD) and I_load_ts, as the GSSAM's inputs
+        simIn = simIn.setVariable("gssam_p", gssam_p);
+        simIn = simIn.setVariable("I_load_ts", I_load_ts);
+        if circuits
+            circ = "interleaved_3ph_converter/Plant/PWL/Source bus/Circuits/";
+            if options.SideSolver == "Fixed"
+                for sc = ["Solver source side", "Solver load side"]
+                    simIn = simIn.setBlockParameter(char(circ + sc), 'UseLocalSolver', 'on');
+                    simIn = simIn.setBlockParameter(char(circ + sc), 'LocalSolverSampleTime', char(side_step));
+                end
+                simIn = simIn.setModelParameter("FixedStep", side_step);
+                solver_str = solver_str + sprintf(", side circuits local solver T/%d", side_spp);
+            else
+                simIn = simIn.setModelParameter("SolverType", "Variable-step", "Solver", "ode23t", ...
+                                                "RelTol", num2str(p.rel_tol), "AbsTol", num2str(p.abs_tol), ...
+                                                "MaxStep", side_step);
+                solver_str = sprintf("exact event-driven, sampled every T/%d; ode23t (side circuits), " + ...
+                                     "RelTol %g, MaxStep T/%d", p.sensor_spp, p.rel_tol, side_spp);
+            end
+        end
     end
     if gssam
         simIn = simIn.setVariable("gssam_p", gssam_p);
@@ -500,6 +564,10 @@ function res = simulate_converter(p, options)
         res.exec_time_std = std(res.exec_times);
         fprintf("    execution over %d timing runs: %.3f +- %.3f s (min %.3f, max %.3f)\n", ...
                 options.TimingRuns, res.exec_time, res.exec_time_std, min(res.exec_times), max(res.exec_times));
+    end
+    if cached
+        res.cache_loaded = false;
+        [~, res.cache_name] = fileparts(run_cache("save", p_key, options, res));
     end
 end
 
@@ -1184,6 +1252,8 @@ function roots = source_op_roots(plant, source_side)
 %   at V_src0).
     if startsWith(plant, "GSSAM")
         roots = "Plant/GSSAM/Inputs u/Circuits/" + ["Source side", "C_src"];
+    elseif plant == "PWL"
+        roots = "Plant/PWL/Source bus/Circuits/" + ["Source side", "C_src"];
     else
         roots = "Plant/Simscape/" + source_side + " side";
     end
@@ -1194,8 +1264,8 @@ function op = source_operating_point(simlog, t, plant, source_side)
 %   of source_op_roots), for p.src_op. The winding currents (the source block's series L) are stored
 %   as a guess (priority None) by simscape.op.create: raised to High, two of them (the third is set
 %   by the star point, i_n = 0).
-    if ~startsWith(plant, "GSSAM") && plant ~= "Simscape"
-        error("simulate_converter:sourceOp", "SourceOperatingPoint: Simscape or GSSAM plants only.");
+    if ~startsWith(plant, "GSSAM") && ~ismember(plant, ["Simscape", "PWL"])
+        error("simulate_converter:sourceOp", "SourceOperatingPoint: Simscape, PWL or GSSAM plants only.");
     end
     all_op = simscape.op.create(simlog, t);
     roots = source_op_roots(plant, source_side);

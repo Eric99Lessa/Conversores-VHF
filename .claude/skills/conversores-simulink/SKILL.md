@@ -66,7 +66,13 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   GSSAM meas (two identical rows: `meas` from `y`, `meas_sensor` from `y_dc`).
   Each logger that needs the time window has its own Clock + In log window beside it.
 - PWL plant: `duty` → Select duty (`D_bot`, `D_top`) → `PWL converter` (MATLAB Function, `dcm/pwl_step`
-  every T/3, samples every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Its parameter
+  from one sample to the next, every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Source
+  bus (a copy of the GSSAM's Inputs u, variant `gssam_inputs`: constant, or the side circuit driven by
+  the PWL's `V_load`, `I_into_src`) → `u of the last sample` (Unit Delay T_sensor: the PWL moves from
+  t - T_sensor to t with that sample's inputs; it breaks the loop through the Simscape network) →
+  `PWL converter`. Its u = [V_src; VD; I_load]: V_src always, I_load only with a ZIP load or LoadCurrent
+  (`pwl_p.current_load`, resistor removed). A field of a parameter struct changed inside the block makes its sizes variable for
+  code generation: carry run-time values in the persistent state (`s.V_src`) instead. Its parameter
   `pwl_p` (`dcm_leg`), and `gssam_p.dcm` of the DCM step, are numeric structs (no strings in a
   Simulink parameter). Both DCM blocks run their code compiled (code-generation compatible, no
   `coder.extrinsic`): keep `dcm/` code fixed-size and string-free, and keep large state persistent

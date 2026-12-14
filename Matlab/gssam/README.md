@@ -194,28 +194,38 @@ Open points: the GSSAM does not model zero current (DCM in the buck, dead time i
 Bidirectional), see above; `gate_driver.t_delay` = 50 ns is the Simscape block default,
 not the real driver's value; the boost V_HV ripple converges slowly with the order.
 
-### Plant benchmark (2026-12-02, `benchmark_plants.m`)
+### Plant benchmark (2026-12-13, `benchmark_plants.m`)
 
 Run time (compile / execution) and accuracy against Simscape of every Plant variant of
 `interleaved_3ph_converter` on the study case (Bidirectional with the source on HV, 80 µH, measured load current,
-duty step 0.383 → 0.617), 0.1 s simulated, in one fresh MATLAB session, CPU at full speed
-(`results/benchmarks/20261202_174126`). The CasADi plant of `simulate_converter` is left out on
-purpose: it is the averaged model (order 0), with no switching ripple, and the benchmark compares
-the plants' ripple. Errors against Simscape, as in `compare_gssam`: DC error RMS over the whole
-run, ripple error RMS in the final window (% of the ripple peak-to-peak).
+duty step 0.383 → 0.617), 0.1 s simulated, in one MATLAB session on battery
+(`results/benchmarks/20261213_231643`). The DCM plants (PWL, GSSAM_DCM; `dcm/`) get the measured load
+current too. Simscape and SPS are their saved runs (`run_cache`; Simscape from 2026-12-09), so their
+times are those runs'; the other compiles are a warm session: compare the execution. The CasADi plant
+of `simulate_converter` is left out on purpose: it is the averaged model (order 0), with no switching
+ripple, and the benchmark compares the plants' ripple. Errors against Simscape, as in `compare_gssam`:
+DC error RMS over the whole run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 
 | Plant | States | Compile [s] | Execution [s] | Total [s] | DC err IL [A] | DC err V_LV [mV] | Ripple err IL [%] | Ripple err V_LV [%] |
 |---|---|---|---|---|---|---|---|---|
-| Simscape (reference) | – | 120.0 | 21.7 | 143.6 | – | – | – | – |
-| SPS | – | 8.0 | 9.6 | 18.3 | 0.039 | 6.3 | 0.00004 | 0.042 |
-| GSSAM ode45, order 3 | 28 | 4.0 | 1.39 | 5.9 | 0.261 | 47.9 | 2.25 | 10.1 |
-| GSSAM ode45, order 12 | 100 | 3.3 | 10.0 | 14.2 | 0.261 | 47.9 | 0.27 | 0.60 |
-| GSSAM exact step, order 3 | 28 | 3.2 | 0.065 | 3.5 | 0.261 | 47.9 | 2.17 | 7.66 |
-| GSSAM exact step, order 12 | 100 | 1.7 | 0.102 | 2.6 | 0.261 | 47.9 | 0.26 | 0.64 |
+| Simscape (reference, saved run) | – | 12.8 | 35.4 | 48.4 | – | – | – | – |
+| SPS (saved run) | – | 101.3 | 11.3 | 113.9 | 0.039 | 6.3 | 0.00003 | 0.040 |
+| PWL (exact switched, DCM) | – | 1.0 | 0.63 | 2.4 | 0.046 | 6.8 | 0.37 | 1.58 |
+| GSSAM ode45, order 3 | 28 | 1.7 | 2.14 | 4.4 | 0.261 | 47.9 | 2.17 | 7.71 |
+| GSSAM ode45, order 12 | 100 | 1.3 | 9.66 | 11.4 | 0.261 | 47.9 | 0.27 | 0.58 |
+| GSSAM exact step, order 3 | 28 | 1.0 | 0.42 | 1.8 | 0.261 | 47.6 | 2.17 | 7.66 |
+| GSSAM exact step, order 12 | 100 | 1.0 | 0.47 | 1.8 | 0.261 | 47.6 | 0.26 | 0.64 |
+| GSSAM_DCM, order 12, "edge" | 100 | 1.2 | 0.73 | 2.4 | 0.054 | 7.8 | 0.39 | 1.59 |
 
-- Execution (compile is the first of the session for Simscape, warm for the rest): SPS 2.3× faster
-  than Simscape, GSSAM exact step order 12 ≈ 210×, ode45 order 12 2.2×. Whole run: 143.6 s against
-  2.6 s.
+The DCM plants' DC error is 5x smaller (they model the dead time and the zero-current intervals);
+their ripple error is larger than the GSSAM's order 12, cause not checked. 2026-12-13 fix:
+`tools/gssam_windows` logs one period (was T/2) before each window: the exact step's logger can
+start one step late, which left the final window's first T/3 without its centred average
+(ripple error 1e5 % in the first run of the day).
+
+- Execution: SPS 3.1× faster than Simscape, GSSAM exact step order 12 75×, PWL 56×, GSSAM_DCM 48×,
+  ode45 order 12 3.7× (2026-12-02, CPU at full speed: SPS 2.3×, exact step order 12 ≈ 210×; the
+  exact step took 0.10 s then, 0.47 s now on battery with the current Controller).
 - SPS now matches Simscape's ripple almost exactly (0.04 % on V_LV): since 2026-12-01 both have the
   gate-driver delay. Its DC error (39 mA, 6.3 mV) comes from the device details (snubbers, gate model).
 - The GSSAM's DC error (0.26 A, 48 mV) is the same at every order and with both solvers: the
@@ -239,8 +249,8 @@ run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 | `gssam_matrices.m` | `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order/leg connection/phases, no symbolic derivation. Matches the symbolic model to rounding error (`tools/test_gssam_matrices.m`). Called directly by the GSSAM plant's MATLAB Function blocks (extrinsic, with `gssam_p`: numeric fields, `order`, `boost`, `C`) and `simulate_converter` |
 | `tools/test_gssam_matrices.m` | Validates `gssam_matrices` against the symbolic `gssam_ss` files (`build_symbolic_gssam`, order 1 built if missing) and `interleavedConverterModel` |
 | `../simulink/simulate_converter.m` | The one run function of `../simulink/interleaved_3ph_converter.slx`, every plant: `Plant="Simscape"`, `"SPS"`, `"GSSAM"` (ode45) or `"GSSAM_expint"` (the default; exact step; rebuilds the exact waveforms between steps inside the comparison windows), `Order=` for the GSSAM (default 12), in the mode of `p` (workspace `converter`), starting in periodic steady state (switching plants: the GSSAM waveforms at t = 0). It sets the workspace `plant`, `converter`, `ctrl`, `t_dead` (0 for a GSSAM plant: no dead-time compensation), `T_pwm`, `duty_profile` (the duty command, block *Duty*, From Workspace held between points: `p.duty_profile = struct('t', t, 'd', d)` if `p` has it (`../common/duty_profiles.m`; the study's `duty_profiles(p, "step")`), else `p.d0` held; block *IL_ref*: the closed-loop reference `ctrl.IL_ref_profile`), the initial values `IL0`, `V_LV0`, `V_HV0`, nominal components, and for the GSSAM `gssam_p`, `x0`, `I_load_ts`, `log_windows`. `Controller=`, `LoadCurrent=` (GSSAM), `SimulationInputOnly=true` (the set-up `Simulink.SimulationInput`, for the audit's algebraic-loop check), `TimingRuns=N` (reruns it N times only to time the execution) |
-| `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every Plant variant of the Simulink model (Simscape, SPS, GSSAM ode45 and exact step; not the CasADi plant: averaged, no ripple to compare; orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
-| `tools/switching_reference.m` | Switching result for the study: loads the saved run in `reference/` whose parameters match `p`, simulates and saves only when none matches (`Force=true` to rerun); the lookup is `saved_runs`, ignoring the GSSAM-only fields |
+| `benchmark_plants.m` | Run time (compile / execution) and accuracy against Simscape of every Plant variant of the Simulink model (Simscape, SPS, PWL, GSSAM ode45 and exact step, GSSAM_DCM; not the CasADi plant: averaged, no ripple to compare; orders 3 and 12) on the study case; saves `results/benchmarks/<date_time>/` |
+| `tools/switching_reference.m` | Switching result for the study: `simulate_converter(p, Plant="Simscape")`, which loads a saved run with the same key from `Matlab/reference_runs/` (`simulink/run_cache.m`; `Force=true` reruns); `sw.reference` names it |
 | `tools/gssam_windows.m` | Comparison windows (initial, step, final), figure windows and the dense-logging windows of the GSSAM plant |
 | `tools/compare_gssam.m` | Error metrics per order (table; execution time = mean of the timing runs, with its std); the voltage metrics (`*_V`) are of the load-side bus, named in `UserData.V_side` |
 | `tools/gssam_ops.m` | Floating-point operations of each exact-step run (steps and matrix updates): the machine-independent cost of an order |
@@ -248,11 +258,10 @@ run, ripple error RMS in the final window (% of the ripple peak-to-peak).
 | `tools/plot_gssam_comparison.m` | Comparison figures: averages, the load-side bus voltage (`V_LV` / `V_HV`) and IL1 over one PWM period (steady state and duty step), ripple/DC error versus order, time per run (total and by part: execution / compile / others) |
 | `results/studies/` | One folder per study (see above) – not tracked by git |
 | `results/runs/` | Each GSSAM run, saved as soon as it finishes (`tools/saved_runs.m`); `run_gssam_study` reuses a saved order with the same parameters (`reuse_runs`) |
-| `reference/` | Saved switching-model runs (`switching_<stamp>.mat`: `sw`, `p`) – not tracked by git |
 
 Results are named by bus side: `res.V_LV`, `res.V_HV` (switching and GSSAM; in the GSSAM the
 source side is constant), `res.win.V_LV/V_HV`, `res.V_LV_avg/V_HV_avg`. Runs saved in `results/runs/`
-and `reference/` before 2026-11-29 have `p.Vin`, `p.C` and `res.Vout`: they no longer match `p` and
+before 2026-11-29 have `p.Vin`, `p.C` and `res.Vout`: they no longer match `p` and
 are simulated again.
 
 ## Simulink models used

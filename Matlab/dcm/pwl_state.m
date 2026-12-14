@@ -2,7 +2,8 @@ function s = pwl_state(leg, x0, d0)
 %PWL_STATE Initial state of the PWL plant (exact event-driven switched model, pwl_step).
 %   s = PWL_STATE(leg, x0, d0) (leg from dcm_leg) starts the interleaved leg at t = 0 at
 %   x0 = [IL_1..IL_n; V_load] (physical IL: LV -> switch node), every phase in the period it
-%   started at (k-1)T/n + t_gate_delay - T with the gate duty d0(k). Fields: t, z = [IL; V_load; 1],
+%   started at (k-1)T/n + t_gate_delay - T with the gate duty d0(k). Fields: t, V_src (the source-bus voltage),
+%   I_load (current drawn from the load-side bus besides the resistor leg.R_load), z = [IL; V_load; 1],
 %   idle (phase at zero current, not conducting), next_start (start of each phase's next period),
 %   and the gate schedule of the period in progress per phase: sched_t (absolute start of each
 %   gate interval, rows = phases), sched_g (gate code, dcm_gates), sched_n (intervals in use).
@@ -11,6 +12,8 @@ function s = pwl_state(leg, x0, d0)
     n = leg.n_phases;
     x0 = x0(:);
     s.t = 0;
+    s.V_src = leg.V_src;                % source-bus voltage (the caller may change it)
+    s.I_load = leg.I_load0;             % current drawn from the load-side bus besides leg.R_load (the caller may change it)
     s.z = [x0; 1];
     s.idle = x0(1:n) == 0;
     s.next_start = (0:n - 1).'*leg.T/n + leg.t_gate_delay;

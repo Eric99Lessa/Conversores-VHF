@@ -8,8 +8,8 @@
 % GSSAM plant (A(d), B(d) from gssam_matrices), chosen by `method` below:
 %   "expint": plant GSSAM_expint, exact discrete step (exponential integrator), or
 %   "ode45":  plant GSSAM, continuous, integrated by ode45.
-% Switching model: loaded from gssam/reference/ when a run with the same
-% parameters was saved (switching_reference), simulated otherwise.
+% Switching model: simulate_converter loads it from Matlab/reference_runs/ when a run with the same
+% parameters was saved (run_cache, through switching_reference), simulated otherwise.
 %
 % Edit converter_params.m to change the converter or the test.
 % Results (data and figures) are saved to gssam/results/studies/<config>/<date_time>/
@@ -36,7 +36,7 @@ orders = [0 1 3 6 9 12];  % approximation orders to compare
 method = "expint";      % "expint": exact discrete step T/p.expint_spp (plant GSSAM_expint)
                         % "ode45":  continuous model integrated by ode45 (plant GSSAM)
 rerun_switching = false;% true: simulate the switching model again even if a run with the same
-                        % parameters is saved in reference/ (e.g. after changing the Simulink model)
+                        % parameters is saved (Refresh; e.g. after changing the Simulink model)
 reuse_runs = true;      % true: load an order already simulated with the same parameters from
                         % results/runs/ instead of simulating it again (set false after
                         % changing the Simulink model)

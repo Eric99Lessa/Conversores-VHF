@@ -5,7 +5,7 @@
 % 0.1 s, duty step at 20 ms), all at order 12 (user, 2026-12-11; the order choice is separate):
 %   CCM plant    GSSAM_expint order 12 (the project's default)
 %   DCM plants   GSSAM_DCM order 12 "edge", PWL (exact switched)
-%   Simscape     the cached reference run of run_dcm_study (one run, its own exec_time)
+%   Simscape     the saved run of run_dcm_study (run_cache; one run, its own exec_time)
 % Accuracy: the errors of the same runs (deterministic) from the DCM study's metrics.csv (study
 % below). Check the CPU first (memory: 400 MHz lock on the charger); the clock is logged per case.
 % Results: dcm/results/benchmark_<stamp>/ (timing.csv written after every case, benchmark.csv
@@ -29,7 +29,7 @@ rows = {};
 for ci = 1:numel(cases)
     c = cases(ci);
     fprintf("== %s\n", c.name);
-    sw = load_reference(c);
+    sw = simulate_converter(c.p, Plant="Simscape");   % the saved run (run_cache)
     rows(end + 1, :) = {c.name, "Simscape", sw.init_time, sw.exec_time, 0, 1}; %#ok<SAGROW>
     for k = 1:numel(plants)
         n = n_timing;
@@ -90,18 +90,6 @@ title(ax, "CCM and DCM plants on the DCM cases");
 exportgraphics(f, fullfile(out, "benchmark.png"), 'Resolution', 110);
 close(f);
 fprintf("Results: %s\n", out);
-
-function sw = load_reference(c)
-%LOAD_REFERENCE The cached Simscape run of a case (run_dcm_study's reference/).
-    folder = fullfile(fileparts(mfilename('fullpath')), "reference");
-    ignore = ["log_decimation", "log_decimation_dc", "max_run_time", "rel_tol", "abs_tol", "max_step", ...
-              "expint_spp", "expint_dense_pts", "R_closed", "R_open", "t_dead_shift", ...
-              "adc_noise_counts", "var_IL", "var_LV", "var_HV"];
-    sw = saved_runs("load", folder, c.name, c.p, Ignore=ignore);
-    if isempty(sw)
-        error("benchmark_dcm_plants:reference", "No cached Simscape run of %s: run run_dcm_study first.", c.name);
-    end
-end
 
 function f = cpu_mhz()
     d = dir("/sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq");

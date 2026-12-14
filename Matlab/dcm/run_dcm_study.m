@@ -14,7 +14,7 @@
 %   [kT, (k+1)T) (all phases pooled, RMS) in three windows (PWL: from its samples every T_sensor;
 %   GSSAM plants: the DC states), and the instantaneous waveform in three dense windows (10 periods
 %   each). Currents toward the load (res.IL of every plant). Writes results/<stamp>/ (metrics.csv,
-%   study.mat, figures) and, with docs = true, docs/img/. Simscape runs cached in reference/.
+%   study.mat, figures) and, with docs = true, docs/img/. Simscape runs saved by simulate_converter (run_cache, Matlab/reference_runs/).
 
 docs = true;
 cases = dcm_cases();
@@ -49,7 +49,7 @@ for ci = only
     p = c.p;
     fprintf("== %s\n", c.name);
     side = setdiff(["LV", "HV"], bus_sides(p));          % load side
-    sw = reference_run(c);
+    sw = simulate_converter(c.p, Plant="Simscape");   % saved runs: run_cache
     V_sw = sw.("V_" + side);
     [tc, Ysw] = dcm_period_means(sw.t, [sw.IL, V_sw], p.T, p.t_end);
 
@@ -111,23 +111,6 @@ writetable(metrics, fullfile(out, "metrics.csv"));
 save(fullfile(out, "study.mat"), 'metrics', 'store', '-v7.3');
 disp(metrics(:, ["case", "model", "avg_IL_step", "avg_V_step", "inst_IL_step", "avg_IL_end", "inst_IL_end", "exec_time"]))
 fprintf("Results: %s\n", out);
-
-function sw = reference_run(c)
-%REFERENCE_RUN Simscape run of a case (simulate_converter), cached in dcm/reference/<name>_<stamp>.mat
-%   (saved_runs; the fields of p the switching plant does not use are ignored).
-    folder = fullfile(fileparts(mfilename('fullpath')), "reference");
-    ignore = ["log_decimation", "log_decimation_dc", "max_run_time", "rel_tol", "abs_tol", "max_step", ...
-              "expint_spp", "expint_dense_pts", "R_closed", "R_open", "t_dead_shift", ...
-              "adc_noise_counts", "var_IL", "var_LV", "var_HV"];
-    [sw, file] = saved_runs("load", folder, c.name, c.p, Ignore=ignore);
-    if ~isempty(sw)
-        fprintf("  %s: loading %s\n", c.name, file);
-        return
-    end
-    sw = simulate_converter(c.p, Plant="Simscape");
-    sw = rmfield(sw, intersect(fieldnames(sw), "ctrl"));
-    saved_runs("save", folder, c.name, c.p, sw);
-end
 
 function idle = idle_fraction(t, IL, T, t_end)
 %IDLE_FRACTION Fraction of each period [kT, (k+1)T) a phase sits at zero current (PWL samples:

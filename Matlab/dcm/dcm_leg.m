@@ -18,7 +18,8 @@ function leg = dcm_leg(p)
 %   Also: leg.src_lv (1: source on LV), leg.i_dir (+1 / -1, gssam_leg), leg.on_hv (1 in the HIGH
 %   states), leg.gating (leg.LOW 1 | leg.HIGH 2 | leg.COMP 3: "Low" | "High" | "Complementary"),
 %   leg.u_low (the switched duty is D_bot, else D_top; gssam_leg), and p's T, L, C (load side),
-%   R_load, V_src, VD, t_dead, t_gate_delay, n_phases.
+%   R_load, V_src, VD, t_dead, t_gate_delay, n_phases; current_load, I_load0 (0 here: the PWL's
+%   current load, set by simulate_converter for ZIP and LoadCurrent).
 
     leg.LOW_POS = 1; leg.LOW_NEG = 2; leg.HIGH_POS = 3; leg.HIGH_NEG = 4; leg.IDLE = 5;
     leg.LOW = 1; leg.HIGH = 2; leg.COMP = 3;
@@ -53,6 +54,8 @@ function leg = dcm_leg(p)
     leg.T = p.T;
     leg.L = p.L;
     leg.R_load = p.R_load;
+    leg.current_load = 0;                   % 1: the load is the input I_load, R_load Inf (simulate_converter)
+    leg.I_load0 = 0;                        % I_load at t = 0 (current load)
     leg.V_src = source_voltage(p);
     leg.VD = p.VD;
     leg.t_dead = 0;                         % only the complementary gates have one

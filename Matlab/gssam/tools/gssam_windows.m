@@ -18,8 +18,10 @@ function w = gssam_windows(p, t_change)
 %     w.plot_initial, w.plot_step (centred on t_upd), w.plot_final
 %
 %   w.log  where the GSSAM plant saves y at every solver step (y_win):
-%          all windows above plus T/2 of margin. Everywhere else y is saved
-%          every p.log_decimation steps only.
+%          all windows above plus T of margin (T/2 for the centred average, and the
+%          logger of the exact step can start one step h late when the window's start
+%          falls on a step boundary: 2026-12-13, the final window's first T/3). Everywhere
+%          else y is saved every p.log_decimation steps only.
 
     arguments
         p (1,1) struct
@@ -30,7 +32,7 @@ function w = gssam_windows(p, t_change)
         w = struct('t_upd', NaN, 'n_periods', 5);
         w.final = [p.t_end - (w.n_periods + 0.5)*T, p.t_end - T/2];
         w.plot_final = [p.t_end - T, p.t_end];
-        w.log = [w.final(1) - T/2, p.t_end];
+        w.log = [w.final(1) - T, p.t_end];
         return
     end
     t_upd = ceil(t_change/p.T_ctrl)*p.T_ctrl;
@@ -46,8 +48,8 @@ function w = gssam_windows(p, t_change)
     w.plot_step    = [t_upd - T/2, t_upd + T/2];
     w.plot_final   = [p.t_end - T, p.t_end];
 
-    w.log = [w.initial(1) - T/2, w.step(2) + T/2;      % initial + step windows (contiguous)
-             w.final(1) - T/2,   p.t_end];
+    w.log = [w.initial(1) - T, w.step(2) + T/2;        % initial + step windows (contiguous)
+             w.final(1) - T,   p.t_end];
 end
 
 function t = first_duty_change(p)

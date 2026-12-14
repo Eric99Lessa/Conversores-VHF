@@ -231,7 +231,14 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [ ] #29 User decision: per-phase dead-time compensation sign makes the Bidirectional (HV, 5 Ohm, d 0.383) bistable;
   common sign or deadband around zero (controller convention; with #18, #19)
 - [ ] #30 Exact model pre-step period-mean error 21-25 mA (boost, Bidirectional LV; waveform 0.05 mA): not investigated
-- [ ] #31 DCM study only with ideal DC source + resistor: generator, variac, ZIP load not covered
+- [x] #31 DCM plants with the generator, the variac, the ZIP load and LoadCurrent (2026-12-13, run_dcm_sources); AC source on HV
+  still without a Simscape reference (buck generator chatters at 4.9 us)
+- [ ] #51 GSSAM_DCM with the ZIP load: 0.18-0.29 A hold error on the falling duties (PWL 1 mA); suspect the "edge" predictor near zero current
+- [x] #52 gssam/benchmark_plants with PWL and GSSAM_DCM (2026-12-13, results/benchmarks/20261213_231643)
+- [ ] #53 PWL / GSSAM_DCM final ripple error 0.37-0.39 % IL, 1.6 % V_LV vs GSSAM 0.26 / 0.64 % in the benchmark: not checked (T/30 sampling of the comparison?)
+- [x] #50 Shared Simscape / SPS run cache in simulate_converter (run_cache; 2026-12-13, user)
+- [ ] #49 PWL with the variac: period-mean IL error 105 -> 426 mA growing with the duty (generator 3-5 mA); suspect the
+  V_src held over T/3: check with V_src passed every T/30
 - [x] 12.8 Speed-up (2026-12-11): both plants compiled, GSSAM_DCM per-phase rebuild + Taylor / cached propagators; PWL
   1.2-1.7x GSSAM_expint, GSSAM_DCM 12 edge 1.4-12x (results/benchmark_20261211_001928)
 - [ ] #32 "average" predictor in the Bidirectional HV 5 Ohm still 12 s per 0.1 s (was 30-50x "edge"; now 2.6x): closed form or "edge" only

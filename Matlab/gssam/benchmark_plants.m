@@ -6,9 +6,13 @@
 %   SPS            the same switching model with Specialized Power Systems blocks
 %   GSSAM ode45    harmonic model, continuous (orders below)
 %   GSSAM expint   harmonic model, exact discrete step T/p.expint_spp (orders below)
+%   GSSAM_DCM      harmonic model with conduction intervals (DCM, dead time), order 12, "edge"
+%   PWL            exact event-driven switched model (DCM, dead time; dcm/)
 % Not the CasADi plant of simulate_converter: it is the averaged model (no switching ripple), and
 % this benchmark compares the plants' ripple.
-% Every run is simulated here (no saved runs), one after the other in this MATLAB session.
+% Simscape and SPS: the saved runs of simulate_converter when they exist (run_cache; their times are
+% those of the saved run), else simulated here; the other plants are simulated here, one after the
+% other in this MATLAB session. The DCM plants get the measured load current too (LoadCurrent).
 % Accuracy against Simscape: compare_gssam (DC and ripple errors in the initial, step and final
 % windows); the SPS run gets the same treatment, with its period averages as the DC.
 % Times: compile (initialization), execution (solver) and total wall time of sim() [s].
@@ -50,6 +54,12 @@ for method = ["ode45", "expint"]
         labels(end+1) = sprintf("GSSAM %s, order %d", method, k); %#ok<SAGROW>
     end
 end
+g = simulate_converter(p, Plant="GSSAM_DCM", Order=12, DCMPredictor="edge", LoadCurrent=lc);
+bdclose('all');
+runs{end+1} = g;
+labels(end+1) = "GSSAM_DCM, order 12, edge";
+pwl = simulate_converter(p, Plant="PWL", LoadCurrent=lc);
+bdclose('all');
 
 %% Accuracy and table
 fprintf("[3/3] Comparing with Simscape\n");
@@ -60,8 +70,12 @@ avg = period_average(sps.t, [sps.IL(:, 1), sps.(V)], p.T, t_dc + p.T/2);
 sps_g = struct('order', NaN, 'n_states', NaN, 'sim_time', sps.sim_time, 'init_time', sps.init_time, ...
     'exec_time', sps.exec_time, 't_dc', t_dc, 'IL_avg', avg(:, 1), char(V + "_avg"), avg(:, 2), ...
     'win', struct('t', sps.t, 'IL', sps.IL, char(V), sps.(V)));
-m = compare_gssam([{sps_g}, runs], sw, p);
-plant = ["SPS"; labels(:)];
+avg = period_average(pwl.t, [pwl.IL(:, 1), pwl.(V)], p.T, t_dc + p.T/2);
+pwl_g = struct('order', NaN, 'n_states', NaN, 'sim_time', pwl.sim_time, 'init_time', pwl.init_time, ...
+    'exec_time', pwl.exec_time, 't_dc', t_dc, 'IL_avg', avg(:, 1), char(V + "_avg"), avg(:, 2), ...
+    'win', struct('t', pwl.t, 'IL', pwl.IL, char(V), pwl.(V)));
+m = compare_gssam([{sps_g}, {pwl_g}, runs], sw, p);
+plant = ["SPS"; "PWL"; labels(:)];
 T = [table(plant), m(:, ["n_states", "init_time", "exec_time", "sim_time", "dc_err_IL", "dc_err_V", ...
     "ripple_init_err_IL", "ripple_init_err_V", "ripple_final_err_IL", "ripple_final_err_V"])];
 ref = table("Simscape (reference)", NaN, sw.init_time, sw.exec_time, sw.sim_time, 0, 0, 0, 0, 0, 0, ...

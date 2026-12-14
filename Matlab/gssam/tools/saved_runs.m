@@ -9,7 +9,7 @@ function [res, file] = saved_runs(action, folder, prefix, p, res, options)
 %   Parameters match when every field of p is equal, except those listed in
 %   Ignore=[...] (fields that do not change the result, e.g. time limits).
 %   Used by run_gssam_study to keep each GSSAM order in gssam/results/runs/, and by
-%   switching_reference (gssam/reference/, saved there with the variable 'sw').
+%   run_cache (Matlab/reference_runs/: simulate_converter's Simscape / SPS runs).
 
     arguments
         action (1,1) string {mustBeMember(action, ["load", "save"])}
