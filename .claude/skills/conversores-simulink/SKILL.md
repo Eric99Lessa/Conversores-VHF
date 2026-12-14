@@ -13,7 +13,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 1. `openProject("Matlab/Conversores.prj")` first. New model files go in with the project API
    (`addFile`), then `runChecks(currentProject)`; add them to the table in `Matlab/README.md`
-   (and `gssam/docs/index.html` if they belong to the GSSAM).
+   (and `plant_models/docs/gssam.html` if they belong to the GSSAM).
 2. Subsystem files: `half_bridge_3ph`, `sensor_noise`, `PWM_Shifter` (Subsystem References used by
    `interleaved_3ph_converter`). The legacy models (`boost_control`, ...) were deleted on 2026-11-30.
 3. **Memory (this PC has 7.6 GB RAM + 2 GB swap; MATLAB crashes when it runs out):**
@@ -33,11 +33,11 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
    p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
-   % other plants: Plant="SPS" | "PWL" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default) | "GSSAM_DCM"
+   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default) | "GSSAM_DCM"
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
-   Run the loop check in each configuration touched: plants Simscape, SPS, PWL, GSSAM, GSSAM_expint, GSSAM_DCM; Boost,
+   Run the loop check in each configuration touched: plants Simscape, SPS, PWL, Triangle, GSSAM, GSSAM_expint, GSSAM_DCM; Boost,
    Buck, Bidirectional with the source on LV and on HV; open loop and closed loop (PI, feedback
    linearization, observer on).
 5. Project-wide: `run_model_audit` (`Matlab/simulink_audit/`, see its README) regenerates
@@ -65,17 +65,21 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   (variant: ode45 / Exact step / DCM step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →
   GSSAM meas (two identical rows: `meas` from `y`, `meas_sensor` from `y_dc`).
   Each logger that needs the time window has its own Clock + In log window beside it.
-- PWL plant: `duty` → Select duty (`D_bot`, `D_top`) → `PWL converter` (MATLAB Function, `dcm/pwl_step`
-  from one sample to the next, every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Source
+- PWL and Triangle plants (one variant, `Plant / Sampled`, on `plant == "PWL" || plant == "Triangle"`): `duty` → Select duty
+  (`D_bot`, `D_top`) → `Converter` (Variant Subsystem on `plant`: `PWL converter`, MATLAB Function, `plant_models/pwl_step`;
+  `Triangle converter`, MATLAB Function, `plant_models/tri_step`, parameter `tri_p`; same ports)
+  (each steps from one sample to the next, every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Source
   bus (a copy of the GSSAM's Inputs u, variant `gssam_inputs`: constant, or the side circuit driven by
-  the PWL's `V_load`, `I_into_src`) → `u of the last sample` (Unit Delay T_sensor: the PWL moves from
+  the converter's `V_load`, `I_into_src`) → `u of the last sample` (Unit Delay T_sensor: the plant moves from
   t - T_sensor to t with that sample's inputs; it breaks the loop through the Simscape network) →
-  `PWL converter`. Its u = [V_src; VD; I_load]: V_src always, I_load only with a ZIP load or LoadCurrent
-  (`pwl_p.current_load`, resistor removed). A field of a parameter struct changed inside the block makes its sizes variable for
+  `Converter`. Layout: the feedback runs below, right to left (Source bus and Unit Delay face left); the Source bus's inports
+  are numbered I_into_src 1, V_load 2 (its variant choices match them by name), so the Converter's outputs 6 / 7 reach it
+  without crossing. Its u = [V_src; VD; I_load]: V_src always, I_load only with a ZIP load or LoadCurrent
+  (`pwl_p.current_load` / `tri_p.current_load`, resistor removed). A field of a parameter struct changed inside the block makes its sizes variable for
   code generation: carry run-time values in the persistent state (`s.V_src`) instead. Its parameter
   `pwl_p` (`dcm_leg`), and `gssam_p.dcm` of the DCM step, are numeric structs (no strings in a
   Simulink parameter). Both DCM blocks run their code compiled (code-generation compatible, no
-  `coder.extrinsic`): keep `dcm/` code fixed-size and string-free, and keep large state persistent
+  `coder.extrinsic`): keep the `plant_models/` runtime code (`pwl_*`, `gssam_dcm_step`, `dcm_*`, `tri_*`) fixed-size and string-free, and keep large state persistent
   inside the called function (passing it in and out every sample copies it).
 - LV side / HV side subsystems (source or load) sit left of the power stage, each level with the
   physical port it connects to; the Solver Configuration beside the LV connection.
@@ -111,7 +115,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   (`plant`, `lv_side`, `hv_side`, `gating`, `pwm_mode`, `ctrl`, `t_dead`, `T_pwm`, `duty_profile`, `IL_ref_profile`, `IL0`, `V_LV0`, `V_HV0`, `ac_source`, `zip_load`; for the GSSAM
   also `gssam_p`, `x0`, `I_load_ts`, `log_windows`). Values derived for blocks are
   computed in the script (e.g. `gssam_p.u_src`, `gssam_p.h`, `gssam_p.T_phase`), not in dialogs.
-- Selectors: workspace strings `plant` = "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" | "GSSAM_DCM" (Plant and State
+- Selectors: workspace strings `plant` = "Simscape" | "SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" | "GSSAM_DCM" (Plant and State
   update variants), `lv_side`, `hv_side` = "Source" | "Load" (resistor), plus "Generator"
   (3-phase generator + diode rectifier), "Variac" (the same blocks fed by the 220 V / 60 Hz
   grid through a variac, `variac.sldd`; source values in the workspace struct `ac_source`) and "ZIP" (ZIP load, `+side_circuits/zip_load.ssc`),
@@ -178,5 +182,5 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 ## Docs
 
-- Docs and comments in English. Keep `Matlab/README.md`, `gssam/README.md` and
-  `gssam/docs/index.html` in step with model changes.
+- Docs and comments in English. Keep `Matlab/README.md`, `plant_models/README.md` and
+  `plant_models/docs/gssam.html` in step with model changes.

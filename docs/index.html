@@ -14,7 +14,7 @@
 <body class="wide">
 <div class="sitebar"><div class="wrap">
   <a href="index.html" class="home on">Conversores</a>
-  <a href="../Matlab/gssam/docs/index.html">GSSAM</a>
+  <a href="../Matlab/plant_models/docs/index.html"><span lang="en">Plant Models</span><span lang="pt-BR">Modelos da Planta</span></a>
   <a href="../Matlab/observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
   <a href="../Matlab/converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
   <a href="../Matlab/generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
@@ -361,7 +361,7 @@
     <a class="bx" href="../Matlab/generation_system/docs/index.html"><b><span lang="en">Source</span><span lang="pt-BR">Fonte</span></b>
       <span lang="en">DC, generator or grid + variac, through the rectifier</span><span lang="pt-BR">CC, gerador ou rede + variac, pelo retificador</span>
       <span class="tag"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></span></a>
-    <a class="bx" href="../Matlab/gssam/docs/index.html"><b><span lang="en">Plant</span><span lang="pt-BR">Planta</span></b>
+    <a class="bx" href="../Matlab/plant_models/docs/gssam.html"><b><span lang="en">Plant</span><span lang="pt-BR">Planta</span></b>
       <span lang="en">three legs, inductors, buses; its fast averaged model</span><span lang="pt-BR">três braços, indutores, barramentos; o seu modelo médio rápido</span>
       <span class="tag">GSSAM</span></a>
     <div class="bx"><b><span lang="en">Sensors + ADC</span><span lang="pt-BR">Sensores + ADC</span></b>
@@ -452,7 +452,7 @@
     </a>
 
     <!-- plant: the circuit -->
-    <a href="../Matlab/gssam/docs/index.html"><title>GSSAM</title>
+    <a href="../Matlab/plant_models/docs/gssam.html"><title>GSSAM</title>
       <rect x="600" y="140" width="278" height="160" rx="12" class="blk"/>
       <g class="icon thin">
         <path d="M622,158 H830 M622,158 V219 M610,219 H634 M610,227 H634 M622,227 V288"/>
@@ -508,13 +508,21 @@
         <tr><td><code>"PWL"</code></td><td><span lang="en">exact event-driven switched model: piecewise-linear circuit, zero-current (DCM)
           and dead-time intervals, matrix exponentials between the events; Simscape's waveform at 1.2-1.7 times the default GSSAM's run time</span><span lang="pt-BR">modelo
           chaveado exato por eventos: circuito linear por partes, intervalos de corrente nula (DCM) e de tempo morto, exponenciais
-          de matriz entre os eventos; a forma de onda do Simscape em 1,2-1,7 vez o tempo de execução do GSSAM padrão</span> (<a href="../Matlab/dcm/docs/index.html">DCM</a>)</td></tr>
+          de matriz entre os eventos; a forma de onda do Simscape em 1,2-1,7 vez o tempo de execução do GSSAM padrão</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
         <tr><td><code>"GSSAM_DCM"</code></td><td><span lang="en">the GSSAM with one indicator function per conduction interval:
           DCM and dead time, A rebuilt from the state every T/3 (1.4-12 times the default GSSAM's run time)</span><span lang="pt-BR">o GSSAM com uma função indicadora por
-          intervalo de condução: DCM e tempo morto, A reconstruída a partir do estado a cada T/3 (1,4-12 vezes o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/dcm/docs/index.html">DCM</a>)</td></tr>
+          intervalo de condução: DCM e tempo morto, A reconstruída a partir do estado a cada T/3 (1,4-12 vezes o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
+        <tr><td><code>"Triangle"</code></td><td><span lang="en">the averaged model (4 states) with the period's piecewise-linear shapes in the
+          output map: CCM, DCM and dead time per edge, the fastest Simulink plant (0.8 times the default GSSAM's run time)</span><span lang="pt-BR">o modelo médio
+          (4 estados) com as formas lineares por partes do período no mapa de saída: CCM, DCM e tempo morto por borda, a planta Simulink mais rápida
+          (0,8 vez o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/plant_models/docs/triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a>)</td></tr>
         <tr><td><code>"CasADi"</code></td><td><span lang="en">the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink</span>
           <span lang="pt-BR">o controlador do firmware em um laço MATLAB sobre o modelo médio (CVODES), sem Simulink</span></td></tr>
       </table>
+      <p style="margin:12px 0 0" lang="en">Run time and accuracy of every plant on every test case: the
+        <a href="../Matlab/plant_models/docs/index.html">plant benchmark</a>.</p>
+      <p style="margin:12px 0 0" lang="pt-BR">Tempo de execução e precisão de toda planta em todo caso de teste: a
+        <a href="../Matlab/plant_models/docs/index.html">comparação de plantas</a>.</p>
       <p style="margin:12px 0 0" lang="en">Open loop: the duty command <code>p.duty_profile</code>; closed loop:
         <code>controller_settings</code> and the current reference <code>ctrl.IL_ref_profile</code>. Component values come
         from the data dictionaries (<code>Matlab/components/*.sldd</code>). <code>ControllerCode="Firmware"</code> runs the

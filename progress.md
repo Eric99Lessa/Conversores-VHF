@@ -645,3 +645,69 @@ appended at the end, oldest first.
   GSSAM_DCM 0.39 / 1.59 %, GSSAM 12 0.26 / 0.64 % (DCM plants' larger ripple error not checked). Fix: gssam_windows log margin
   T (was T/2): the exact step's logger started the final window one step late (ripple error 1e5 % in the first run).
   GSSAM page / README benchmark table and figure updated; page rendered PT dark.
+- 2026-12-13: Triangular-basis averaged model (user's idea; Phase 14): equations (CCM) and a MATLAB-loop prototype in
+  `Matlab/triangle/` (tri_shapes, tri_leg, tri_delta, tri_ripple, simulate_triangle, run_triangle_study; registered in the
+  project, runChecks 11/11; results/ git-ignored). Study results/20261213_235158 against Simscape with GSSAM_expint 0 / 12:
+  IL ripple 0.28 % (GSSAM 12 0.26 %), boost V_HV ripple 0.13 % (2.08 %), buck / Bidirectional HV at GSSAM 12's floor; jump map
+  checked with an extra boost 0.2 -> 0.5 run (new Simscape run cached). Found #57 (GSSAM_expint y_dc staircase in
+  compare_gssam). DCM (#54), the plant (#55) and the page (#56) open.
+- 2026-12-14: Triangle model DCM and plant (user; #54, #55). DCM rows from Sun's constraint, linear with v_off/v_on held;
+  `tri_step` (code-generation compatible) + `tri_state`, `tri_params`, `tri_matrices`, `tri_mode`, `tri_dcm_shape`,
+  `tri_steady_state`; prototype loop rewritten around tri_step (dense in the windows); `run_triangle_dcm`
+  (results/dcm_20261214_001542). Model: Plant / PWL -> Plant / Sampled with the Converter variant (PWL converter / Triangle
+  converter); simulate_converter `Plant="Triangle"` (tri_p, CCM start, ZIP / LoadCurrent as the PWL, t_dead 0); PWL identical
+  after the move. Docs: triangle/README, Matlab/README, dcm README / page paths, CLAUDE.md, conversores-simulink skill.
+  run_model_audit + Triangle configurations. Open: #58 (deep-DCM residual), #59 (PWL at d = 0), #60 (layout).
+- 2026-12-14: Triangle mode test fixed: DCM only when the current at the pulse start reaches zero inside the period AND Sun's
+  d2 < 1 - d (the mean alone took the periods after a duty step up for DCM: buck iload 0.71 A after the step). Reruns:
+  results/dcm_20261214_004857 (7-25 mA period-mean IL after the step), results/20261214_005044 (CCM study: buck run DC error
+  9.7 mA vs GSSAM 257 mA; boost V ripple 0.10 %). README tables updated.
+- 2026-12-14: #58 fixed: κ (exact DCM pulse area with R over Sun's triangle area; tri_dcm_pulse, checked by brute-force
+  integration 0.984991) and the exact on-interval charge in tri_matrices. results/dcm_20261214_052747: buck 3 / 5 Ω V end
+  1.9 / 21 µV (were 34 / 30 mV), mean IL after the step 2-7 mA. tri_steady_state "own" removed (unused, wrong).
+- 2026-12-14: Triangle page (#56) `Matlab/triangle/docs/index.html`: steps 1-18, widget of the period shapes (steady state with
+  straight segments for a load resistor; equals tri_ripple to every printed digit in 6 cases), CCM table (results/20261214_053035)
+  and DCM table (results/dcm_20261214_052747), figures from `triangle_figures`; rendered EN light / PT dark; linked from the
+  GSSAM and DCM pages. Layout (#60): Plant / Sampled feedback below right to left, Source bus inports I_into_src 1 / V_load 2
+  (no crossing), Converter level and Source bus / Circuits tidied, descriptions; PWL and Triangle (generator, DC) identical to
+  before (max diff 0); run_model_audit: no open finding in the test model, model_check healthy.
+- 2026-12-14: #59 fixed: `pwl_step` releases an idle phase with no gate through the high diode when V_LV > V_HV + VD (boost PI:
+  PWL = Simscape 3.613 A / 10.838 V, was 0 A / 2.4 V; DCM study cases and CCM checks unchanged); DCM page EN / PT. #57
+  measured: GSSAM_expint's y_dc staircase (logged every T_sensor, updated every T/3) gives the 0.27-0.40 A step-window DC
+  error; read at its updates 4-7 mA. Fix not done (ask).
+- 2026-12-14: #57 fixed (simulate_converter keeps GSSAM_expint's y_dc at its steps only); GSSAM studies rerun (boost / buck /
+  Bidirectional HV, orders 0-12: equal to the 2026-12-02 tables); GSSAM README / page and triangle README notes. Found #61
+  (compare_filters' reference T/2 late), not fixed.
+- 2026-12-14: #62 dead time in the Triangle (user): `tri_dead_time` (per edge: diode by the edge current's sign, idle at zero
+  until the next gate; equivalent d_eff and pulse shift), `tri_ripple` / `tri_step` / `tri_state` take the shift,
+  `simulate_converter` runs the Triangle with t_dead and the Controller's compensation (no t_dead_shift). Two earlier versions
+  rejected (chatter; period-2 oscillation). `run_triangle_dead_time` (results/dead_20261214_080008): source HV 1 Ω 78 mA RMS
+  (PWL 77, GSSAM 258); source LV equal to the fixed shift; source HV 5 Ω 0.42 A (PWL 39 mA, GSSAM 0.68 A), open as #63.
+  Triangle page section 6 + results, README, CLAUDE.md, simulate_converter help.
+
+- 2026-12-14: #63 fixed: `tri_dead_time` walks the period with exponential segments (R i drop) and maps the volt-seconds onto
+  the leg's own v_L(u) = a + b u (the idle's share in those terms); source HV 5 Ω 39 mA RMS (PWL 39, was 0.42 A), 1 Ω 77 mA,
+  source LV unchanged (results/dead_20261214_081353). Triangle page / README / findings updated.
+- 2026-12-14: Untested-changes run, group 1 (Triangle): PI closed loop on Bidirectional (both sides) and Buck within 2 mA RMS of
+  PWL; generator / variac / AC on HV / ZIP / LoadCurrent / SourceOperatingPoint within 3-14 mA; 0.5 Ω and light-load source LV
+  equal to PWL and Simscape. FL Bidirectional 0.32 A from Simscape (PWL 85 mA, GSSAM 1.22 A): the FL loop's damping (#47).
+- 2026-12-14: Untested-changes run, groups 2-3 (DCM plants, controller, firmware): results in findings *Untested-changes run*.
+  Closed #1, #2, #6, #18, #30 (start transient), #5 narrowed (not the zero current). New #65 (GSSAM_DCM edge + substeps
+  diverges), #66 (discrete FL offset), #67 (Simscape ignores LoadCurrent). Not run: bench / ESP32 items, run_cache and src_op on
+  Simscape, the variac on Simscape / SPS, current_control_test merge_from / docs, the pages' buttons, observer experiments.
+- 2026-12-14: plant_models reorganization (user): gssam / dcm / triangle / benchmark under `Matlab/plant_models/`,
+  shared `common/` (model_cases, compare_models, gssam_windows), period_average absorbs dcm_period_means, saved_runs to
+  Matlab/common, switching_reference and benchmark_dcm_plants removed, tri_leg on dcm_leg; every merge checked equal
+  (findings *plant_models reorganization*). `simulink/plant_names` + the plant benchmark (every plant, every case);
+  page `plant_models/benchmark/docs/index.html`; links and READMEs updated.
+- 2026-12-14: #61 fixed (user): compare_filters' references from the saved waveform, centred on tk (`period_references`); the
+  observer study rerun on the 2026-12-08 simulations (results/filters_20261214_105039); observers page (scorecard, tables,
+  text, figures, hero) updated: generator 1 kHz winner now KF + source model + load ID (0.099 A).
+- 2026-12-14: Phase 15 (user): `Matlab/plant_models/` flattened (no gssam / dcm / triangle / benchmark / common folders;
+  single-caller helpers as local functions; outputs equal before / after on 8 runs), two studies (`run_plant_study` for every
+  plant / case, `run_order_study` for the spectral plants' order) replacing 14 scripts, standard plot functions
+  `common/plot/{new_figure, plot_signals, save_figure}` with one fixed colour per plant. `compare_models` the one metric (+ the
+  source-side bus; sampled plants against Simscape's mean at their own instants); `model_cases` + group "source" and
+  `bidir_lv_R1_step`. Reruns: order study 0–45 (GSSAM table and suggested orders unchanged), every plant × 9 cases, the DCM
+  predictors, the 6 source / ZIP cases. Pages in `plant_models/docs/`: plants page (study + links to the GSSAM, SOSSAM, DCM,
+  Triangle pages), the others updated from the new runs; site bar "Plant Models".

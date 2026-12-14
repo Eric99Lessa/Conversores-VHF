@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Triangle Model" data-pt="Modelo Triangular">Triangle Model</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="index.html" class="on"><span lang="en">Plant Models</span><span lang="pt-BR">Modelos da Planta</span></a>
+  <a href="../../observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="../../converter_control/docs/index.html"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../../observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
+
+<!-- HERO -->
+<header class="hero">
+  <div class="wrap">
+    <h1><span lang="en">Triangle model: averaged states, switching shapes in the output</span><span lang="pt-BR">Modelo triangular: estados médios, formas de chaveamento na saída</span></h1>
+    <p lang="en">The GSSAM keeps one state per harmonic of each current and voltage (100 states at order 12) and rebuilds the waveform with a
+      Fourier basis. Over one switching period the waveform's shape is already known: the inductor current is piecewise linear, a triangle
+      whose corners sit at the switching instants. This model, in <code>Matlab/plant_models/</code> (<code>tri_*.m</code>), keeps only the averaged model's 4 states
+      (three phase currents and the load-side voltage) and puts the period's shape in the output map: \(y = C(t; d)\,x + D(t; d)\,u\).
+      It covers CCM, DCM (Boost, Buck) and the dead time of the complementary gates, and it is the plant <code>Plant="Triangle"</code> of <code>simulate_converter</code>.</p>
+    <p lang="pt-BR">O GSSAM guarda um estado por harmônico de cada corrente e tensão (100 estados na ordem 12) e reconstrói a forma de onda com uma
+      base de Fourier. Dentro de um período de chaveamento a forma da onda já é conhecida: a corrente do indutor é linear por partes, um
+      triângulo cujos cantos ficam nos instantes de chaveamento. Este modelo, em <code>Matlab/plant_models/</code> (<code>tri_*.m</code>), guarda só os 4 estados do
+      modelo médio (as três correntes de fase e a tensão do lado da carga) e põe a forma do período no mapa de saída:
+      \(y = C(t; d)\,x + D(t; d)\,u\). Ele cobre CCM, DCM (Boost, Buck) e o tempo morto dos gates complementares, e é a planta <code>Plant="Triangle"</code> do
+      <code>simulate_converter</code>.</p>
+    <div class="stats">
+      <div><b>4</b><span lang="en">states (GSSAM order 12: 100)</span><span lang="pt-BR">estados (GSSAM ordem 12: 100)</span></div>
+      <div><b>0.45–0.79 %</b><span lang="en">current ripple error at the end, nine cases (PWL 0.34–0.64 %, GSSAM 12 0.26 % in CCM)</span><span lang="pt-BR">erro da ondulação da corrente no final, nove casos (PWL 0,34–0,64 %, GSSAM 12 0,26 % em CCM)</span></div>
+      <div><b>6–27 mA</b><span lang="en">DCM and zero-crossing cases: period-mean current error after the step (GSSAM 12: 0.30–7.8 A)</span><span lang="pt-BR">casos DCM e de cruzamento por zero: erro da corrente média depois do degrau (GSSAM 12: 0,30–7,8 A)</span></div>
+      <div><b>0.30–0.45 s</b><span lang="en">per 0.1 s simulated, compiled (GSSAM 12: 0.37–0.57 s, PWL 0.43–0.75 s)</span><span lang="pt-BR">por 0,1 s simulado, compilado (GSSAM 12: 0,37–0,57 s, PWL 0,43–0,75 s)</span></div>
+    </div>
+  </div>
+</header>
+<!-- /HERO -->
+
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#idea"><span lang="en">1 · Shapes instead of harmonics</span><span lang="pt-BR">1 · Formas em vez de harmônicos</span></a>
+  <a href="#ccm"><span lang="en">2 · Current in CCM</span><span lang="pt-BR">2 · Corrente em CCM</span></a>
+  <a href="#voltage"><span lang="en">3 · Load-side voltage</span><span lang="pt-BR">3 · Tensão do lado da carga</span></a>
+  <a href="#output"><span lang="en">4 · Output map and jumps</span><span lang="pt-BR">4 · Mapa de saída e saltos</span></a>
+  <a href="#dcm"><span lang="en">5 · DCM</span><span lang="pt-BR">5 · DCM</span></a>
+  <a href="#dead"><span lang="en">6 · Dead time</span><span lang="pt-BR">6 · Tempo morto</span></a>
+  <a href="#plant"><span lang="en">7 · The plant</span><span lang="pt-BR">7 · A planta</span></a>
+  <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
+  <a href="#conclusions"><span lang="en">Conclusions</span><span lang="pt-BR">Conclusões</span></a>
+  <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
+
+<main>
+
+<!-- ===================================================================== IDEA -->
+<section id="idea">
+  <h2><span class="step">1</span><span lang="en">Shapes instead of harmonics</span><span lang="pt-BR">Formas em vez de harmônicos</span></h2>
+  <p class="lead" lang="en">Split each quantity into its period mean (the GSSAM's order 0) and its ripple. The GSSAM gives the ripple one state per
+    harmonic [<a href="#ref1">1</a>]; here the ripple is the known shape of the period, scaled by an amplitude.</p>
+  <p class="lead" lang="pt-BR">Separe cada grandeza na sua média do período (a ordem 0 do GSSAM) e na sua ondulação. O GSSAM dá à ondulação um estado
+    por harmônico [<a href="#ref1">1</a>]; aqui a ondulação é a forma conhecida do período, escalada por uma amplitude.</p>
+  <div class="split l60">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Write one leg as the GSSAM does.</b> \(z = i_{dir} I_L\) is the phase current in the power-flow direction, \(u\) the
+          switched IGBT's gate (duty \(d\)), \(w = [z, V_{load}, V_{src}, V_D]\); the coefficients \(p_L, q_L, p_C, q_C\) are read from the
+          DCM plants' leg (<code>tri_leg</code> in <code>tri_params</code>: the two CCM conduction states of <code>dcm_leg</code>, the same numbers as the order-0 GSSAM),
+          so one description covers Boost, Buck and Bidirectional:</p>
+        <p lang="pt-BR"><b>Escreva um braço como o GSSAM escreve.</b> \(z = i_{dir} I_L\) é a corrente de fase no sentido do fluxo de potência,
+          \(u\) o gate do IGBT chaveado (razão cíclica \(d\)), \(w = [z, V_{load}, V_{src}, V_D]\); os coeficientes \(p_L, q_L, p_C, q_C\) são
+          lidos do braço das plantas DCM (<code>tri_leg</code> no <code>tri_params</code>: os dois estados de condução CCM do <code>dcm_leg</code>, os mesmos números do
+          GSSAM de ordem 0), então uma descrição cobre Boost, Buck e Bidirecional:</p>
+        <div class="eq">\[ L\,\dot z_k = (p_L + u_k q_L)\, w_k,\qquad C\,\dot V_{load} = \sum_k (p_C + u_k q_C)\, z_k - I_{load} - \frac{V_{load}}{R_{load}} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Put the shape in the output.</b> Each phase current is its mean plus an amplitude times a unit shape \(\phi_k\) fixed by
+          the duty and the phase's pulse start \(t_k\):</p>
+        <p lang="pt-BR"><b>Ponha a forma na saída.</b> Cada corrente de fase é a sua média mais uma amplitude vezes uma forma unitária \(\phi_k\)
+          fixada pela razão cíclica e pelo início do pulso da fase \(t_k\):</p>
+        <div class="eq">\[ z_k(t) = z_{0,k}(t) + \Delta_k\, \phi_k(t - t_k;\, d_k) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Ask whether \(\Delta_k\) can be a state.</b> Projecting the inductor equation on \(\phi_k\) (Galerkin), every forcing
+          term has \(\langle u\phi\rangle\) or \(\langle\phi\,\dot\phi\rangle\), which are zero (step 5). What is left only decays, with
+          no source: the projection cannot set the amplitude. Projecting on \(u - d\) instead gives it algebraically (step 7), as a function of
+          the states and inputs. The circuit has 4 energy-storage states, and the ripple settles within one period.</p>
+        <p lang="pt-BR"><b>Pergunte se \(\Delta_k\) pode ser um estado.</b> Projetando a equação do indutor em \(\phi_k\) (Galerkin), todo
+          termo de excitação tem \(\langle u\phi\rangle\) ou \(\langle\phi\,\dot\phi\rangle\), que são zero (passo 5). O que sobra só decai,
+          sem fonte: a projeção não consegue fixar a amplitude. Projetar em \(u - d\) dá a amplitude algebricamente (passo 7), como função
+          dos estados e das entradas. O circuito tem 4 estados que armazenam energia, e a ondulação se acomoda dentro de um período.</p>
+        <div class="eq">\[ L\,\dot\Delta\,\langle\phi^2\rangle = -\langle R\,\phi^2\rangle\,\Delta \]</div>
+        <div class="eq">\[ x = [z_{0,1},\, z_{0,2},\, z_{0,3},\, V_0],\qquad u = [V_{src},\, V_D,\, I_{load}] \]</div>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><p class="ttl"><span lang="en">Why it can beat order 12</span><span lang="pt-BR">Por que pode vencer a ordem 12</span></p>
+        <p lang="en">A triangle has harmonics decaying as \(1/k^2\), and the diode current of a boost (a sawtooth with a jump) as \(1/k\): a
+          truncated Fourier series rings at the corners. The exact shape has no truncation; in CCM with zero resistance it equals the
+          GSSAM of infinite order, for the cost of order 0.</p>
+        <p lang="pt-BR">Um triângulo tem harmônicos que caem como \(1/k^2\), e a corrente de diodo de um boost (um dente de serra com salto) como
+          \(1/k\): uma série de Fourier truncada oscila nos cantos. A forma exata não tem truncamento; em CCM com resistência zero ela é igual
+          ao GSSAM de ordem infinita, pelo custo da ordem 0.</p></div>
+      <div class="callout warn"><p class="ttl"><span lang="en">What it assumes</span><span lang="pt-BR">O que ele supõe</span></p>
+        <p lang="en">Straight segments: the bus voltages and the resistive drops are held over a period (\(R T/L \approx 0.06\) here). The dead time of
+          the complementary gates enters through the duty and the pulse start of each period (section 6).</p>
+        <p lang="pt-BR">Segmentos retos: as tensões dos barramentos e as quedas resistivas são mantidas durante um período (\(R T/L \approx 0{,}06\)
+          aqui). O tempo morto dos gates complementares entra pela razão cíclica e pelo início do pulso de cada período (seção 6).</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== CCM -->
+<section id="ccm">
+  <h2><span class="step">2</span><span lang="en">The current in CCM</span><span lang="pt-BR">A corrente em CCM</span></h2>
+  <p class="lead" lang="en">The unit triangle and two averages of it make the averaged model exact and give the amplitude.</p>
+  <p class="lead" lang="pt-BR">O triângulo unitário e duas médias dele tornam o modelo médio exato e dão a amplitude.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 3">
+      <div class="st">
+        <p lang="en"><b>Define the unit triangle</b> on the local time \(s \in [0, T)\) since the pulse start, with \(a = dT\), \(b = (1-d)T\):
+          zero mean, peak-to-peak 1, \(-1/2\) at the pulse start, rising while \(u = 1\):</p>
+        <p lang="pt-BR"><b>Defina o triângulo unitário</b> no tempo local \(s \in [0, T)\) desde o início do pulso, com \(a = dT\),
+          \(b = (1-d)T\): média zero, pico a pico 1, \(-1/2\) no início do pulso, subindo enquanto \(u = 1\):</p>
+        <div class="eq">\[ \phi(s) = \begin{cases} -\tfrac12 + \tfrac{s}{a}, & s &lt; a \\[2pt] \tfrac12 - \tfrac{s - a}{b}, & s \ge a \end{cases}
+          \qquad \dot\phi = \frac{u - d}{d(1-d)T} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Note the two averages it gives.</b> \(\langle\phi\rangle = 0\) by construction, and
+          \(\langle(u-d)\phi\rangle = d(1-d)T\langle\phi\dot\phi\rangle = 0\) because \(\phi\) is periodic. So</p>
+        <p lang="pt-BR"><b>Note as duas médias que ele dá.</b> \(\langle\phi\rangle = 0\) por construção, e
+          \(\langle(u-d)\phi\rangle = d(1-d)T\langle\phi\dot\phi\rangle = 0\) porque \(\phi\) é periódico. Então</p>
+        <div class="eq">\[ \langle\phi\rangle = 0,\qquad \langle u\,\phi\rangle = 0 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Take the mean of the inductor equation.</b> With \(z = z_0 + \Delta\phi\), every product of \(u\) with the ripple averages
+          to zero, so the mean is the order-0 GSSAM (the averaged model), with no approximation:</p>
+        <p lang="pt-BR"><b>Tome a média da equação do indutor.</b> Com \(z = z_0 + \Delta\phi\), todo produto de \(u\) com a ondulação tem média
+          zero, então a média é o GSSAM de ordem 0 (o modelo médio), sem aproximação:</p>
+        <div class="eq">\[ L\,\dot z_0 = (p_L + d\,q_L)\,\bar w,\qquad \bar w = [z_0, V_0, V_{src}, V_D] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Match the \((u - d)\) part.</b> What remains is \(L\Delta\dot\phi = (u-d)\,q_L\bar w\), with \(q_L \bar w\) the step of
+          the switch-node voltage. With \(\dot\phi\) above:</p>
+        <p lang="pt-BR"><b>Iguale a parte \((u - d)\).</b> O que sobra é \(L\Delta\dot\phi = (u-d)\,q_L\bar w\), com \(q_L \bar w\) o degrau da
+          tensão do nó de chaveamento. Com \(\dot\phi\) acima:</p>
+        <div class="eq">\[ \Delta = \frac{d(1-d)\,T}{L}\; q_L \bar w \]</div>
+        <p lang="en">Linear in the states and inputs for a held duty. Left out: the terms in \(R\Delta\phi\) and \(L\dot\Delta\phi\), the
+          segments' curvature.</p>
+        <p lang="pt-BR">Linear nos estados e nas entradas para uma razão cíclica mantida. Deixados de fora: os termos em \(R\Delta\phi\) e
+          \(L\dot\Delta\phi\), a curvatura dos segmentos.</p>
+      </div>
+    </div>
+    <div class="card widget" id="w-shapes">
+      <div class="ctl">
+        <label><span lang="en">Converter</span><span lang="pt-BR">Conversor</span>
+          <select id="ws-conv"><option value="buck">Buck</option><option value="boost">Boost</option></select></label>
+        <label>d <input type="range" id="ws-d" min="0.05" max="0.95" step="0.001" value="0.383"> <b id="ws-dv"></b></label>
+        <label><span lang="en">load resistor</span><span lang="pt-BR">resistor de carga</span>
+          <input type="range" id="ws-r" min="0.5" max="20" step="0.1" value="1"> <b id="ws-rv"></b></label>
+      </div>
+      <canvas id="ws-cv" height="380" aria-label="Phase currents and load-side voltage ripple over two periods"></canvas>
+      <div class="readout" id="ws-out"></div>
+      <p class="muted" lang="en">Two periods of the three phase currents (U, V, W at 0, T/3, 2T/3, dashed: their mean) and of the
+        load-side voltage ripple, by <code>tri_ripple</code>'s formulas at the steady state with straight segments (resistances dropped,
+        κ = 1): CCM from the volt-second balance while the ripple stays above zero, else DCM with the voltage that balances the load
+        resistor. The GSSAM study's values: 12 V source, \(V_D\) = 0.8 V, \(L\) = 80 µH, \(C\) = 12 mF, \(T\) = 50 µs.</p>
+      <p class="muted" lang="pt-BR">Dois períodos das três correntes de fase (U, V, W em 0, T/3, 2T/3, tracejado: a média delas) e da
+        ondulação da tensão do lado da carga, pelas fórmulas do <code>tri_ripple</code> no regime com segmentos retos (resistências
+        desprezadas, κ = 1): CCM pelo balanço volt-segundo enquanto a ondulação fica acima de zero, senão DCM com a tensão que equilibra o
+        resistor de carga. Os valores do estudo do GSSAM: fonte de 12 V, \(V_D\) = 0,8 V, \(L\) = 80 µH, \(C\) = 12 mF,
+        \(T\) = 50 µs.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== VOLTAGE -->
+<section id="voltage">
+  <h2><span class="step">3</span><span lang="en">The load-side voltage</span><span lang="pt-BR">A tensão do lado da carga</span></h2>
+  <p class="lead" lang="en">The capacitor integrates a piecewise-linear current, so the voltage ripple is piecewise parabolic, in closed form.</p>
+  <p class="lead" lang="pt-BR">O capacitor integra uma corrente linear por partes, então a ondulação da tensão é parabólica por partes, em forma
+    fechada.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 7">
+      <div class="st">
+        <p lang="en"><b>Split the capacitor current.</b> Its mean gives the averaged model's voltage row, again exact by \(\langle u\phi\rangle = 0\):</p>
+        <p lang="pt-BR"><b>Separe a corrente do capacitor.</b> A sua média dá a linha da tensão do modelo médio, de novo exata por
+          \(\langle u\phi\rangle = 0\):</p>
+        <div class="eq">\[ C\,\dot V_0 = \sum_k (p_C + d_k q_C)\, z_{0,k} - I_{load} - \frac{V_0}{R_{load}} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Integrate the ripple part</b> \(q_C(u - d)z_0 + \Delta(p_C + u\,q_C)\phi\) with the zero-mean antiderivative (ZMA). Since
+          \(\mathrm{ZMA}(u - d) = d(1-d)T\,\phi\):</p>
+        <p lang="pt-BR"><b>Integre a parte de ondulação</b> \(q_C(u - d)z_0 + \Delta(p_C + u\,q_C)\phi\) com a antiderivada de média zero (ZMA).
+          Como \(\mathrm{ZMA}(u - d) = d(1-d)T\,\phi\):</p>
+        <div class="eq">\[ v_r = \frac{1}{C}\sum_k \Big[ q_C\, z_{0,k}\, d_k(1-d_k)T\, \phi_k + \Delta_k \big(p_C P_k + q_C G_k\big) \Big] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Write the two kernels</b> \(P = \mathrm{ZMA}(\phi)\), \(G = \mathrm{ZMA}(u\phi)\) (<code>tri_shapes</code> in <code>tri_ripple</code>), with \(r = s - a\):</p>
+        <p lang="pt-BR"><b>Escreva os dois núcleos</b> \(P = \mathrm{ZMA}(\phi)\), \(G = \mathrm{ZMA}(u\phi)\) (<code>tri_shapes</code> no <code>tri_ripple</code>), com
+          \(r = s - a\):</p>
+        <div class="eq">\[ P = \begin{cases} -\tfrac{s}{2} + \tfrac{s^2}{2a} \\[2pt] \tfrac{r}{2} - \tfrac{r^2}{2b} \end{cases} - \frac{b^2 - a^2}{12T},
+          \qquad G = \begin{cases} -\tfrac{s}{2} + \tfrac{s^2}{2a} \\[2pt] 0 \end{cases} + \frac{a^2}{12T} \]</div>
+        <p lang="en">Upper line on the pulse (\(s &lt; a\)), lower line after it.</p>
+        <p lang="pt-BR">Linha de cima no pulso (\(s &lt; a\)), linha de baixo depois dele.</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><p class="ttl"><span lang="en">Buck and boost differ here</span><span lang="pt-BR">Buck e boost diferem aqui</span></p>
+        <p lang="en">Buck (source on HV): the whole phase current reaches the LV capacitor (\(q_C = 0\)), so the ripple is parabolas, smooth,
+          at \(3 f_{sw}\) after the sum. Boost (source on LV): the HV capacitor gets the diode current only, a pulse that jumps at each edge;
+          the \(\phi\) term gives the jumps, the \(G\) term the curvature. That sawtooth is what a truncated Fourier series misses.</p>
+        <p lang="pt-BR">Buck (fonte no HV): toda a corrente de fase chega ao capacitor do LV (\(q_C = 0\)), então a ondulação são parábolas,
+          suave, em \(3 f_{sw}\) depois da soma. Boost (fonte no LV): o capacitor do HV recebe só a corrente do diodo, um pulso que salta em
+          cada borda; o termo em \(\phi\) dá os saltos, o termo em \(G\) a curvatura. Esse dente de serra é o que uma série de Fourier
+          truncada perde.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== OUTPUT -->
+<section id="output">
+  <h2><span class="step">4</span><span lang="en">Output map and the jump at a duty change</span><span lang="pt-BR">Mapa de saída e o salto numa mudança de razão cíclica</span></h2>
+  <p class="lead" lang="en">The amplitudes are linear in the states and inputs, so the measurements are a time-varying linear map; a duty change
+    needs a reset of the means to keep the rebuilt waveforms continuous.</p>
+  <p class="lead" lang="pt-BR">As amplitudes são lineares nos estados e nas entradas, então as medidas são um mapa linear variante no tempo; uma
+    mudança de razão cíclica precisa de um reajuste das médias para manter contínuas as formas de onda reconstruídas.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 10">
+      <div class="st">
+        <p lang="en"><b>Collect the output.</b> Replacing \(\Delta_k\) by its linear expression:</p>
+        <p lang="pt-BR"><b>Junte a saída.</b> Trocando \(\Delta_k\) pela sua expressão linear:</p>
+        <div class="eq">\[ y(t) = C(t; d)\,x + D(t; d)\,u,\qquad y = [I_{L,1..3},\, V_{load}] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Latch one phase every \(T/3\)</b>, as GSSAM_expint: phase \(k\) takes its new duty at its pulse start, where
+          \(\phi = -1/2\) for every duty. The real current is continuous there, so the mean jumps by half the change of amplitude, and the voltage
+          mean by the change of its ripple (both evaluated at the same states):</p>
+        <p lang="pt-BR"><b>Trave uma fase a cada \(T/3\)</b>, como o GSSAM_expint: a fase \(k\) pega a sua nova razão cíclica no início do seu
+          pulso, onde \(\phi = -1/2\) para toda razão cíclica. A corrente real é contínua ali, então a média salta metade da mudança da
+          amplitude, e a média da tensão a mudança da sua ondulação (as duas avaliadas nos mesmos estados):</p>
+        <div class="eq">\[ z_{0,k}^+ = z_{0,k}^- + \tfrac12\big(\Delta_k^+ - \Delta_k^-\big),\qquad V_0^+ = V_0^- + v_r^-(t_k) - v_r^+(t_k) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Step exactly between samples.</b> Between latches \(A, B\) are constant, so the state moves with the exact
+          discretization (Van Loan's matrix exponential), recomputed at each latch.</p>
+        <p lang="pt-BR"><b>Avance exatamente entre amostras.</b> Entre travamentos \(A, B\) são constantes, então o estado anda com a
+          discretização exata (a exponencial de matriz de Van Loan), recalculada a cada travamento.</p>
+        <div class="eq">\[ \exp\!\left(\begin{bmatrix} A &amp; B \\ 0 &amp; 0 \end{bmatrix} h\right) = \begin{bmatrix} \Phi &amp; \Gamma \\ 0 &amp; I \end{bmatrix},
+          \qquad x^+ = \Phi x + \Gamma u \]</div>
+      </div>
+    </div>
+    <div>
+      <div class="callout ok"><p class="ttl"><span lang="en">What the jump buys</span><span lang="pt-BR">O que o salto compra</span></p>
+        <p lang="en">Buck and Bidirectional (source HV), V ripple error right after the step: 72–74 % without the jump, 3.4–3.6 % with it
+          (results/old_triangle/20261214_053035). Boost 0.2 → 0.5, where \(d(1-d)\) changes (an extra run, 2026-12-13): current ripple error after the
+          step 1.17 % → 0.19 %.</p>
+        <p lang="pt-BR">Buck e Bidirecional (fonte HV), erro da ondulação de V logo depois do degrau: 72–74 % sem o salto, 3,4–3,6 % com ele
+          (results/old_triangle/20261214_053035). Boost 0,2 → 0,5, onde \(d(1-d)\) muda (uma simulação extra, 13/12/2026): erro da ondulação da corrente
+          depois do degrau 1,17 % → 0,19 %.</p></div>
+      <div class="callout warn"><p class="ttl"><span lang="en">Tried and dropped</span><span lang="pt-BR">Tentado e descartado</span></p>
+        <p lang="en">Holding \(\Delta\) over the period in the jump instead of evaluating both ripples at the same states counted the voltage
+          drift twice and made the transient worse.</p>
+        <p lang="pt-BR">Manter \(\Delta\) durante o período no salto, em vez de avaliar as duas ondulações nos mesmos estados, contou a deriva da
+          tensão duas vezes e piorou o transitório.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== DCM -->
+<section id="dcm">
+  <h2><span class="step">5</span><span lang="en">Discontinuous conduction</span><span lang="pt-BR">Condução descontínua</span></h2>
+  <p class="lead" lang="en">With one IGBT gated (Boost, Buck) the diode blocks when the current reaches zero; the period has a rise, a fall and an
+    idle interval [<a href="#ref2">2</a>]. The Bidirectional's complementary current crosses zero instead, and stays in the CCM triangle.</p>
+  <p class="lead" lang="pt-BR">Com um IGBT acionado (Boost, Buck) o diodo bloqueia quando a corrente chega a zero; o período tem uma subida, uma
+    descida e um intervalo ocioso [<a href="#ref2">2</a>]. A corrente complementar do Bidirecional cruza o zero em vez disso, e fica no triângulo
+    CCM.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 13">
+      <div class="st">
+        <p lang="en"><b>Use Sun's full-order constraint</b> [<a href="#ref2">2</a>, <a href="#ref3">3</a>]: the fall interval \(d_2\) follows from
+          the mean current, with \(v_{on} = (p_L + q_L)w_0\), \(v_{off} = -p_L w_0\), \(w_0 = [0, V_0, V_{src}, V_D]\):</p>
+        <p lang="pt-BR"><b>Use a restrição de ordem completa de Sun</b> [<a href="#ref2">2</a>, <a href="#ref3">3</a>]: o intervalo de descida
+          \(d_2\) vem da corrente média, com \(v_{on} = (p_L + q_L)w_0\), \(v_{off} = -p_L w_0\), \(w_0 = [0, V_0, V_{src}, V_D]\):</p>
+        <div class="eq">\[ z_0 = \kappa\, \frac{v_{on}\, dT}{L}\,\frac{d + d_2}{2}
+          \;\Rightarrow\; d_2 = \frac{2L\,z_0}{\kappa\, v_{on}\, dT} - d \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Correct the area with \(\kappa\).</b> Sun's relation is the area of a straight-segment triangle. The mean equation below
+          is exact for any shape, the area relation is not: with \(R_L\) = 0.1 Ω the segments bend. \(\kappa\) is the exact pulse's area
+          (exponential segments, closed form in <code>tri_dcm_pulse</code>) over the triangle's with the same times; \(\kappa\) = 0.985 at
+          \(d\) = 0.617 in the buck, and 1 at \(R = 0\). With it the averaged rows' steady state is the exact one.</p>
+        <p lang="pt-BR"><b>Corrija a área com \(\kappa\).</b> A relação de Sun é a área de um triângulo de segmentos retos. A equação da média
+          abaixo é exata para qualquer forma, a relação de área não: com \(R_L\) = 0,1 Ω os segmentos se curvam. \(\kappa\) é a área do pulso
+          exato (segmentos exponenciais, forma fechada em <code>tri_dcm_pulse</code>) sobre a do triângulo com os mesmos tempos; \(\kappa\) =
+          0,985 em \(d\) = 0,617 no buck, e 1 em \(R = 0\). Com ele o regime das linhas médias é o exato.</p>
+        <div class="eq">\[ \kappa = \frac{A_{on} + A_{off}}{\tfrac12\, i_{pk,lin}\,(dT + t_f)},\qquad i_{pk,lin} = \frac{v_{on}\, dT}{L} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Write the averaged rows.</b> The mean of \(L\dot z\) over rise, fall and idle, with the resistive drop split by interval
+          (\(A_{on} = c_{on} v_{on} T\), the on-interval charge, exact and linear in \(v_{on}\)):</p>
+        <p lang="pt-BR"><b>Escreva as linhas médias.</b> A média de \(L\dot z\) sobre subida, descida e ociosidade, com a queda resistiva separada
+          por intervalo (\(A_{on} = c_{on} v_{on} T\), a carga do intervalo ligado, exata e linear em \(v_{on}\)):</p>
+        <div class="eq">\[ L\,\dot z_0 = d\,v_{on} - d_2\,v_{off} - R_{off}\, z_0 - (R_{on} - R_{off})\, c_{on} v_{on} \]
+          \[ \big\langle (p_C + u\,q_C)\, z \big\rangle = p_C\, z_0 + q_C\, c_{on}\, v_{on} \]</div>
+        <p lang="en">With \(d_2\) above, \(d_2 v_{off} = g L z_0 - d\,v_{off}\), \(g = 2v_{off}/(\kappa v_{on} dT)\). Holding \(g\) and \(\kappa\) over
+          the period (computed at the phase's latch) keeps the rows linear, and the exact step stays.</p>
+        <p lang="pt-BR">Com o \(d_2\) acima, \(d_2 v_{off} = g L z_0 - d\,v_{off}\), \(g = 2v_{off}/(\kappa v_{on} dT)\). Manter \(g\) e \(\kappa\)
+          durante o período (calculados no travamento da fase) deixa as linhas lineares, e o passo exato continua.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Choose the mode at each latch</b> (<code>tri_mode</code>), with two tests that must agree: the current at the pulse start
+          (the rebuilt waveform) reaches zero inside the period with the voltages held, and Sun's \(d_2 &lt; 1 - d\).</p>
+        <p lang="pt-BR"><b>Escolha o modo em cada travamento</b> (<code>tri_mode</code>), com dois testes que precisam concordar: a corrente no
+          início do pulso (a forma reconstruída) chega a zero dentro do período com as tensões mantidas, e o \(d_2 &lt; 1 - d\) de Sun.</p>
+        <div class="eq">\[ i_0 + \big(v_{on} d - v_{off}(1-d)\big)\frac{T}{L} \le 0 \quad\text{and}\quad d_2 &lt; 1 - d \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Rebuild the shape.</b> The current is \(i_{pk}\tau(s)\), \(\tau\) the unit-peak shape (rise \(dT\), fall \(d_2T\), idle),
+          with \(i_{pk} = 2z_0/(d + d_2)\) so its mean is \(z_0\); the voltage gets \(i_{pk} Z\), \(Z\) the ZMA of \((p_C + u q_C)\tau\) minus its
+          mean (<code>tri_dcm_shape</code> in <code>tri_ripple</code>). No jump in DCM (the current is zero at the latch); DCM → CCM gets the jump of step 12.</p>
+        <p lang="pt-BR"><b>Reconstrua a forma.</b> A corrente é \(i_{pk}\tau(s)\), \(\tau\) a forma de pico unitário (subida \(dT\), descida
+          \(d_2T\), ocioso), com \(i_{pk} = 2z_0/(d + d_2)\) para que a sua média seja \(z_0\); a tensão recebe \(i_{pk} Z\), \(Z\) a ZMA de
+          \((p_C + u q_C)\tau\) menos a sua média (<code>tri_dcm_shape</code> no <code>tri_ripple</code>). Sem salto em DCM (a corrente é zero no travamento); DCM → CCM
+          recebe o salto do passo 12.</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout warn"><p class="ttl"><span lang="en">Why two tests</span><span lang="pt-BR">Por que dois testes</span></p>
+        <p lang="en">The mean alone took the periods right after a duty step up for DCM, though they start high and never reach zero (buck
+          1 Ω with the measured load current: 0.71 A mean error after the step). The edge alone took a current falling from high for DCM
+          (boost 5 Ω duty down: 93 mA). Both together: 2–7 mA in every case.</p>
+        <p lang="pt-BR">Só a média tomou os períodos logo depois de um degrau de razão cíclica para cima como DCM, embora comecem altos e nunca
+          cheguem a zero (buck 1 Ω com a corrente de carga medida: erro médio de 0,71 A depois do degrau). Só a borda tomou uma corrente caindo
+          do alto como DCM (boost 5 Ω com razão cíclica para baixo: 93 mA). Os dois juntos: 2–7 mA em todo caso.</p></div>
+      <div class="callout"><p class="ttl"><span lang="en">What κ fixed</span><span lang="pt-BR">O que o κ corrigiu</span></p>
+        <p lang="en">Without \(\kappa\), buck 3 Ω and 5 Ω kept 34 and 30 mV of error in V at the end, all of it a mean offset; with it,
+          1.9 and 21 µV (results/old_triangle/dcm_20261214_052747). The exact pulse's steady state gives the PWL's final voltage within 0.1 mV.</p>
+        <p lang="pt-BR">Sem \(\kappa\), buck 3 Ω e 5 Ω ficavam com 34 e 30 mV de erro em V no final, todo ele um desvio da média; com ele,
+          1,9 e 21 µV (results/old_triangle/dcm_20261214_052747). O regime do pulso exato dá a tensão final do PWL dentro de 0,1 mV.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== DEAD TIME -->
+<section id="dead">
+  <h2><span class="step">6</span><span lang="en">Dead time</span><span lang="pt-BR">Tempo morto</span></h2>
+  <p class="lead" lang="en">The complementary gates (Bidirectional) turn each IGBT on \(t_{dead}\) = 2 µs after its PWM edge: low on
+    \([t_{dead}, DT)\), high on \([DT + t_{dead}, T)\). In each dead interval the current picks the diode, and the edge currents are what the
+    shape already gives. So the dead time is a change of the period's duty and pulse start, chosen at each latch (<code>tri_dead_time</code>),
+    not a shifted output map: an unequal shift of the two edges changes the volt-seconds, so the averaged rows change too.</p>
+  <p class="lead" lang="pt-BR">Os gates complementares (Bidirecional) ligam cada IGBT \(t_{dead}\) = 2 µs depois da sua borda de PWM: baixo ligado
+    em \([t_{dead}, DT)\), alto ligado em \([DT + t_{dead}, T)\). Em cada intervalo morto a corrente escolhe o diodo, e as correntes de borda são o
+    que a forma já dá. Então o tempo morto é uma mudança da razão cíclica e do início do pulso do período, escolhida em cada travamento
+    (<code>tri_dead_time</code>), não um mapa de saída deslocado: um deslocamento desigual das duas bordas muda os volt-segundos, então as linhas
+    médias também mudam.</p>
+  <div class="split l60">
+    <div class="card derive" style="counter-reset: step 18">
+      <div class="st">
+        <p lang="en"><b>Follow the current through a dead interval.</b> The diode always drives it towards zero; if it gets there, both diodes
+          block and it stays at zero (node at \(V_{LV}\), no voltage on \(L\)) until the next gate turns on:</p>
+        <p lang="pt-BR"><b>Siga a corrente num intervalo morto.</b> O diodo sempre a leva para zero; se ela chega lá, os dois diodos bloqueiam e ela
+          fica em zero (nó em \(V_{LV}\), sem tensão em \(L\)) até o próximo gate ligar:</p>
+        <div class="eq">\[ i_L &gt; 0:\ \text{high diode},\ v_{sw} = V_{HV} + V_D,\ \dot i_L = -s_h \]
+          \[ i_L &lt; 0:\ \text{low diode},\ v_{sw} = -V_D,\ \dot i_L = s_l \]
+          \[ \tau = \min\!\big(t_{dead},\ |i_{edge}|/s\big),\qquad t_{idle} = t_{dead} - \tau \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Walk the period.</b> From the current at the pulse start \(i_{on}\) (the rebuilt one, by continuity), through the four
+          gate intervals with the bus voltages held: each segment's source voltage \(v\) comes from the gate and the current's sign (low gate:
+          \(V_{LV}\) on the IGBT for \(i_L &gt; 0\), \(V_{LV} + V_D\) on the diode for \(i_L &lt; 0\); high gate: \(V_{LV} - V_{HV} - V_D\) on the
+          diode, \(V_{LV} - V_{HV}\) on the IGBT; no gate: the diode of step 19, or idle), and \(L\,\dot i_L = v - R\, i_L\) gives exponential
+          pieces. A current reaching zero goes on through the other device with a gate and idles without one.</p>
+        <p lang="pt-BR"><b>Percorra o período.</b> A partir da corrente no início do pulso \(i_{on}\) (a reconstruída, por continuidade), pelos
+          quatro intervalos de gate com as tensões dos barramentos mantidas: a tensão de fonte \(v\) de cada segmento vem do gate e do sinal da
+          corrente (gate baixo: \(V_{LV}\) no IGBT para \(i_L &gt; 0\), \(V_{LV} + V_D\) no diodo para \(i_L &lt; 0\); gate alto:
+          \(V_{LV} - V_{HV} - V_D\) no diodo, \(V_{LV} - V_{HV}\) no IGBT; sem gate: o diodo do passo 19, ou ocioso), e \(L\,\dot i_L = v - R\, i_L\)
+          dá pedaços exponenciais. Uma corrente que chega a zero segue pelo outro dispositivo com gate e fica ociosa sem ele.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Map the volt-seconds onto the averaged leg.</b> The averaged rows write the inductor voltage as \(a + b\,u\) at zero
+          current (from \(p_L\), \(q_L\); their \(R z_0\) term stays in the rows). The duty that keeps the period's volt-seconds:</p>
+        <p lang="pt-BR"><b>Leve os volt-segundos ao braço médio.</b> As linhas médias escrevem a tensão do indutor como \(a + b\,u\) com corrente
+          zero (de \(p_L\), \(q_L\); o seu termo \(R z_0\) fica nas linhas). A razão cíclica que guarda os volt-segundos do período:</p>
+        <div class="eq">\[ d_{eff} = \frac{\langle v\rangle - a}{b},\qquad \langle v\rangle = \frac1T\sum_{\text{segments}} v_j\, \Delta t_j \]</div>
+        <p lang="en">The pulse starts \(\Delta t_0\) late: the first dead interval's time before the low-like state, weighted by \(1 - u\) of its
+          segments (0 when it starts on the low diode). Limits: one sign far from zero at both edges gives \(d \mp t_{dead}/T\) (the
+          Controller's compensation cancels it); a triangle that crosses zero far from the edges gives \(d\). The jump map of step 12 runs
+          when \(d_{eff}\) or the shift changes.</p>
+        <p lang="pt-BR">O pulso começa \(\Delta t_0\) depois: o tempo do primeiro intervalo morto antes do estado tipo baixo, ponderado por
+          \(1 - u\) dos seus segmentos (0 quando começa no diodo baixo). Limites: um sinal longe de zero nas duas bordas dá \(d \mp t_{dead}/T\)
+          (a compensação do Controller o cancela); um triângulo que cruza o zero longe das bordas dá \(d\). O mapa de salto do passo 12 roda
+          quando \(d_{eff}\) ou o deslocamento mudam.</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout warn"><p class="ttl"><span lang="en">Why the idle matters</span><span lang="pt-BR">Por que a ociosidade importa</span></p>
+        <p lang="en">A first version let the current pass to the other diode at zero. Its duty is steep in the edge current (0.32 per A), and,
+          latched once per period, it oscillated with period 2 (d alternating 0.617 / 0.583, the circulating current inflated). With the idle,
+          the current after an idle edge is zero whatever it was before: the per-period gain drops to 0.1–0.16 and the oscillation is gone.
+          Then two details mattered at light load: the share of an idle interval (the leg's step is \(V_{HV} + V_D\), not \(V_{HV}\)) and the
+          drop \(R\,i_L\), 3 % of the slope, which moves a zero crossing by 0.8 µs over 26 µs. Walking the period with both gives the duty the
+          PWL's equilibrium needs to 4 digits (0.5865 / 0.5865, 0.5990 / 0.5989).</p>
+        <p lang="pt-BR">Uma primeira versão deixava a corrente passar para o outro diodo em zero. A sua razão cíclica é íngreme na corrente de borda
+          (0,32 por A) e, travada uma vez por período, oscilou com período 2 (d alternando 0,617 / 0,583, a corrente circulante inflada). Com a
+          ociosidade, a corrente depois de uma borda ociosa é zero, qualquer que fosse antes: o ganho por período cai para 0,1–0,16 e a
+          oscilação some. Depois dois detalhes importaram em carga leve: a fração de um intervalo ocioso (o degrau do braço é \(V_{HV} + V_D\), não
+          \(V_{HV}\)) e a queda \(R\,i_L\), 3 % da inclinação, que move um cruzamento por zero em 0,8 µs ao longo de 26 µs. Percorrer o período com
+          os dois dá a razão cíclica que o equilíbrio do PWL pede em 4 dígitos (0,5865 / 0,5865, 0,5990 / 0,5989).</p></div>
+      <div class="callout"><p class="ttl"><span lang="en">What it leaves out</span><span lang="pt-BR">O que ele deixa de fora</span></p>
+        <p lang="en">The node's swing through the devices' capacitances, the idle's flat segment in the shape (a straight triangle with
+          \(d_{eff}\)) and its missing charge on the switched bus.</p>
+        <p lang="pt-BR">A excursão do nó pelas capacitâncias dos dispositivos, o segmento plano da ociosidade na forma (um triângulo reto com
+          \(d_{eff}\)) e a carga que ele deixa de entregar ao barramento chaveado.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== PLANT -->
+<section id="plant">
+  <h2><span class="step">7</span><span lang="en">The plant in the test model</span><span lang="pt-BR">A planta no modelo de teste</span></h2>
+  <p class="lead" lang="en"><code>simulate_converter(p, Plant="Triangle")</code> runs <code>tri_step</code> compiled in a MATLAB Function block,
+    in the variant <code>Plant / Sampled</code> it shares with the exact switched plant (PWL, see the
+    <a href="dcm.html#plants">DCM page</a>). Run time and accuracy against every other plant: the
+    <a href="index.html">plant benchmark</a>.</p>
+  <p class="lead" lang="pt-BR"><code>simulate_converter(p, Plant="Triangle")</code> roda o <code>tri_step</code> compilado num bloco MATLAB
+    Function, na variante <code>Plant / Sampled</code> que ele divide com a planta chaveada exata (PWL, ver a
+    <a href="dcm.html#plants">página do DCM</a>). Tempo de execução e precisão contra todas as outras plantas: a
+    <a href="index.html">comparação de plantas</a>.</p>
+  <div class="card">
+    <ul lang="en">
+      <li><b>Sampled every \(T_{sensor}\)</b>: each call moves the state from the last sample to \(t\), latches the duty of the phase whose turn
+        it is (one every \(T/3\), the GSSAM_expint instants) and returns the <code>meas</code> bus: the means plus the shapes at \(t\).</li>
+      <li><b>Shared source bus</b>: the variant <code>Converter</code> chooses <code>PWL converter</code> or <code>Triangle converter</code> (same
+        ports); the source circuits (DC, generator, variac, ZIP load) and the Unit Delay that breaks the loop through them are common.</li>
+      <li><b>Start</b>: the averaged model's CCM steady state at \(p.d_0\), where Simscape and PWL start.</li>
+      <li><b>Conventions kept</b>: the dead time as the switching plants (section 6; the Controller compensates it, as with PWL and
+        Simscape), the measured load current or the load circuits as inputs, never load parameters.</li>
+      <li><b>Checked</b>: equal to the MATLAB-loop prototype within 0.1 mA; no algebraic loop in 12 configurations; generator, ZIP load and PI
+        closed loop agree with PWL within 6 mA in the means.</li>
+    </ul>
+    <ul lang="pt-BR">
+      <li><b>Amostrado a cada \(T_{sensor}\)</b>: cada chamada move o estado da última amostra até \(t\), trava a razão cíclica da fase da vez
+        (uma a cada \(T/3\), os instantes do GSSAM_expint) e devolve o barramento <code>meas</code>: as médias mais as formas em \(t\).</li>
+      <li><b>Barramento da fonte dividido</b>: a variante <code>Converter</code> escolhe <code>PWL converter</code> ou
+        <code>Triangle converter</code> (mesmas portas); os circuitos de fonte (CC, gerador, variac, carga ZIP) e o Unit Delay que quebra o
+        laço através deles são comuns.</li>
+      <li><b>Início</b>: o regime CCM do modelo médio em \(p.d_0\), onde o Simscape e o PWL começam.</li>
+      <li><b>Convenções mantidas</b>: o tempo morto como as plantas chaveadas (seção 6; o Controller o compensa, como com o PWL e o
+        Simscape), a corrente de carga medida ou os circuitos de carga como entradas, nunca parâmetros da carga.</li>
+      <li><b>Verificado</b>: igual ao protótipo em laço MATLAB dentro de 0,1 mA; nenhum laço algébrico em 12 configurações; gerador, carga ZIP
+        e malha fechada PI concordam com o PWL dentro de 6 mA nas médias.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===================================================================== RESULTS -->
+<section id="results">
+  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/plants_20261214_122454</span></h2>
+  <p lang="en">The <a href="index.html">plants page</a>'s study (<code>run_plant_study</code>): the nine cases of <code>model_cases("step")</code>,
+    80 µH, resistor load, open loop, duty step at 20 ms, the dead time and the Controller's compensation in every plant that models it. RMS against
+    Simscape (<code>compare_models</code>); period means at each plant's own samples, "after step" the five periods after the duty update at 21 ms; ripple in % of Simscape's peak-to-peak. PWL / Triangle /
+    GSSAM_expint 12.</p>
+  <p lang="pt-BR">O estudo da <a href="index.html">página das plantas</a> (<code>run_plant_study</code>): os nove casos do <code>model_cases("step")</code>,
+    80 µH, carga resistiva, malha aberta, degrau de razão cíclica em 20 ms, o tempo morto e a compensação do Controller em toda planta que o modela.
+    RMS contra o Simscape (<code>compare_models</code>); médias por período nas amostras de cada planta, "depois do degrau" os cinco períodos após a atualização da razão cíclica em 21 ms; ondulação em % do pico a pico do Simscape.
+    PWL / Triangular / GSSAM_expint 12.</p>
+  <div class="card">
+    <table>
+      <tr><th><span lang="en">Case</span><span lang="pt-BR">Caso</span></th><th class="num"><span lang="en">IL mean after step <span style="text-transform:none">(mA)</span></span><span lang="pt-BR">IL média depois do degrau <span style="text-transform:none">(mA)</span></span></th><th class="num"><span lang="en">IL mean, run <span style="text-transform:none">(mA)</span></span><span lang="pt-BR">IL média, simulação toda <span style="text-transform:none">(mA)</span></span></th><th class="num"><span lang="en">IL ripple, end (%)</span><span lang="pt-BR">ondulação IL, final (%)</span></th><th class="num"><span lang="en">V ripple, end (%)</span><span lang="pt-BR">ondulação V, final (%)</span></th><th class="num"><span lang="en">V ripple, after step (%)</span><span lang="pt-BR">ondulação V, depois do degrau (%)</span></th></tr>
+      <tr><td><span lang="en">Boost 1 Ω</span><span lang="pt-BR">Boost 1 Ω</span></td><td class="num"><span lang="en">0.0038 / 10 / 5.5</span><span lang="pt-BR">0,0038 / 10 / 5,5</span></td><td class="num"><span lang="en">7.7 / 13 / 8.6</span><span lang="pt-BR">7,7 / 13 / 8,6</span></td><td class="num"><span lang="en">0.37 / 0.45 / 0.26</span><span lang="pt-BR">0,37 / 0,45 / 0,26</span></td><td class="num"><span lang="en">3.8 / 3.8 / 2.1</span><span lang="pt-BR">3,8 / 3,8 / 2,1</span></td><td class="num"><span lang="en">2.6 / 2.6 / 1.4</span><span lang="pt-BR">2,6 / 2,6 / 1,4</span></td></tr>
+      <tr><td><span lang="en">Buck 1 Ω</span><span lang="pt-BR">Buck 1 Ω</span></td><td class="num"><span lang="en">0.0013 / 3.8 / 3.9</span><span lang="pt-BR">0,0013 / 3,8 / 3,9</span></td><td class="num"><span lang="en">8.0 / 9.1 / 245</span><span lang="pt-BR">8,0 / 9,1 / 245</span></td><td class="num"><span lang="en">0.37 / 0.45 / 0.26</span><span lang="pt-BR">0,37 / 0,45 / 0,26</span></td><td class="num"><span lang="en">1.1 / 1.1 / 1.1</span><span lang="pt-BR">1,1 / 1,1 / 1,1</span></td><td class="num"><span lang="en">3.2 / 3.7 / 2.7</span><span lang="pt-BR">3,2 / 3,7 / 2,7</span></td></tr>
+      <tr><td><span lang="en">Buck 3 Ω (DCM)</span><span lang="pt-BR">Buck 3 Ω (DCM)</span></td><td class="num"><span lang="en">0.18 / 6.2 / 1443</span><span lang="pt-BR">0,18 / 6,2 / 1443</span></td><td class="num"><span lang="en">0.064 / 8.7 / 632</span><span lang="pt-BR">0,064 / 8,7 / 632</span></td><td class="num"><span lang="en">0.48 / 0.52 / 4.1</span><span lang="pt-BR">0,48 / 0,52 / 4,1</span></td><td class="num"><span lang="en">1.1 / 1.5 / 61</span><span lang="pt-BR">1,1 / 1,5 / 61</span></td><td class="num"><span lang="en">5.9 / 8.5 / 1391</span><span lang="pt-BR">5,9 / 8,5 / 1391</span></td></tr>
+      <tr><td><span lang="en">Buck 5 Ω (DCM)</span><span lang="pt-BR">Buck 5 Ω (DCM)</span></td><td class="num"><span lang="en">0.22 / 7.6 / 2276</span><span lang="pt-BR">0,22 / 7,6 / 2276</span></td><td class="num"><span lang="en">0.070 / 11 / 884</span><span lang="pt-BR">0,070 / 11 / 884</span></td><td class="num"><span lang="en">0.64 / 0.64 / 16</span><span lang="pt-BR">0,64 / 0,64 / 16</span></td><td class="num"><span lang="en">0.93 / 0.87 / 42</span><span lang="pt-BR">0,93 / 0,87 / 42</span></td><td class="num"><span lang="en">1.4 / 2.4 / 619</span><span lang="pt-BR">1,4 / 2,4 / 619</span></td></tr>
+      <tr><td><span lang="en">Boost 5 Ω, duty down</span><span lang="pt-BR">Boost 5 Ω, razão cíclica para baixo</span></td><td class="num"><span lang="en">0.0078 / 27 / 7771</span><span lang="pt-BR">0,0078 / 27 / 7771</span></td><td class="num">31 / 36 / 4721</td><td class="num"><span lang="en">0.37 / 0.48 / 0.26</span><span lang="pt-BR">0,37 / 0,48 / 0,26</span></td><td class="num"><span lang="en">3.5 / 3.5 / 1.7</span><span lang="pt-BR">3,5 / 3,5 / 1,7</span></td><td class="num"><span lang="en">4.1 / 14 / 196</span><span lang="pt-BR">4,1 / 14 / 196</span></td></tr>
+      <tr><td><span lang="en">Bidirectional HV 1 Ω</span><span lang="pt-BR">Bidirecional HV 1 Ω</span></td><td class="num"><span lang="en">0.0012 / 3.8 / 3.9</span><span lang="pt-BR">0,0012 / 3,8 / 3,9</span></td><td class="num">44 / 44 / 248</td><td class="num"><span lang="en">0.37 / 0.48 / 0.26</span><span lang="pt-BR">0,37 / 0,48 / 0,26</span></td><td class="num"><span lang="en">1.6 / 1.6 / 0.63</span><span lang="pt-BR">1,6 / 1,6 / 0,63</span></td><td class="num"><span lang="en">3.2 / 3.7 / 2.9</span><span lang="pt-BR">3,2 / 3,7 / 2,9</span></td></tr>
+      <tr><td><span lang="en">Bidirectional HV 5 Ω (zero crossing)</span><span lang="pt-BR">Bidirecional HV 5 Ω (cruza o zero)</span></td><td class="num"><span lang="en">0.69 / 21 / 296</span><span lang="pt-BR">0,69 / 21 / 296</span></td><td class="num"><span lang="en">1.9 / 6.3 / 511</span><span lang="pt-BR">1,9 / 6,3 / 511</span></td><td class="num"><span lang="en">0.34 / 0.79 / 6.2</span><span lang="pt-BR">0,34 / 0,79 / 6,2</span></td><td class="num"><span lang="en">2.5 / 41 / 205</span><span lang="pt-BR">2,5 / 41 / 205</span></td><td class="num">18 / 217 / 2149</td></tr>
+      <tr><td><span lang="en">Bidirectional LV 5 Ω, duty down</span><span lang="pt-BR">Bidirecional LV 5 Ω, razão cíclica para baixo</span></td><td class="num"><span lang="en">0.0045 / 18 / 3485</span><span lang="pt-BR">0,0045 / 18 / 3485</span></td><td class="num">36 / 176 / 1898</td><td class="num"><span lang="en">0.40 / 0.49 / 0.26</span><span lang="pt-BR">0,40 / 0,49 / 0,26</span></td><td class="num"><span lang="en">2.9 / 2.9 / 1.7</span><span lang="pt-BR">2,9 / 2,9 / 1,7</span></td><td class="num"><span lang="en">3.1 / 13 / 100</span><span lang="pt-BR">3,1 / 13 / 100</span></td></tr>
+      <tr><td><span lang="en">Bidirectional LV 1 Ω</span><span lang="pt-BR">Bidirecional LV 1 Ω</span></td><td class="num"><span lang="en">0.0053 / 10 / 91</span><span lang="pt-BR">0,0053 / 10 / 91</span></td><td class="num">14 / 17 / 15</td><td class="num"><span lang="en">0.39 / 0.48 / 0.26</span><span lang="pt-BR">0,39 / 0,48 / 0,26</span></td><td class="num"><span lang="en">3.8 / 3.8 / 2.1</span><span lang="pt-BR">3,8 / 3,8 / 2,1</span></td><td class="num"><span lang="en">2.6 / 2.7 / 1.4</span><span lang="pt-BR">2,6 / 2,7 / 1,4</span></td></tr>
+    </table>
+    <p class="muted" style="margin:10px 0 0"><span lang="en">V: the load-side bus. Execution per 0.1 s: Triangle 0.30–0.45 s, GSSAM_expint 0.37–0.57 s, PWL 0.43–0.75 s (plants page).</span><span lang="pt-BR">V: o barramento do lado da carga. Execução por 0,1 s: Triangular 0,30–0,45 s, GSSAM_expint 0,37–0,57 s, PWL 0,43–0,75 s (página das plantas).</span></p>
+  </div>
+  <div class="grid figs">
+    <figure><img src="img/plants_buck_R5_step_wave.png" alt="buck_R5_step waveforms"><figcaption><span lang="en">Buck 5 Ω (DCM): phase 1's current and V_LV after the step and at the end, every plant.</span><span lang="pt-BR">Buck 5 Ω (DCM): corrente da fase 1 e V_LV depois do degrau e no final, toda planta.</span></figcaption></figure>
+    <figure><img src="img/plants_boost_R5_down_wave.png" alt="boost_R5_down waveforms"><figcaption><span lang="en">Boost 5 Ω, duty down.</span><span lang="pt-BR">Boost 5 Ω, razão cíclica para baixo.</span></figcaption></figure>
+    <figure><img src="img/plants_bidir_hv_R5_step_wave.png" alt="bidir_hv_R5_step waveforms"><figcaption><span lang="en">Bidirectional, source HV, 5 Ω: the currents cross zero before the step (dead time).</span><span lang="pt-BR">Bidirecional, fonte HV, 5 Ω: as correntes cruzam o zero antes do degrau (tempo morto).</span></figcaption></figure>
+    <figure><img src="img/plants_bidir_hv_R5_step_avg.png" alt="bidir_hv_R5_step means"><figcaption><span lang="en">The same case, period means: the Triangle and PWL on Simscape before the step, GSSAM_DCM at its symmetric steady state, GSSAM_expint without the dead time.</span><span lang="pt-BR">O mesmo caso, médias por período: o Triangular e o PWL sobre o Simscape antes do degrau, o GSSAM_DCM no seu regime simétrico, o GSSAM_expint sem o tempo morto.</span></figcaption></figure>
+  </div>
+  <div class="card">
+    <ul lang="en">
+      <li><b>DCM and dead time</b>: the Triangle follows what GSSAM_expint cannot: after the step 4–27 mA against 0.30–7.8 A in the DCM and
+        zero-crossing cases; over the run within 1.5× of the PWL except the Bidirectional source LV 5 Ω (176 mA against 36 mA, #68).</li>
+      <li><b>Current ripple</b>: 0.45–0.79 % against PWL's 0.34–0.64 % and GSSAM 12's 0.26 % in CCM (the straight segments; the PWL's own
+        number is the comparison's sampling).</li>
+      <li><b>Bus voltage ripple</b>: equal to PWL's in every case but the Bidirectional source HV 5 Ω (41 % against 2.5 %; 217 % right after the
+        step), #68. With the resistor load the boost's V ripple is 3.8 % for both PWL and the Triangle (0.10 % for the Triangle with the measured
+        load current, the CCM run below); cause not checked.</li>
+      <li><b>Source-side bus</b>: the Triangle's period mean sits 4.5 mV from Simscape's in every case, with an ideal DC source (PWL 1e-12 V);
+        not checked.</li>
+    </ul>
+    <ul lang="pt-BR">
+      <li><b>DCM e tempo morto</b>: o Triangular segue o que o GSSAM_expint não consegue: depois do degrau 4–27 mA contra 0,30–7,8 A nos casos
+        DCM e de cruzamento por zero; na simulação toda até 1,5× o PWL, exceto o Bidirecional fonte LV 5 Ω (176 mA contra 36 mA, #68).</li>
+      <li><b>Ondulação da corrente</b>: 0,45–0,79 % contra 0,34–0,64 % do PWL e 0,26 % do GSSAM 12 em CCM (os segmentos retos; o número do
+        próprio PWL é a amostragem da comparação).</li>
+      <li><b>Ondulação da tensão do barramento</b>: igual à do PWL em todo caso menos o Bidirecional fonte HV 5 Ω (41 % contra 2,5 %; 217 % logo
+        depois do degrau), #68. Com a carga resistiva a ondulação de V do boost é 3,8 % para o PWL e o Triangular (0,10 % para o Triangular com a
+        corrente de carga medida, a rodada CCM abaixo); causa não verificada.</li>
+      <li><b>Barramento do lado da fonte</b>: a média por período do Triangular fica a 4,5 mV da do Simscape em todo caso, com uma fonte CC ideal
+        (PWL 1e-12 V); não verificado.</li>
+    </ul>
+  </div>
+
+  <details class="fold"><summary><span lang="en">Earlier runs (2026-12-14, the removed per-model scripts): CCM with the measured load current, DCM waveforms, dead time</span><span lang="pt-BR">Rodadas anteriores (14/12/2026, os scripts por modelo removidos): CCM com a corrente de carga medida, formas de onda DCM, tempo morto</span></summary>
+  <div class="body">
+  <p class="muted"><span lang="en">Run by <code>run_triangle_study</code>, <code>run_triangle_dcm</code> and <code>run_triangle_dead_time</code> (removed; their setups differ from the study above: the measured load current, phases pooled, the step written by the Controller at 21 ms). Their figures were drawn by the removed <code>triangle_figures</code>.</span><span lang="pt-BR">Rodadas pelo <code>run_triangle_study</code>, <code>run_triangle_dcm</code> e <code>run_triangle_dead_time</code> (removidos; as suas configurações diferem do estudo acima: a corrente de carga medida, fases juntas, o degrau escrito pelo Controller em 21 ms). As figuras eram do <code>triangle_figures</code> (removido).</span></p>
+  <h3 id="old-ccm"><span lang="en">CCM: the GSSAM study's cases</span><span lang="pt-BR">CCM: os casos do estudo do GSSAM</span></h3>
+  <p lang="en"><code>run_triangle_study</code> (results/old_triangle/20261214_053035): 80 µH, 1 Ω, duty step 0.383 → 0.617 at 20 ms, the measured load current
+    as the input; RMS errors against Simscape (<code>compare_models</code>), ripple in % of the switching ripple's peak-to-peak.</p>
+  <p lang="pt-BR"><code>run_triangle_study</code> (results/old_triangle/20261214_053035): 80 µH, 1 Ω, degrau de razão cíclica 0,383 → 0,617 em 20 ms, a corrente
+    de carga medida como entrada; erros RMS contra o Simscape (<code>compare_models</code>), ondulação em % do pico a pico da ondulação de
+    chaveamento.</p>
+  <div class="card">
+    <table>
+      <tr><th><span lang="en">Case</span><span lang="pt-BR">Caso</span></th><th><span lang="en">Model</span><span lang="pt-BR">Modelo</span></th><th class="num"><span lang="en">IL ripple, end (%)</span><span lang="pt-BR">ondulação IL, final (%)</span></th><th class="num"><span lang="en">V ripple, end (%)</span><span lang="pt-BR">ondulação V, final (%)</span></th><th class="num"><span lang="en">V ripple, after step (%)</span><span lang="pt-BR">ondulação V, depois do degrau (%)</span></th><th class="num"><span lang="en">IL mean error, run (mA)</span><span lang="pt-BR">erro da média IL, corrida (mA)</span></th></tr>
+      <tr><td><span lang="en">Boost</span><span lang="pt-BR">Boost</span></td><td>GSSAM 12</td><td class="num">0.26</td><td class="num">2.08</td><td class="num">1.44</td><td class="num">29</td></tr>
+      <tr><td><span lang="en">Boost</span><span lang="pt-BR">Boost</span></td><td><b>Triangle</b></td><td class="num">0.28</td><td class="num"><b>0.10</b></td><td class="num">0.66</td><td class="num">16</td></tr>
+      <tr><td><span lang="en">Buck</span><span lang="pt-BR">Buck</span></td><td>GSSAM 12</td><td class="num">0.26</td><td class="num">1.09</td><td class="num">2.73</td><td class="num">257</td></tr>
+      <tr><td><span lang="en">Buck</span><span lang="pt-BR">Buck</span></td><td><b>Triangle</b></td><td class="num">0.28</td><td class="num">1.06</td><td class="num">3.37</td><td class="num"><b>9.6</b></td></tr>
+      <tr><td><span lang="en">Bidirectional (source HV)</span><span lang="pt-BR">Bidirecional (fonte HV)</span></td><td>GSSAM 12</td><td class="num">0.26</td><td class="num">0.64</td><td class="num">2.99</td><td class="num">261</td></tr>
+      <tr><td><span lang="en">Bidirectional (source HV)</span><span lang="pt-BR">Bidirecional (fonte HV)</span></td><td><b>Triangle</b></td><td class="num">0.28</td><td class="num">0.50</td><td class="num">3.61</td><td class="num">261</td></tr>
+    </table>
+  </div>
+  <div class="grid figs">
+    <figure><img src="img/triangle_ccm_boost.png" alt="ccm_boost"><figcaption><span lang="en">Boost: phase U's current and V_HV after the step and at the end.</span><span lang="pt-BR">Boost: corrente da fase U e V_HV depois do degrau e no final.</span></figcaption></figure>
+    <figure><img src="img/triangle_ccm_buck.png" alt="ccm_buck"><figcaption><span lang="en">Buck: phase U's current and V_LV after the step and at the end.</span><span lang="pt-BR">Buck: corrente da fase U e V_LV depois do degrau e no final.</span></figcaption></figure>
+  </div>
+  <div class="card">
+    <ul lang="en">
+      <li><b>Current ripple</b>: 0.28 % against GSSAM 12's 0.26 % (its truncation). The triangle's is the curvature it leaves out
+        (\(RT/L\) ≈ 0.06), we think; cause not checked.</li>
+      <li><b>Boost bus voltage</b>: the diode-current sawtooth is exact in the shape, 20× better than order 12. Buck and Bidirectional reach the
+        same floor as GSSAM 12 (~1 % and 0.5 %, task_plan #4): not truncation, cause not checked.</li>
+      <li><b>Boost bus mean</b>: at the end the Triangle's V_HV sits about 3 mV (0.01 %) above Simscape, where GSSAM 12's is on it: the
+        Triangle's mean is the order-0 averaged model's, which drops the products of the ripple that order 12 keeps (cause not checked).</li>
+      <li><b>Mean error over the run</b>: the buck's step undershoot reaches zero current; the Triangle's DCM follows it (9.6 mA against 257 mA,
+        task_plan #1). The Bidirectional row of this study predates the Triangle's dead time (see "Dead time" below).</li>
+      <li><b>Cost</b>: in this MATLAB loop the prototype takes 38–75 s with its dense windows; the compiled plant runs 0.28–0.33 s per 0.1 s
+        against 0.37–0.41 s for GSSAM_expint 12 (DCM cases, one session).</li>
+    </ul>
+    <ul lang="pt-BR">
+      <li><b>Ondulação da corrente</b>: 0,28 % contra 0,26 % do GSSAM 12 (o seu truncamento). A do triangular é a curvatura que ele deixa de
+        fora (\(RT/L\) ≈ 0,06), achamos; causa não verificada.</li>
+      <li><b>Tensão do barramento do boost</b>: o dente de serra da corrente do diodo é exato na forma, 20× melhor que a ordem 12. Buck e
+        Bidirecional chegam ao mesmo piso do GSSAM 12 (~1 % e 0,5 %, task_plan #4): não é truncamento, causa não verificada.</li>
+      <li><b>Média do barramento do boost</b>: no final o V_HV do Triangular fica cerca de 3 mV (0,01 %) acima do Simscape, onde o do GSSAM 12
+        está em cima: a média do Triangular é a do modelo médio de ordem 0, que perde os produtos da ondulação que a ordem 12 guarda (causa não
+        verificada).</li>
+      <li><b>Erro médio na corrida</b>: o afundamento do buck no degrau chega a corrente zero; o DCM do Triangular o acompanha (9,6 mA contra
+        257 mA, task_plan #1). A linha do Bidirecional deste estudo é anterior ao tempo morto do Triangular (ver "Tempo morto" abaixo).</li>
+      <li><b>Custo</b>: neste laço MATLAB o protótipo leva 38–75 s com as suas janelas densas; a planta compilada roda 0,28–0,33 s por 0,1 s
+        contra 0,37–0,41 s do GSSAM_expint 12 (casos DCM, uma sessão).</li>
+    </ul>
+  </div>
+
+  <h3 id="old-dcm"><span lang="en">DCM: the DCM study's cases</span><span lang="pt-BR">DCM: os casos do estudo do DCM</span></h3>
+  <p lang="en"><code>run_triangle_dcm</code> (results/old_triangle/dcm_20261214_052747): the seven cases of <code>model_cases</code>, resistor load, open loop.
+    "Mean" = period means over 21–40 ms (after the step); "inst" = the waveform in 10 periods 3.5 ms after the step and at the end (phases
+    pooled). RMS against Simscape; PWL / GSSAM 12 / Triangle.</p>
+  <p lang="pt-BR"><code>run_triangle_dcm</code> (results/old_triangle/dcm_20261214_052747): os sete casos do <code>model_cases</code>, carga resistiva, malha
+    aberta. "Média" = médias por período em 21–40 ms (depois do degrau); "inst" = a forma de onda em 10 períodos 3,5 ms depois do degrau e
+    no final (fases juntas). RMS contra o Simscape; PWL / GSSAM 12 / Triangular.</p>
+  <div class="card">
+    <table>
+      <tr><th><span lang="en">Case</span><span lang="pt-BR">Caso</span></th><th class="num"><span lang="en">IL mean after step</span><span lang="pt-BR">IL média depois do degrau</span></th><th class="num"><span lang="en">IL inst after step</span><span lang="pt-BR">IL inst depois do degrau</span></th><th class="num"><span lang="en">IL inst end</span><span lang="pt-BR">IL inst final</span></th><th class="num"><span lang="en">V inst end</span><span lang="pt-BR">V inst final</span></th></tr>
+      <tr><td><span lang="en">Buck 1 Ω (undershoot to zero)</span><span lang="pt-BR">Buck 1 Ω (afundamento até zero)</span></td><td class="num">0.005 / 565 / 6.9 mA</td><td class="num">0.0001 / 1951 / 6.9 mA</td><td class="num">0.005 / 4.9 / 5.3 mA</td><td class="num">0.8 / 0.9 / 0.8 µV</td></tr>
+      <tr><td><span lang="en">Buck 3 Ω (DCM)</span><span lang="pt-BR">Buck 3 Ω (DCM)</span></td><td class="num">0.11 / 1398 / 3.6 mA</td><td class="num">0.01 / 3740 / 4.6 mA</td><td class="num">0.0001 / 83 / 4.7 mA</td><td class="num">0.3 µV / 405 mV / 1.9 µV</td></tr>
+      <tr><td><span lang="en">Buck 5 Ω (deep DCM)</span><span lang="pt-BR">Buck 5 Ω (DCM profundo)</span></td><td class="num">0.14 / 1944 / 2.2 mA</td><td class="num">0.01 / 4136 / 5.6 mA</td><td class="num">0.0002 / 239 / 3.2 mA</td><td class="num">1.3 µV / 1.42 V / 21 µV</td></tr>
+      <tr><td><span lang="en">Boost 5 Ω, duty down</span><span lang="pt-BR">Boost 5 Ω, razão cíclica para baixo</span></td><td class="num">0.001 / 10665 / 3.3 mA</td><td class="num">0.0005 / 10475 / 3.8 mA</td><td class="num">0.007 / 7.4 / 9.7 mA</td><td class="num">1.7 / 9.8 / 914 µV</td></tr>
+      <tr><td><span lang="en">Bidirectional HV 1 Ω, HV 5 Ω, LV 5 Ω</span><span lang="pt-BR">Bidirecional HV 1 Ω, HV 5 Ω, LV 5 Ω</span></td><td colspan="4"><span lang="en">run before the Triangle's dead time (then Triangle = GSSAM 12); the Bidirectional with dead time: "Dead time" below</span><span lang="pt-BR">rodado antes do tempo morto do Triangular (então Triangular = GSSAM 12); o Bidirecional com tempo morto: "Tempo morto" abaixo</span></td></tr>
+    </table>
+  </div>
+  <div class="grid figs">
+    <figure><img src="img/triangle_dcm_buck_R5_step.png" alt="dcm_buck_R5_step"><figcaption><span lang="en">Buck 5 Ω: phase U's current and V_LV, 3.5 ms after the step and at the end (GSSAM 12 leaves the scale).</span><span lang="pt-BR">Buck 5 Ω: corrente da fase U e V_LV, 3,5 ms depois do degrau e no final (o GSSAM 12 sai da escala).</span></figcaption></figure>
+    <figure><img src="img/triangle_dcm_boost_R5_down.png" alt="dcm_boost_R5_down"><figcaption><span lang="en">Boost 5 Ω, duty down: phase U's current and V_HV (GSSAM 12 may leave the scale).</span><span lang="pt-BR">Boost 5 Ω, razão cíclica para baixo: corrente da fase U e V_HV (o GSSAM 12 pode sair da escala).</span></figcaption></figure>
+  </div>
+  <div class="card">
+    <ul lang="en">
+      <li>The Triangle follows the DCM the GSSAM cannot: 2–7 mA mean error after the step, against 0.56–10.7 A.</li>
+      <li>What stays (3–10 mA in the waveform) is, we think, the straight segments' curvature, as in CCM (cause not checked); the means are
+        exact in steady state through \(\kappa\).</li>
+      <li>Boost 5 Ω ends in CCM: its 914 µV is the CCM residual (the bus ripple times \(u\) in the inductor equation, left out; cause not
+        checked).</li>
+    </ul>
+    <ul lang="pt-BR">
+      <li>O Triangular segue o DCM que o GSSAM não consegue: 2–7 mA de erro médio depois do degrau, contra 0,56–10,7 A.</li>
+      <li>O que fica (3–10 mA na forma de onda) é, achamos, a curvatura dos segmentos retos, como no CCM (causa não verificada); as médias são
+        exatas em regime pelo \(\kappa\).</li>
+      <li>O boost 5 Ω termina em CCM: os seus 914 µV são o resíduo do CCM (a ondulação do barramento vezes \(u\) na equação do indutor,
+        deixada de fora; causa não verificada).</li>
+    </ul>
+  </div>
+
+  <h3 id="old-dead"><span lang="en">Dead time: the Bidirectional</span><span lang="pt-BR">Tempo morto: o Bidirecional</span></h3>
+  <p lang="en"><code>run_triangle_dead_time</code> (results/old_triangle/dead_20261214_081353): 80 µH, resistor load, open-loop duty step (written by the
+    Controller at 21 ms), the dead time and the Controller's compensation in every switching plant and the Triangle; GSSAM 12 without (its pulse
+    shift instead). Period-mean IL against Simscape: RMS over the run / max from 1 ms before to 3 ms after the step. PWL / Triangle / GSSAM 12.</p>
+  <p lang="pt-BR"><code>run_triangle_dead_time</code> (results/old_triangle/dead_20261214_081353): 80 µH, carga resistiva, degrau de razão cíclica em malha aberta
+    (escrito pelo Controller em 21 ms), o tempo morto e a compensação do Controller em toda planta chaveada e no Triangular; o GSSAM 12 sem (com o
+    seu deslocamento de pulso no lugar). IL média por período contra o Simscape: RMS na corrida / máximo de 1 ms antes a 3 ms depois do degrau.
+    PWL / Triangular / GSSAM 12.</p>
+  <div class="card">
+    <table>
+      <tr><th><span lang="en">Case</span><span lang="pt-BR">Caso</span></th><th class="num">IL RMS</th><th class="num"><span lang="en">IL max, step</span><span lang="pt-BR">IL máx, degrau</span></th><th class="num">V RMS</th></tr>
+      <tr><td><span lang="en">Source LV, 1 Ω</span><span lang="pt-BR">Fonte LV, 1 Ω</span></td><td class="num">35 / 36 / 35 mA</td><td class="num">1.1 / 11 / 1.1 mA</td><td class="num">2.6 / 3.5 / 2.6 mV</td></tr>
+      <tr><td><span lang="en">Source LV, 5 Ω</span><span lang="pt-BR">Fonte LV, 5 Ω</span></td><td class="num">21 / 24 / 21 mA</td><td class="num">1.2 / 12 / 1.1 mA</td><td class="num">1.8 / 3.7 / 1.8 mV</td></tr>
+      <tr><td><span lang="en">Source HV, 1 Ω</span><span lang="pt-BR">Fonte HV, 1 Ω</span></td><td class="num">77 / 77 / 258 mA</td><td class="num">2.1 / 3.5 / 2120 mA</td><td class="num">6.5 / 6.4 / 46 mV</td></tr>
+      <tr><td><span lang="en">Source HV, 5 Ω (zero crossing)</span><span lang="pt-BR">Fonte HV, 5 Ω (cruza o zero)</span></td><td class="num">39 / 39 / 679 mA</td><td class="num">2.9 / 60 / 7830 mA</td><td class="num">6.6 / 8.7 / 606 mV</td></tr>
+    </table>
+  </div>
+  <div class="card">
+    <ul lang="en">
+      <li><b>Source on LV</b> (current far from zero at both edges): the per-edge rule gives exactly the fixed shift the GSSAM uses (the same
+        state to 6 digits in the prototype). The 5 mA offset to Simscape before the step is the averaged CCM steady state's, as before the
+        dead time.</li>
+      <li><b>Source on HV, 1 Ω</b>: the GSSAM's 0.26 A error was the dead time. The Triangle matches the PWL, through the transient and the
+        0.5 ms where the current comes back down to 0.8 A and the edges idle.</li>
+      <li><b>Source on HV, 5 Ω</b>: before the step the Controller's sign(IL) compensation takes opposite signs per phase, and the phases
+        settle with a circulating current (Simscape U, W +0.83 A, V −0.71 A), an equilibrium set by the edges' idle times. The Triangle gets
+        it as the PWL does; 60 mA remain in the 3 ms after the step. An earlier version of the walk (straight segments, the idle as a
+        \(V_{LV}/V_{HV}\) share) left V_LV 0.3 V low there: 0.42 A RMS.</li>
+    </ul>
+    <ul lang="pt-BR">
+      <li><b>Fonte no LV</b> (corrente longe de zero nas duas bordas): a regra por borda dá exatamente o deslocamento fixo que o GSSAM usa (o
+        mesmo estado em 6 dígitos no protótipo). O desvio de 5 mA para o Simscape antes do degrau é o do regime CCM médio, como antes do tempo
+        morto.</li>
+      <li><b>Fonte no HV, 1 Ω</b>: o erro de 0,26 A do GSSAM era o tempo morto. O Triangular iguala o PWL, no transitório e nos 0,5 ms em que a
+        corrente volta a 0,8 A e as bordas ficam ociosas.</li>
+      <li><b>Fonte no HV, 5 Ω</b>: antes do degrau a compensação por sign(IL) do Controller toma sinais opostos por fase, e as fases assentam
+        com uma corrente circulante (Simscape U, W +0,83 A, V −0,71 A), um equilíbrio definido pelos tempos ociosos das bordas. O Triangular o
+        acerta como o PWL; sobram 60 mA nos 3 ms depois do degrau. Uma versão anterior do percurso (segmentos retos, o ocioso como fração
+        \(V_{LV}/V_{HV}\)) deixava V_LV 0,3 V abaixo ali: 0,42 A RMS.</li>
+    </ul>
+  </div>
+  </div></details>
+</section>
+
+<!-- ===================================================================== CONCLUSIONS -->
+<section id="conclusions">
+  <h2><span lang="en">Conclusions</span><span lang="pt-BR">Conclusões</span></h2>
+  <div class="card"><ol lang="en">
+    <li><b>The shapes replace the harmonics.</b> With 4 states the Triangle matches GSSAM 12's current ripple (0.28 % against 0.26 %) and beats it on
+      the boost's bus voltage (the diode sawtooth), for less run time.</li>
+    <li><b>The ripple amplitudes are outputs, not states.</b> The Galerkin projection gives them no source term; they are algebraic in the states, and a
+      duty change needs the jump map of step 12.</li>
+    <li><b>DCM fits the same frame.</b> Sun's constraint with the area factor \(\kappa\) gives linear rows for a held period, exact in steady
+      state; the mode needs both the edge and the mean test.</li>
+    <li><b>Dead time per edge.</b> The edge currents the shape already gives pick each dead interval's diode, or its idle at zero; the
+      Bidirectional with the source on HV goes from GSSAM 12's 0.26 / 0.68 A RMS mean error to the PWL's 77 / 39 mA (the earlier dead-time run), also at light load where
+      the Controller's sign compensation splits the phases.</li>
+    <li><b>Limits.</b> Straight segments, so 0.28 % of the ripple remains; the dead interval is folded into an equivalent duty and the idle's flat segment is not in the shape. Untested through the plant: the measured load current, the variac, AC sources on HV, Buck / Bidirectional closed loop
+      (<code>findings.md</code>).</li>
+  </ol>
+  <ol lang="pt-BR">
+    <li><b>As formas substituem os harmônicos.</b> Com 4 estados o Triangular iguala a ondulação de corrente do GSSAM 12 (0,28 % contra 0,26 %)
+      e o vence na tensão do barramento do boost (o dente de serra do diodo), com menos tempo de execução.</li>
+    <li><b>As amplitudes da ondulação são saídas, não estados.</b> A projeção de Galerkin não lhes dá termo de fonte; elas são algébricas nos estados, e
+      uma mudança de razão cíclica precisa do mapa de salto do passo 12.</li>
+    <li><b>O DCM cabe no mesmo quadro.</b> A restrição de Sun com o fator de área \(\kappa\) dá linhas lineares para um período mantido,
+      exatas em regime; o modo precisa do teste da borda e do da média.</li>
+    <li><b>Tempo morto por borda.</b> As correntes de borda que a forma já dá escolhem o diodo de cada intervalo morto, ou a sua
+      ociosidade em zero; o Bidirecional com a fonte no HV vai do erro médio RMS de 0,26 / 0,68 A do GSSAM 12 aos 77 / 39 mA do PWL (a rodada anterior de tempo morto), também em carga
+      leve, onde a compensação por sinal do Controller separa as fases.</li>
+    <li><b>Limites.</b> Segmentos retos, então sobram 0,28 % da ondulação; o intervalo morto é dobrado numa razão cíclica equivalente e o
+      segmento plano da ociosidade não está na forma. Não testados pela planta: a corrente de carga medida, o variac, fontes CA no HV, Buck / Bidirecional em
+      malha fechada (<code>findings.md</code>).</li>
+  </ol></div>
+</section>
+
+<section id="files">
+  <h2><span lang="en">Files</span><span lang="pt-BR">Arquivos</span> <span class="tag">Matlab/plant_models/</span></h2>
+  <div class="card"><table>
+    <tr><th><span lang="en">File</span><span lang="pt-BR">Arquivo</span></th><th><span lang="en">Content</span><span lang="pt-BR">Conteúdo</span></th></tr>
+    <tr><td><code>tri_step.m</code>, <code>tri_state.m</code></td><td><span lang="en">the plant: one sample (compiled in the block), the state at t = 0</span><span lang="pt-BR">a planta: uma amostra (compilada no bloco), o estado em t = 0</span></td></tr>
+    <tr><td><code>tri_matrices.m</code>, <code>tri_mode.m</code>, <code>tri_dcm_pulse.m</code></td><td><span lang="en">the averaged rows (CCM / DCM, steps 6, 8, 16), the mode at a latch (step 17), κ and the on-interval charge (step 15)</span><span lang="pt-BR">as linhas médias (CCM / DCM, passos 6, 8, 16), o modo num travamento (passo 17), κ e a carga do intervalo ligado (passo 15)</span></td></tr>
+    <tr><td><code>tri_dead_time.m</code></td><td><span lang="en">the dead time: the period walked from the current at the pulse start, effective duty and pulse shift (steps 19–21)</span><span lang="pt-BR">o tempo morto: o período percorrido a partir da corrente no início do pulso, razão cíclica efetiva e deslocamento do pulso (passos 19–21)</span></td></tr>
+    <tr><td><code>tri_ripple.m</code></td><td><span lang="en">the output map: current and voltage ripple; its local functions the CCM kernels φ, P, G (<code>tri_shapes</code>) and the DCM shape τ, Z (<code>tri_dcm_shape</code>)</span><span lang="pt-BR">o mapa de saída: ondulação de corrente e tensão; as suas funções locais os núcleos CCM φ, P, G (<code>tri_shapes</code>) e a forma DCM τ, Z (<code>tri_dcm_shape</code>)</span></td></tr>
+    <tr><td><code>tri_params.m</code>, <code>tri_steady_state.m</code></td><td><span lang="en">the block parameter <code>tri_p</code> with the leg coefficients from <code>dcm_leg</code> (local <code>tri_leg</code>), the CCM start</span><span lang="pt-BR">o parâmetro do bloco <code>tri_p</code> com os coeficientes do braço a partir do <code>dcm_leg</code> (local <code>tri_leg</code>), o início em CCM</span></td></tr>
+    <tr><td><code>run_plant_study.m</code></td><td><span lang="en">the results above and their figures (every plant; <a href="index.html">plants page</a>)</span><span lang="pt-BR">os resultados acima e as suas figuras (toda planta; <a href="index.html">página das plantas</a>)</span></td></tr>
+  </table></div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">P. Azer, A. Emadi, <i>Generalized State Space Average Model for Multi-Phase Interleaved Buck, Boost and Buck-Boost DC-DC Converters: Transient, Steady-State and Switching Dynamics</i>, IEEE Access 8, 77735–77745, 2020.</li>
+      <li id="ref2">J. Sun, D. M. Mitchell, M. F. Greuel, P. T. Krein, R. M. Bass, <i>Averaged Modeling of PWM Converters Operating in Discontinuous Conduction Mode</i>, IEEE Trans. Power Electronics 16(4), 482–492, 2001. <a href="https://doi.org/10.1109/63.931052">doi:10.1109/63.931052</a></li>
+      <li id="ref3">Y.-J. Mao, C.-S. Lam, S.-W. Sin, M.-C. Wong, R. P. Martins, <i>Review and Selection Strategy for High-Accuracy Modeling of PWM Converters in DCM</i>, J. Electrical and Computer Engineering 2018, 3901693. Local PDF (<code>Artigos/DCM/</code>).</li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+<script>
+// Period shapes (section 2): steady state with straight segments (R = 0, kappa = 1) for a resistive load, then tri_ripple's formulas
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const pt = () => document.documentElement.dataset.lang === 'pt';
+  const fmt = (v, n) => { const s = v.toFixed(n); return pt() ? s.replace('.', ',') : s; };
+  // tri_params of the GSSAM study's cases (80 uH): leg rows over w = [z, V_load, V_src, VD], R dropped
+  const T = 50e-6, L = 80e-6, C = 0.012, Vs = 12, VD = 0.8, n = 3;
+  const LEG = { buck:  { pL: [0, -1, 0, -1], qL: [0, 0, 1, 1], pC: 1, qC: 0 },
+                boost: { pL: [0, -1, 1, -1], qL: [0, 1, 0, 1], pC: 1, qC: -1 } };
+  const dot = (a, w) => a[0] * w[0] + a[1] * w[1] + a[2] * w[2] + a[3] * w[3];
+  // steady state: CCM (volt-second balance) if the ripple stays above zero, else DCM (bisection on V)
+  function steady(g, d, R) {
+    const c = i => g.pL[i] + d * g.qL[i];
+    const V = -(c(2) * Vs + c(3) * VD) / c(1), z0 = V / (n * R * (g.pC + d * g.qC));
+    const D = d * (1 - d) * T * dot(g.qL, [z0, V, Vs, VD]) / L;
+    if (z0 >= D / 2) return { mode: 'CCM', V, z0, D };
+    const parts = V => { const w0 = [0, V, Vs, VD], von = dot(g.pL, w0) + dot(g.qL, w0), voff = -dot(g.pL, w0);
+      const ipk = von * d * T / L, d2 = Math.min(von * d / voff, 1 - d);
+      return { von, voff, ipk, d2, z0: ipk * (d + d2) / 2, Iload: n * (g.pC * ipk * (d + d2) / 2 + g.qC * ipk * d / 2) }; };
+    const ok = V => { const w0 = [0, V, Vs, VD]; return dot(g.pL, w0) + dot(g.qL, w0) > 0 && -dot(g.pL, w0) > 0; };
+    let lo = V, hi = V; while (!ok(lo)) lo += 1e-3; hi = lo; while (ok(hi + 1) && parts(hi).Iload > hi / R) hi += 1;
+    for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; (parts(m).Iload > m / R) ? lo = m : hi = m; }
+    const P = parts(lo); return { mode: 'DCM', V: lo, z0: P.z0, ipk: P.ipk, d2: P.d2 };
+  }
+  // tri_shapes (CCM kernels) and tri_dcm_shape (DCM shape), local time s
+  function ccm(s, d) { const a = d * T, b = (1 - d) * T; s = ((s % T) + T) % T; let phi, P, G;
+    if (s < a) { phi = -0.5 + s / a; P = -s / 2 + s * s / (2 * a); G = P; } else { const r = s - a; phi = 0.5 - r / b; P = r / 2 - r * r / (2 * b); G = 0; }
+    return [phi, P - (b * b - a * a) / (12 * T), G + a * a / (12 * T)]; }
+  function dcm(s, d, d2, c1, c0) { const a = d * T, b = d2 * T, m = (c1 * a + c0 * b) / (2 * T); s = ((s % T) + T) % T; let tau, G;
+    if (s < a) { tau = s / a; G = c1 * s * s / (2 * a); } else if (s < a + b) { const r = s - a; tau = 1 - r / b; G = c1 * a / 2 + c0 * (r - r * r / (2 * b)); }
+    else { tau = 0; G = c1 * a / 2 + c0 * b / 2; }
+    const I = c1 * a * a / 6 + c1 * a * b / 2 + c0 * b * b / 3 + (T - a - b) * (c1 * a + c0 * b) / 2 - m * T * T / 2;
+    return [tau, G - m * s - I / T]; }
+  // tri_ripple at time t: phase currents and the load-side voltage ripple
+  function wave(g, d, st, t) { const z = [], w = [st.z0, st.V, Vs, VD]; let v = 0;
+    for (let k = 0; k < n; k++) { const s = t - k * T / n;
+      if (st.mode === 'CCM') { const [phi, P, G] = ccm(s, d); z.push(st.z0 + st.D * phi);
+        v += g.qC * st.z0 * d * (1 - d) * T * phi + st.D * (g.pC * P + g.qC * G); }
+      else { const ipk = 2 * st.z0 / (d + st.d2), [tau, Z] = dcm(s, d, st.d2, g.pC + g.qC, g.pC); z.push(ipk * tau); v += ipk * Z; } }
+    return [z, v / C]; }
+  function compute(conv, d, R) { const g = LEG[conv], st = steady(g, d, R), N = 600, ts = [], Z = [], Vr = [];
+    for (let i = 0; i <= N; i++) { const t = 2 * T * i / N, [z, v] = wave(g, d, st, t); ts.push(t); Z.push(z); Vr.push(v); }
+    return { st, ts, Z, Vr }; }
+  window.triWidgetCheck = (conv, d, R) => { const r = compute(conv, d, R), z1 = r.Z.map(z => z[0]);
+    return { mode: r.st.mode, V: r.st.V, z0: r.st.z0, zpp: Math.max(...z1) - Math.min(...z1), vpp: Math.max(...r.Vr) - Math.min(...r.Vr) }; };
+  function setup(cv) { const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    c.font = '12px system-ui, sans-serif'; return [c, W, H]; }
+  function draw() {
+    const conv = $('ws-conv').value, d = +$('ws-d').value, R = +$('ws-r').value, r = compute(conv, d, R), st = r.st;
+    $('ws-dv').textContent = fmt(d, 3); $('ws-rv').textContent = fmt(R, 1) + ' Ω';
+    const vpp = Math.max(...r.Vr) - Math.min(...r.Vr), side = conv === 'buck' ? 'V_LV' : 'V_HV';
+    $('ws-out').innerHTML = '<div>' + (pt() ? 'modo' : 'mode') + '<b>' + st.mode + '</b></div><div>' + side + '<b>' + fmt(st.V, 2) + ' V</b></div>'
+      + '<div>' + (pt() ? 'média de fase' : 'phase mean') + '<b>' + fmt(st.z0, 3) + ' A</b></div>'
+      + (st.mode === 'CCM' ? '<div>Δ<b>' + fmt(st.D, 3) + ' A</b></div>' : '<div>d₂<b>' + fmt(st.d2, 3) + '</b></div>')
+      + '<div>' + side + ' p-p<b>' + fmt(1e3 * vpp, 3) + ' mV</b></div>';
+    const [c, W, H] = setup($('ws-cv')), Lm = 70, Rm = 24, Tm = 10, Bm = 24, gap = 26, h1 = (H - Tm - Bm - gap) * 0.55, h2 = H - Tm - Bm - gap - h1;
+    const x = t => Lm + (W - Lm - Rm) * t / (2 * T), muted = css('--muted'), line = css('--line');
+    const cols = [css('--accent'), css('--amber'), css('--text')];
+    const panel = (y0, h, lo, hi, unit, nd) => { const y = v => y0 + h * (hi - v) / (hi - lo || 1);
+      c.strokeStyle = line; c.fillStyle = muted; c.lineWidth = 1; c.textAlign = 'right'; c.textBaseline = 'middle';
+      for (let j = 0; j <= 4; j++) { const v = lo + (hi - lo) * j / 4; c.beginPath(); c.moveTo(Lm, y(v)); c.lineTo(W - Rm, y(v)); c.stroke(); c.fillText(fmt(v, nd) + unit, Lm - 4, y(v)); }
+      return y; };
+    const zs = r.Z.flat(), zl = Math.min(0, ...zs), zh = Math.max(...zs) * 1.05 + 1e-9;
+    const y1 = panel(Tm, h1, zl, zh, ' A', 1);
+    for (let k = 0; k < n; k++) { c.strokeStyle = cols[k]; c.lineWidth = 2; c.beginPath();
+      r.ts.forEach((t, i) => i ? c.lineTo(x(t), y1(r.Z[i][k])) : c.moveTo(x(t), y1(r.Z[i][k]))); c.stroke(); }
+    c.setLineDash([5, 4]); c.strokeStyle = muted; c.beginPath(); c.moveTo(Lm, y1(st.z0)); c.lineTo(W - Rm, y1(st.z0)); c.stroke(); c.setLineDash([]);
+    const vm = 1e3 * Math.max(Math.abs(Math.min(...r.Vr)), Math.abs(Math.max(...r.Vr)), 1e-6) * 1.1;
+    const y2 = panel(Tm + h1 + gap, h2, -vm, vm, ' mV', vm < 0.05 ? 3 : 2);
+    c.strokeStyle = cols[0]; c.lineWidth = 2; c.beginPath();
+    r.ts.forEach((t, i) => i ? c.lineTo(x(t), y2(1e3 * r.Vr[i])) : c.moveTo(x(t), y2(1e3 * r.Vr[i]))); c.stroke();
+    c.fillStyle = muted; c.textAlign = 'center'; c.textBaseline = 'top';
+    for (let j = 0; j <= 4; j++) c.fillText(fmt(25 * j, 0) + ' µs', x(j * T / 2), H - Bm + 6);
+    c.textAlign = 'left'; ['U', 'V', 'W'].forEach((p, k) => { c.fillStyle = cols[k]; c.fillText(p, Lm + 6 + 16 * k, Tm + 2); }); c.fillStyle = muted; c.fillText(side + ' − ' + (pt() ? 'média' : 'mean'), Lm + 6, Tm + h1 + gap + 2);
+  }
+  ready(() => {
+    ['ws-conv', 'ws-d', 'ws-r'].forEach(id => $(id).addEventListener('input', draw));
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
+</body>
+</html>

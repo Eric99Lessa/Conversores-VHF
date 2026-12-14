@@ -111,9 +111,9 @@ if load_data == ""
 else
     load(load_data, 'data', 'sources', 'rates');
     assert(isfield(data.(rate_tag(rates(1))).(sources(1)), 'wave'), "compare_filters: %s has no waveforms.", load_data);
-    for f_ctrl = rates                                  % derivative reference (changed 2026-12-08)
+    for f_ctrl = rates                                  % references rebuilt from the waveform (#61, 2026-12-14)
         for src = sources
-            data.(rate_tag(f_ctrl)).(src).dtrue = period_derivative(data.(rate_tag(f_ctrl)).(src));
+            data.(rate_tag(f_ctrl)).(src) = period_references(data.(rate_tag(f_ctrl)).(src));
         end
     end
 end
@@ -277,25 +277,32 @@ function d = adc_run(p, plant)
     d.d_cmd = p.duty_profile.d(discretize(tk, [p.duty_profile.t; Inf]), 1);
 
     d.t_steps = arrayfun(@(t) tk(find(tk > t, 1)), p.duty_profile.t_changes);  % first update after each change start
-    % true PWM-period averages (centred: window [tk - T/2, tk + T/2]) at the sample instants:
-    % the GSSAM's averaged states (order 0: the average over the last period); the source-side
-    % voltage of a side circuit is logged per GSSAM step, averaged over the period here
-    tc = tk + p.T/2;
-    d.true.IL1 = interp1(res.t_dc, res.IL_avg(:, 1), tc);
-    d.true.V_HV = interp1(res.t_dc, res.V_HV_avg, tc);
-    d.true.V_LV = period_average(res.t_dc, res.V_LV_avg, p.T, tc);
-    d.true.I_load = d.true.V_HV/p.R_load;          % resistor on HV: the average of V_HV/R
-    d.dtrue = period_derivative(d);                % their derivatives
+    d = period_references(d);                      % the true averages and their derivatives at tk
+end
+
+function d = period_references(d)
+%PERIOD_REFERENCES True PWM-period averages at the control instants tk, centred (window
+%   [tk - T/2, tk + T/2]), from the instantaneous waveform d.wave (saved over the whole run, T/30), and
+%   their derivatives (period_derivative). The GSSAM's y_dc is the same centred average within 0.5 mA
+%   (#61: reading y_dc at tk + T/2 made the reference T/2 late; from the waveform, the saved runs of
+%   2026-12-08, made before #57, get the same reference). Variac (bench case): the rectifier's 6*f ripple
+%   is in the averages too, and the controller does not act on it: a second reference, the averages
+%   averaged again over one ripple period, centred on the sample (d.true_rf; the metrics are given
+%   against both references), and its derivative.
+    p = d.p;  tk = d.tk;
+    [wt, iu] = unique(d.wave.t, 'last');
+    W = [d.wave.IL(iu, 1), d.wave.V_LV(iu), d.wave.V_HV(iu)];
+    Y = period_average(wt, W, p.T, max(tk + p.T/2, wt(1) + p.T));   % over [tk - T/2, tk + T/2]; at tk = 0
+                                                   % the first period (the run starts in periodic steady state)
+    d.true = struct('IL1', Y(:, 1), 'V_LV', Y(:, 2), 'V_HV', Y(:, 3), 'I_load', Y(:, 3)/p.R_load);   % resistor on HV
+    d.dtrue = period_derivative(d);
     if p.lv_circuit == "Variac"
-        % variac (bench case): the rectifier's 6*f ripple is in the averaged model too, and the
-        % controller does not act on it: a second reference, the averaged model averaged again
-        % over one ripple period, centred on the sample (the filter's job is to remove that ripple)
-        % (d.true_rf; the metrics are given against both references), and its derivative
         T_r = 1/(6*p.components.variac.f);
-        Y = [res.IL_avg(:, 1), res.V_LV_avg(:), res.V_HV_avg(:)];
-        Yr = period_average(res.t_dc, Y, T_r, tc + T_r/2);
-        [td, iu] = unique(res.t_dc, 'last');
-        dY = (interp1(td, Y(iu, :), tc + T_r/2) - interp1(td, Y(iu, :), tc - T_r/2))/T_r;
+        k = wt >= wt(1) + p.T/2 & wt <= wt(end) - p.T/2;
+        tm = wt(k);
+        M = period_average(wt, W, p.T, tm + p.T/2);   % the centred period average at every sample
+        Yr = period_average(tm, M, T_r, tk + T_r/2);
+        dY = (interp1(tm, M, tk + T_r/2) - interp1(tm, M, tk - T_r/2))/T_r;
         d.true_rf = struct('IL1', Yr(:, 1), 'V_LV', Yr(:, 2), 'V_HV', Yr(:, 3), 'I_load', Yr(:, 3)/p.R_load);
         d.dtrue_rf = struct('IL1', dY(:, 1), 'V_LV', dY(:, 2), 'V_HV', dY(:, 3), 'I_load', dY(:, 3)/p.R_load);
     end

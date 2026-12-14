@@ -112,14 +112,19 @@ cfg(end+1, :) = {"PWL, Boost, PI", simulate_converter(p, Plant="PWL", Simulation
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
 cfg(end+1, :) = {"GSSAM_DCM, Boost, PI", simulate_converter(p, Plant="GSSAM_DCM", SimulationInputOnly=true, ...
     Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
+cfg(end+1, :) = {"Triangle, Boost, PI", simulate_converter(p, Plant="Triangle", SimulationInputOnly=true, ...
+    Controller=controller_settings(p, Mode="PI", Kp_i=0.01, Ki_i=10, IL_ref=5))};
 p = converter_params("Bidirectional", LV="Resistor", HV="DC");
 cfg(end+1, :) = {"PWL, Bidirectional (source HV), open loop", simulate_converter(p, Plant="PWL", SimulationInputOnly=true)};
 cfg(end+1, :) = {"GSSAM_DCM, Bidirectional (source HV), open loop", simulate_converter(p, Plant="GSSAM_DCM", SimulationInputOnly=true)};
+cfg(end+1, :) = {"Triangle, Bidirectional (source HV), open loop", simulate_converter(p, Plant="Triangle", SimulationInputOnly=true)};
 p = converter_params("Boost", LV="Generator", HV="Resistor");
 cfg(end+1, :) = {"PWL, Boost, generator (LV), open loop", simulate_converter(p, Plant="PWL", SimulationInputOnly=true)};
 cfg(end+1, :) = {"GSSAM_DCM, Boost, generator (LV), open loop", simulate_converter(p, Plant="GSSAM_DCM", SimulationInputOnly=true)};
+cfg(end+1, :) = {"Triangle, Boost, generator (LV), open loop", simulate_converter(p, Plant="Triangle", SimulationInputOnly=true)};
 p = converter_params("Boost", LV="DC", HV="ZIP");
 cfg(end+1, :) = {"PWL, Boost, ZIP load (HV), open loop", simulate_converter(p, Plant="PWL", SimulationInputOnly=true)};
+cfg(end+1, :) = {"Triangle, Boost, ZIP load (HV), open loop", simulate_converter(p, Plant="Triangle", SimulationInputOnly=true)};
 t = table(string.empty(0, 1), string.empty(0, 1), string.empty(0, 1), 'VariableNames', ["Rule", "Path", "Detail"]);
 for i = 1:size(cfg, 1)
     evalc('r = audit_simulink_model("interleaved_3ph_converter", SimulationInput=cfg{i, 2});');

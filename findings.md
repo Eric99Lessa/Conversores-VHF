@@ -181,6 +181,50 @@ User (overnight): make the DCM methods faster, then rerun; only order 12 (fair a
 | Simscape (cached) | 15-93 s | 30-200 | same |
 - PWL is now close to the default GSSAM and exact: the DCM plant to use. GSSAM_DCM stays slower than PWL in every case.
 
+### Triangular-basis averaged model (2026-12-13, Matlab/triangle, results/20261213_235158)
+User's idea: order-0 GSSAM + the ripple as triangles in C(t). Details and table: `Matlab/triangle/README.md`.
+- The pk-pk ripple cannot be a state: Galerkin on φ is degenerate (<φ φ'> = <(u-d) φ> = 0); projecting on (u - d)
+  gives Δ = d(1-d) T (qL·w)/L algebraically. Model = 4 states + y = C(t, d) x + D(t, d) u + jump map at the duty latches.
+- Against Simscape (iload, 80 µH, R 1 Ω, step 0.383 -> 0.617): IL ripple 0.28 % in all three (GSSAM 12 0.26 %); load-side V
+  final ripple boost 0.13 % (GSSAM 12 2.08 %), buck 1.06 % (1.09), Bidirectional HV 0.51 % (0.64); DC error = GSSAM's.
+- Jump map: holding Δ over a period and jumping on every latch counted the voltage drift twice (step-window IL error
+  +46 mA). The jump now takes only the duty change, at the same states. Without it, V ripple right after the step is 72-74 %
+  (buck / Bidirectional); with it 4.0-4.2 % (GSSAM 12 2.7-3.0 %). Boost 0.2 -> 0.5: IL ripple after the step 1.17 -> 0.19 %.
+- Pitfalls on the way: results' IL is z (power-flow direction), not i_dir*z; the duty must be the profile's, not
+  sw.est.duty (Bidirectional: the written duty has the dead-time compensation, 0.5 V DC error).
+- Found on the way (#57): GSSAM_expint's y_dc (res.t_dc, IL_avg) is held over each T/3 step, so compare_gssam's
+  dc_step_err (0.27-0.40 A in the GSSAM tables) is a staircase artifact: GSSAM 0 and the triangle model, same equations,
+  agree to 0.1 mA at the step instants. Not fixed.
+- Not verified: the 0.28 % IL floor attributed to the neglected R curvature (R T/L ≈ 0.06); an exponential basis would test it.
+
+### Triangle model: DCM and the plant (2026-12-14, Matlab/triangle, results/dcm_20261214_004857, 20261214_005044)
+- DCM rows (Low / High gating), z = i_dir IL: L dz0/dt = d (v_on + v_off) - (2 L v_off/(v_on d T)) z0 - R z0, capacitor
+  pC z0 + qC d^2 T v_on/(2L) (exact means of rise + fall + idle with Sun's d2 = 2 L z0/(v_on d T) - d). Linear when
+  v_off/v_on is held over the phase's period: the exact step stays. Mode per phase at its latch (tri_mode): DCM only
+  when the current at the pulse start reaches zero inside the period (edge) AND Sun's d2 < 1 - d (mean). Mean alone:
+  a period starting high after a duty step up counted as DCM (buck 1 Ohm iload: 0.71 A mean error after the step, V ripple
+  349 %); edge alone: boost 5 Ohm down 93 mA. Both: 7-25 mA in every DCM case. DCM -> CCM gets the jump map.
+- Start: the CCM steady state (as Simscape / PWL start). Starting at the model's own DCM steady state gave 0.5 A / 3.4 V
+  errors in the first window of buck 5 Ω (Simscape still settling from the CCM start, RC = 60 ms).
+- dcm_cases: Triangle period-mean IL after the step 7-25 mA (GSSAM 12 0.56-10.7 A), inst 15-19 mA, 5-10 mA at the end;
+  V inst end 30-34 mV in buck 3 / 5 Ω (#58); Bidirectional = GSSAM 12 (no dead time). Plant = prototype within 0.1 mA.
+  Execution per 0.1 s: Triangle 0.19-0.21 s, GSSAM_expint 12 0.26-0.28, PWL 0.30-0.41 (one session).
+- GSSAM study cases (iload): the buck's run DC error IL 9.7 mA (GSSAM 12 257 mA: the undershoot to zero, #1), V ripple
+  boost 0.10 % (2.08 %); Bidirectional unchanged (no DCM in complementary gating).
+- Model: Plant / PWL renamed Plant / Sampled (variant `plant == "PWL" || plant == "Triangle"`), its PWL converter moved into
+  the Variant Subsystem Converter (PWL converter / Triangle converter, same ports). PWL results identical after the move
+  (buck 5 Ω inst IL errors to 5 digits). The Triangle's u is the input over (t - T_sensor, t] (the Unit Delay), as the PWL's.
+- Configurations run (Triangle vs PWL, 30 ms, means of the last 10 ms): Boost generator (LV) 13.744 / 13.750 A, Buck ZIP (LV)
+  1.322 / 1.322 A, Boost ZIP (HV) 9.262 / 9.267 A; Boost PI: Triangle = GSSAM 12 (3.613 A, 10.838 V), PWL 0 A (#59).
+- No algebraic loop (Triangle and PWL x Boost, Buck, Bidirectional LV / HV, PI, generator), model_check clean.
+- #58 (2026-12-14, results/dcm_20261214_052747): the deep-DCM residual (buck 3 / 5 Ω V 34 / 30 mV at the end) was all mean
+  offset (period-mean error = instantaneous). The mean equation L dz0/dt = d v_on - d2 v_off - <R z> is exact for any shape,
+  Sun's area relation z0 = i_pk (d + d2)/2 is not with R_L = 0.1 Ω (R T/L = 0.06): the exact exponential pulse's steady
+  state gives the PWL's final V within 0.1 mV (3 Ω) / 4 mV (5 Ω, PWL not settled). Fix: κ = exact area / triangle area
+  (≈ 0.985 at d = 0.617), held per period with g; on-interval charge exact (linear in v_on). Now V end 1.9 / 21 µV, mean IL
+  after the step 3.6 / 2.2 mA (were 24 / 25), boost 5 Ω down 3.3 mA (10). tri_steady_state's "own" option removed: unused,
+  and its fixed point on g flipped between CCM and DCM (8.48 / 7.02 V, true 7.42).
+
 ## Telemetry rate budget (estimate, 2026-12-10)
 Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
 10 Hz (SPI_POLL_PERIOD_MS = 100; the bench CSVs step 0.1 s). Limits, N = values per sample (today 17):
@@ -330,18 +374,201 @@ How to compare the two controller codes (learned in #44-#48):
 - Pass MEX commands as char (`'step'`), not string.
 - The Buck has no steady state at the Boost's 8 A per phase: take the reference relative to the open-loop current.
 
+### #57 and #59 (2026-12-14)
+
+- #57: GSSAM_expint's `y_dc` (res.t_dc, IL_avg) is sampled every T_sensor = T/30 but updates only at the T/3 steps (runs of
+  10 equal samples), so interp1 in compare_gssam reads a staircase. Right after the duty step the mean moves about 0.8 A per
+  T/3 step (boost), so the staircase alone gives a step-window RMS error near half a step. Step-window DC error IL against
+  Simscape: logged 0.396 / 0.391 A (boost, order 0 / 12), 0.272 / 0.272 A (buck); the same logged values read only at their
+  updates, linear in between: 7.1 / 5.5 mA, 3.9 / 3.9 mA; the period average of the order-12 waveform itself: 0.4 / 0.1 mA.
+  Script: scratch check57 (step window of gssam_windows, iload, 80 µH). The initial / final windows are not affected (the
+  mean is flat there).
+- #57 fixed: `gssam_results` keeps the GSSAM_expint y_dc samples at the step instants (t/h integer). When the plant's sample
+  rate became T_sensor, y_dc kept updating once per step; the 2026-12-02 study runs were logged per step, so their tables were
+  right. Reruns 2026-12-14 equal them (order 12 step-window DC error IL boost 5.52 mA, buck 3.86, Bidirectional HV 3.86; whole
+  run 9.2 mA / 0.257 / 0.261 A). Plant benchmark's GSSAM rows: whole-run 0.2607 A unchanged. GSSAM_DCM: updates every sample.
+- #61 (found with #57, variac Boost, 60 ms, scratch check57_obs): after the fix y_dc(t) equals the waveform's centred average
+  [t - T/2, t + T/2] within 0.5 mA; compare_filters takes y_dc at tc = tk + T/2, i.e. the average over [tk, tk + T], T/2 later
+  than its documented reference (rms 75 mA against [tk - T/2, tk + T/2]; old staircase vs new 25 mA). Saved 2026-12-08 data:
+  true IL1 vs the waveform's centred average at tc 7-137 mA rms (generator / variac). Fixed 2026-12-14 (user):
+  `compare_filters` builds every reference from the saved waveform (`period_references`: the centred period average at tk, the
+  variac's 360 Hz average of it centred at tk, the derivatives as before), so a saved data.mat gets the same references as a new
+  run. New vs saved IL1 reference: generator 24 / 14 mA rms (1 / 2 kHz), variac 274 mA rms (its 360 Hz ripple on the mean).
+  Rerun on the 2026-12-08 simulations (results/filters_20261214_105039): derivative metrics unchanged (the filters' outputs
+  are the same); IL1 value errors lower, generator 1 kHz burst step error KF + source model + load ID 0.130 -> 0.099 A (now the
+  best; KF + load ID 0.112 -> 0.128 A); variac step 0.603 -> 0.591 A. The chosen option wins 9 of 12 summary cells (was 7).
+- #59: cause in `pwl_step` conduction: an idle phase with gate 0 returned IDLE without the diode test, so it stayed at zero
+  until the next turn-on, which at duty 0 never comes. Boost PI (duty saturating at 0 after 1 ms, V_HV falling from 17 V
+  through R_load): from 6.2 ms V_HV < V_LV - VD, Simscape's high diode conducts, the PWL kept 0 A and V_HV fell to 2.4 V. Fix:
+  the forward-bias test V_LV - V_HV - VD > 0 for an idle or zero-current phase with no gate (HIGH_POS, idle cleared),
+  checked at every interval start (events and samples). After: 3.613 A / 10.838 V = Simscape; max |dIL| vs Simscape 0.034 A
+  in 3-10 ms (old 4.6 A), 0.003 A in 10-20 ms. The 0.126 A peak at 1 ms is pre-existing (the run is unchanged before 6.2 ms).
+  This run also exercises the dcm_gates d = 0 path (Untested changes, 2026-12-11) in Low gating.
+
+### #62 Dead time in the Triangle (2026-12-14)
+
+- Physics used (`triangle/tri_dead_time.m`): complementary gates, each turn-on t_dead after its PWM edge. In a dead interval
+  the current's sign picks the diode (IL > 0 high diode, node V_HV + VD; IL < 0 low diode, node -VD) and that diode always
+  drives the current towards zero. If it reaches zero both diodes block: IL = 0, node at V_LV, until the next gate turns on.
+- First version (all-or-nothing shift by the edge current's sign): chattered at the zero-crossing case. Second (partial shift, the
+  current passing to the other diode at zero): wrong physics, and its duty is steep in the edge current (0.32 per A); latched
+  per period it oscillated with period 2 (d 0.617 / 0.583, circulating current 1.18 / -1.31 A). Third (idle at zero):
+  stable, per-period gain 0.1-0.16.
+- Edge current at turn-off: the low gate raises IL at (V_LV + VD)/L while negative (low diode) and V_LV/L above zero. Using
+  V_LV/L throughout flipped phase U's turn-off edge to the wrong diode (Simscape +0.09 A, predicted -0.06 A) and left V_LV
+  0.3-0.4 V low before the step in the 5 Ω case.
+- Source on LV: the per-edge rule = the fixed `p.t_dead_shift` (prototype, D_bot = d0 + t_dead/T: the same state to 6
+  digits). The Triangle's 5 mA offset to Simscape there (GSSAM 12: 1 mA) is the averaged CCM steady state's, there before.
+- Source on HV 5 Ω: before the step the Controller's sign(IL) compensation gives phases U, W D_bot 0.577 and V 0.657 (#19);
+  the phases settle with a circulating current (Simscape +0.83 / -0.71 / +0.83 A, still drifting: V reaches -0.76 A by 20 ms).
+  The equilibrium is set by the edges' idle times: very sensitive (0.007 of duty ≈ 0.1 A). Triangle +0.88 / -0.93 A,
+  V_LV 4.11 vs 4.41 V; the 3 ms after the step inherit it (1.39 A max). Open: #63.
+- #63 fixed: a dense PWL period (pwl_step at T/3000, constant D_bot 0.577 / 0.657 / 0.577) reproduces Simscape's equilibrium
+  (-0.826 / +0.770 A, V_LV 4.41). At that state the straight-segment rule gave d_U 0.5937 where the averaged rows need 0.5865:
+  (1) the idle's share of high is (V_LV + VD)/(V_HV + VD) in the leg's own terms, not V_LV/V_HV; (2) the R i drop (R 0.1 Ω,
+  i ≈ 1.7 A, 3 % of the 5.2 V slope) moves phase U's zero crossing 0.8 µs (turn-off edge current 0.071 vs 0.097 A). The
+  period walk with exponential segments and the leg's v_L(u) = a + b u gives 0.5865 / 0.5990 (needed 0.5865 / 0.5989).
+- Source on HV 1 Ω: the large transient within 3 mA; 160 mA at 23.1-23.6 ms, where the mean comes back to 0.8 A and the edges
+  idle (the same regime as the 5 Ω case).
+- The duty step of `duty_profiles("step")` at 20 ms is written by the Controller at 21 ms (writes every 1 ms); a window from
+  20 ms misses it (first run of run_triangle_dead_time measured 20-20.25 ms).
+- Untested-changes run (2026-12-14, 30 ms, period-mean IL / load-side V, Triangle against PWL unless noted). PI (the
+  control test's design, 180 Hz / -60 deg discrete), reference step at 10 ms: Bidirectional source HV 3 A 2.0 mA RMS / 25 mA max,
+  source LV 12 A 2.0 / 10 mA (PWL vs Simscape 68 mA RMS, 0.96 A max at the start), Buck 3 A 2.0 / 26 mA. Open loop: Bidirectional
+  LV generator 14 mA RMS (0.17 A max, start), Boost LV variac 4.4 mA, Buck HV generator 3.2 mA, Bidirectional HV ZIP 5.3 mA,
+  Boost LoadCurrent 5 A 6.2 mA. Bidirectional source HV 0.5 Ω: Triangle = PWL (1.7 mA), both = Simscape after 10 ms (1 mA;
+  2.2 A max in the first 3 ms, the start-up bump, #11). Bidirectional source LV 5 Ω d 0.1 (light load, edges near zero):
+  0.6 mA (PWL = Simscape to µA). SourceOperatingPoint: Boost generator restarted from the Triangle's src_op starts flat
+  (13.745 A against 13.739 A at the end of the first run), then 7.3 mA RMS from PWL.
+- FL (pole placement, Kp 267) on the Bidirectional source LV, ref 12 A at 10 ms: PWL / Triangle / GSSAM 12 against Simscape
+  85 mA / 0.32 A / 1.22 A RMS. The loop leaves the phases ±2 A apart and swinging (#47, poorly damped); it amplifies the
+  plants' small differences, and the Triangle sits between PWL and the GSSAM. Not a Triangle defect; the FL damping is #47.
+- A first PI run with pole-placement gains (ts 30 ms) gave Kp < 0: the per-phase currents drifted apart 3 A for 20 ms in
+  every plant (Triangle 0.23 A RMS from PWL). The control test's frequency-response design does not do it.
+
+### Untested-changes run (2026-12-14)
+
+Scratch scripts (not in the repo); 30-80 ms runs, period means. Results per entry of *Untested changes*:
+- #59 PWL release, High gating: Buck d 0.05 with LoadCurrent -5 A into the LV bus (no resistor): V_LV charges and clamps at
+  12.97 V (V_HV + VD + 1.67 A x R), -1.667 A per phase back to HV through the high diode. No Simscape reference: the Simscape
+  plant ignores LoadCurrent without an error (V_LV stays at 0.3 V; #67). Complementary with edges near zero: Bidirectional
+  source LV 5 Ω d 0.1, PWL = Simscape to 2 µA.
+- dcm_gates zero-length fix: Boost d = 0 PWL = Simscape (5 nA); Bidirectional at the duty clamp d 0.02 15 µA.
+- GSSAM_DCM options, buck 3 Ω duty step against PWL (IL period-mean RMS): order 12 "edge" 24 mA, order 6 50 mA, order 0
+  "average" + 5 substeps 18 mA ("average" without substeps 0.47-0.51 A, as the help says), "ccm" 0.99 A (no DCM, expected).
+  **"edge" with DCMSubsteps > 1 diverges** (2: 9.0 A, 5: 5.5 A, 10: 1.9 A RMS): the re-prediction inside the period
+  reads the current at a pulse start already passed (#65).
+- PWL / GSSAM_DCM closed loop, PI buck 3 Ω 0.76 A: PWL vs Simscape 0.5 mA RMS, GSSAM_DCM vs Simscape 8 mA; boost PI 8 A
+  GSSAM_DCM vs PWL 7 mA. ControllerCode="Firmware" on PWL: same final current (0.764 A); 0.5 A RMS over the run from the
+  firmware's start at duty 0.
+- Firmware MEX (GSSAM_expint 12, 80 ms, reference at 20 ms), final mean MATLAB / firmware: Buck PI 2.903 / 2.872 A (ref 3,
+  still settling), Bidirectional source LV PI 8.005 / 8.015 A, Boost generator PI 12.006 / 12.077 A, Boost ZIP PI 8.27 / 8.01 A
+  (30 ms). Complementary FL (Bidirectional source LV, ref 8): 6.86 / 4.46 A, both off the reference (FL damping, #47): the FL
+  sign fix is not confirmed by this. The firmware refuses the Bidirectional with the load on LV (documented).
+- ModelFreeF="Model" (needs adc_mode "DMA"): equal to FL to every printed digit in the Buck (3.297 A) and the Bidirectional
+  source LV (6.682 A): the buck and complementary F branches are right. Model-free with RefPrefilter (Buck 3.08 A) and on the
+  Bidirectional source HV (3.33 A) run.
+- KF load options on the Buck (PI, ModelKalman): RandomWalk 2.65 A, Balance 2.72 A at 30 ms (ref 3, 20 ms after the step);
+  no full profile.
+- DMA: Boost DC FL + BlockAlgebraic 7.85 A (ref 8), Buck PI 2.56 A (30 ms), Bidirectional source HV FL + BlockAlgebraic 2.88 A,
+  Boost PI with p.f_ctrl = 2000 set after converter_params 8.11 A (whether the 2 kHz reached every derived field not checked).
+- New controller defaults: Buck PI with Observer on 2.65 A (30 ms); Bidirectional source HV PI with Observer 3.007 A (80 ms).
+  FL there: 4.84 A without and 5.21 A with the observer (ref 3; #47).
+- FeedbackLinearizationDiscrete: Buck 3.81 A (ref 3, 7.7 A max), Bidirectional source HV 3.458 A with a constant 0.46 A offset
+  (RMS = max over the window; #66).
+- CasADi with the generator (PI 12 A: 12.22 A) and the variac (open loop) runs: ac_source_values there is fine.
+- #5: the ripple error right after the step is not the zero current: GSSAM_DCM (zero current and dead time modelled)
+  3.25 / 3.24 % (buck / Bidirectional HV) vs GSSAM_expint 2.73 / 2.99 %; at 0.5 Ω (no zero crossing) 3.06-3.56 % in both.
+- #6: the Bidirectional HV 0.5 Ω residual is the start of the run (#11): PWL (exact) has the same 2.16 A max in the first ms;
+  from 10 ms GSSAM_expint 1.9 mA, PWL 1.0 mA from Simscape.
+- #30: the exact model's pre-step error is the start transient too: Boost 5 Ω down 114 mA (1-5 ms), 38, 2.9, 2.2 mA
+  (15-20 ms); Bidirectional LV 135, 43, 1.2, 0.11 mA. The study's pre window (5-20 ms) included the tail.
+
+### plant_models reorganization (2026-12-14, user)
+
+`Matlab/gssam`, `dcm`, `triangle` and the new `benchmark` moved under `Matlab/plant_models/` (project paths
+re-added, `runChecks` 11/11). Merges, each checked to give the same numbers:
+- `plant_models/common/model_cases` (was `dcm/dcm_cases`) also holds the GSSAM study's three cases; its p equals the
+  study's `converter_params(..., Inductor="inductor_80uH")` + `duty_profiles(p, "step")` (isequaln, all three).
+  `run_gssam_study` (`case_name`), `run_triangle_study`, `triangle_figures` take their cases from it.
+- `dcm_period_means` folded into `common/signal/period_average` (`[x_avg, t_c] = period_average(t, x, T)`: one mean
+  per whole period): Simscape and PWL runs equal to 4e-12.
+- `switching_reference` removed (`simulate_converter(p, Plant="Simscape", Refresh=...)`); `saved_runs` moved to
+  `Matlab/common/` (run_cache uses it). The GSSAM runs' key keeps the field `switching_reference` (= `sw.cache_name`).
+- `tri_leg` reads `dcm_leg`'s two CCM conduction states instead of `gssam_matrices` order 0: the coefficients equal
+  in Boost, Buck, Bidirectional both sides; Triangle runs (30 ms, step, dead time) equal to 9e-14 A.
+- `compare_gssam` -> `plant_models/common/compare_models` for any plant's result: the GSSAM path unchanged (a saved
+  buck study's metrics recomputed: difference 0); sampled plants get the centred period mean at each of their
+  samples (a first version made one mean per period and interpolated: 0.115 A step-window error for Simscape
+  against itself; fixed); averaged plants (CasADi, 1 ms samples) are compared only at their samples, no ripple.
+- `dcm/benchmark_dcm_plants` and the GSSAM benchmark replaced by `plant_models/benchmark/benchmark_plants`: every
+  plant of `simulink/plant_names` (the one list; `simulate_converter` validates `Plant=` against it) on every case of
+  `model_cases`, open loop (user: the controller does not change the plant's cost), timing runs 3 (1 for GSSAM ode45).
+
+### Plant benchmark (2026-12-14, plant_models/benchmark/results/20261214_092716)
+
+Every plant on the 8 cases of `model_cases`, open loop, 0.1 s, battery (cores 0.8-1.7 GHz). Execution median [s]:
+CasADi 0.17, Triangle 0.39, GSSAM_expint 0.48, PWL 0.63, GSSAM_DCM 1.9 (0.67-5.7: ~5 s in DCM), GSSAM ode45 9.4, SPS 10.5
+(saved runs), Simscape 49 (11-93). DC error of IL_U, RMS over the run, median / worst: SPS 12 / 39 mA, PWL 8 / 44 mA,
+Triangle 13 / 176 mA (#68), GSSAM_DCM 40 / 404 mA, GSSAM / GSSAM_expint / CasADi 0.57 / 4.7 A (no DCM, no dead time).
+After the step, worst: PWL 2.2 mA, Triangle 28 mA, GSSAM_DCM 1.06 A. Final-window IL ripple error (median): GSSAM 12
+0.26 %, PWL 0.37 %, GSSAM_DCM 0.40 %, Triangle 0.48 %. The first four cases' accuracy was recomputed after the
+compare_models fix (the run started with the interpolating version); timings untouched.
+
+### plant_models flattened, one study, standard plots (2026-12-14, user, Phase 15)
+
+- One folder `Matlab/plant_models/` (no gssam / dcm / triangle / benchmark / common): the runtime functions, `symbolic/`,
+  `docs/` (plants page `index.html` + `gssam`, `sossam`, `dcm`, `triangle`), `results/` (old results in `results/old_*`).
+  Single-caller helpers became local functions (`tri_shapes`, `tri_dcm_shape` in `tri_ripple`; `tri_leg` in `tri_params`;
+  `gssam_dcm_state` in `gssam_dcm_step`). Check: PWL, Triangle, GSSAM_expint 12, GSSAM_DCM 12 "edge" on buck_R5_step and
+  bidir_hv_R5_step before and after the move: max |difference| 0, same time vectors (8 runs).
+- Two studies: `run_plant_study` (every plant or chosen runs on every case; replaces run_dcm_study, run_dcm_sources,
+  run_triangle_study / _dcm / _dead_time, triangle_figures, benchmark_plants) and `run_order_study` (replaces
+  run_gssam_study, gssam_ops, gssam_order_gain, plot_gssam_comparison, replot_gssam_study). `simulate_triangle` (the
+  Triangle prototype, Jump=false option) removed: the plant replaces it; the no-jump-map comparison is not rerun.
+- `compare_models` the one metric: + `dc_err_Vsrc` (source-side bus), and for sampled plants (PWL, Triangle, SPS) Simscape's
+  period mean from the same instants (the DCM study's rule: the trapezoid error at T/30 no longer counts as the model's).
+  The DCM study's own metrics (phases pooled, its three fixed windows) are gone: the DCM page's tables use compare_models'.
+- `model_cases`: + group "source" (the six cases of run_dcm_sources) and `bidir_lv_R1_step` (the order study's
+  Bidirectional, source LV).
+- Standard plot functions `common/plot/new_figure`, `plot_signals`, `save_figure`; one fixed colour per plant (plant_names).
+- Order study rerun, orders 0, 1, 3, …, 45 (results/order_*_20261214_12*): the GSSAM page's table and suggested orders
+  (boost 36, buck 24, Bidir. HV 24, Bidir. LV 36) unchanged to the printed digits. Changed against the page: order 45's
+  expm count 7.5 Gflop (page 11.2: n_updates from the profile's rows); Bidir. LV DC error 16 mA / 2.9 mV (page 0.051 A /
+  10 mV, 2026-12-02).
+- Triangle with an ideal DC source: source-side bus period mean 4.5 mV from Simscape's in every step case (6.1 mV in the
+  staircase cases; PWL 1e-12 V), the same in every case: the Triangle's V_src output; not checked.
+- Reruns for the pages (2026-12-14, on the charger): `run_plant_study` every plant × the 9 step cases
+  (results/plants_20261214_122454, 14 min), `Name="dcm"` with GSSAM_DCM's predictors (results/dcm_20261214_123939, 14 min),
+  `Name="sources"` on the 6 staircase cases (results/sources_20261214_125329, 25 min, single runs); order study
+  0, 1, 3, …, 45 on the four 1 Ω cases (results/order_*_20261214_12*, 22 min).
+- `compare_models`' "step" window is the 5 periods (0.25 ms) right after the duty update at 21 ms (`gssam_windows`), not
+  21–40 ms as the removed DCM study used: GSSAM_DCM "edge", buck 3 Ω, 200 mA there against 61 mA over 21–40 ms (the DC
+  state; checked by hand on the same run: 60.6 mA, 33.6 mA from its waveform's period mean). The DCM page's numbers changed
+  for that reason, not the model's; the pages now say which window.
+- PWL after the step ≤ 0.7 mA in every case (morning run 2.2 mA: Simscape's mean then not taken at PWL's instants). Over the
+  whole run PWL reaches 31–44 mA (boost 5 Ω, Bidir. HV 1 Ω, Bidir. LV 5 Ω) outside the windows (first periods, step
+  transient); not investigated.
+- GSSAM_DCM "ccm" predictor, Bidir. HV 5 Ω: 2.96 A DC error over the run against GSSAM_expint's 0.51 A (same harmonic
+  model without intervals); not investigated.
+- Triangle with the resistor load: boost V ripple error at the end 3.8 % (PWL 3.8 %, GSSAM 12 2.1 %); with the measured
+  load current (earlier run) it was 0.10 %. Cause not checked.
+
 ## Untested changes
 
-- 2026-12-11 DCM speed-up: `dcm_gates` zero-length fix (d = 0 / d = 1 in Low or High gating, Complementary at the duty
-  clamp) not simulated: no study case reaches those duties. Check: PWL boost at d = 0 for 5 ms, the low IGBT never on.
-  `p.dcm_quantum` other than 0 and 2^-30 T; GSSAM_DCM orders 0 and 6 and DCMPredictor "ccm" after the change only in
-  5 ms checks (not timed in the benchmark).
+- plant_models reorganization (2026-12-14): superseded the same day by Phase 15 (the scripts replaced by
+  `run_plant_study` / `run_order_study`, both run: *plant_models flattened*).
+- 2026-12-14 #62 Triangle dead time: tested 2026-12-14 (#62 section, untested-changes run). Still not run: the
+  algebraic-loop audit (no .slx change; tri_p gained the field t_dead).
 
-- 2026-12-10 PWL / GSSAM_DCM plants: closed loop (PI, FL, observers) only through the algebraic-loop audit
-  (4 converters x open / PI, no loops), never simulated closed loop; ControllerCode="Firmware" on them not run;
-  DCMSubsteps other than 1 and 5. `dcm_harmonic_matrices` takes the GSSAM input u = [V_src; VD; I_load], so a
-  current load would enter, but side circuits and LoadCurrent are refused (#31). Check: a PI step on a DCM case
-  (buck 3 Ohm) with PWL vs Simscape.
+- 2026-12-14 #59 PWL diode release: the onset delay (≤ T_sensor) against Simscape at a slow crossing not run (High gating
+  and edges near zero: *Untested-changes run*).
+
+- 2026-12-11 DCM speed-up: run 2026-12-14 (*Untested-changes run*). Still not run: `p.dcm_quantum` other than 0 and
+  2^-30 T; the orders 0 / 6 and "ccm" timed in the benchmark.
+
+- 2026-12-10 PWL / GSSAM_DCM plants: PI closed loop and the firmware code on PWL run 2026-12-14 (*Untested-changes run*).
+  Still not run: FL and the observers on the DCM plants against Simscape.
 
 - `ControllerCode="Firmware"` with `SimulationInputOnly` (the caller must `clear firmware_control_task` before
   each sim); AC sources (generator, variac) and the ZIP load; DMA sampling (refused by the firmware wrapper).
@@ -368,9 +595,7 @@ How to compare the two controller codes (learned in #44-#48):
   with a fake serial port (send times within ~1 ms, spacing check, the three file formats). Untested: on the ESP32
   (commands applied, the SPI delay up to 100 ms) and the full interactive script. Check: `F duty_step.csv` on the bench
   with a low duty, then compare `_commands.csv` with the telemetry's d_bot / d_top.
-- 2026-12-09 `ModelFreeF="Model"` (control_task model_free_estimate, diagnostic): tested Boost (pwm_mode 0), DC, GSSAM.
-  Untested: Buck (F = -(VD + V_LV + IL R_L)/L) and complementary (F = (V_LV - IL R_L - V_HV)/L) branches; check by a
-  Buck / Bidirectional MF run with "Model" against FL (they should match, as in the Boost).
+- 2026-12-09 `ModelFreeF="Model"`: Buck and complementary branches checked 2026-12-14 (equal to FL; *Untested-changes run*).
 
 - **current_control_test `merge_from`** (2026-12-09): tested only with a rerun of runs that exist in the old folder
   (PI, same cases). Untested: a new label (appended after the old runs), a folder whose settings differ (design,

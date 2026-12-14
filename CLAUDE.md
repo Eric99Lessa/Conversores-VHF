@@ -2,10 +2,11 @@
 
 Interleaved 3-phase DC-DC converter (IGBT half-bridge legs, ESP32 controller): MATLAB/Simulink models,
 GSSAM study, control design, firmware. Start from `Matlab/README.md`. HTML pages: project page `docs/index.html`
-(shared `docs/style.css`, `docs/site.js`, site bar in every page) and one per study: `Matlab/gssam/docs/`,
+(shared `docs/style.css`, `docs/site.js`, site bar in every page) and one per study: `Matlab/plant_models/docs/index.html` (Plant Models: every plant's
+accuracy and time, links to `gssam.html`, `sossam.html`, `dcm.html`, `triangle.html` in the same folder),
 `Matlab/observers/docs/index.html` (Observers), `Matlab/converter_control/docs/` (Current Control Laws),
 `Matlab/generation_system/docs/` (Generation Subsystem), `Matlab/observers/docs/load_id.html` (Load Identification);
-not in the site bar: `Matlab/observers/docs/experiments.html`, `Matlab/gssam/docs/sossam.html` (SOSSAM vs GSSAM), `Matlab/dcm/docs/index.html` (DCM Modelling),
+not in the site bar: `Matlab/observers/docs/experiments.html`,
 `docs/signal_conditioning.html` (skeleton). Keep them up
 to date with the code and results. How to write them (bilingual EN / PT-BR, derivations, widgets, checks in headless
 Chrome): `docs/README.md`.
@@ -30,6 +31,10 @@ Chrome): `docs/README.md`.
 - 7.6 GB RAM, MATLAB crashes when it runs out: one Simulink model open at a time (`load_system` to read),
   save after each structural edit, close what you opened, short check runs, restart before long runs.
 - Component values come from the data dictionaries (`Matlab/components/*.sldd`), never hard-coded.
+- Every saved image through the standard plot functions (`Matlab/common/plot/`: `new_figure`, `plot_signals`,
+  `save_figure`; widths, colours, sizes only there, labels and titles as inputs): Simscape / references black,
+  each plant its fixed colour (position in `plant_names`), other series in MATLAB's default order. No
+  dedicated figure scripts: a study draws its own figures (user, 2026-12-14; older scripts: #69).
 - Speed in MATLAB Function blocks: compiled code, not `coder.extrinsic` in a per-sample path (fixed-size arrays,
   no strings in parameter structs); large state in a `persistent` inside the called function, never passed through
   the block; the model's `SimCompilerOptimization` is on (PWL 2.2x faster, results identical). Time A/B in one
@@ -38,9 +43,10 @@ Chrome): `docs/README.md`.
 ## Converter conventions (decided; don't revisit without new data)
 Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - One test model, `Matlab/simulink/interleaved_3ph_converter.slx`; every simulation goes through
-  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "GSSAM" | "GSSAM_expint" (default) |
-  "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/dcm/`): DCM and dead time, every source / load circuit and LoadCurrent, as the GSSAM.
-- Dead time only in the plants that model it (Simscape, SPS, PWL, GSSAM_DCM; the Controller then compensates).
+  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (default) |
+  "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/plant_models/`, one flat folder for every plant): DCM and dead time, every source / load circuit and LoadCurrent, as the GSSAM.
+  Triangle: averaged model + the ripple of the period shapes, CCM / DCM, dead time per edge.
+- Dead time only in the plants that model it (Simscape, SPS, PWL, Triangle, GSSAM_DCM; the Controller then compensates).
   GSSAM / GSSAM_expint have none on purpose: their T/3 instants are the only switching and duty events.
   Adding it there changes every GSSAM result and study: ask first (user, 2026-12-10).
 - `converter_params(conv, LV=, HV=)`: `p.converter` = "Boost" | "Buck" | "Bidirectional" is the gating

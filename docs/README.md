@@ -9,14 +9,16 @@ except for the blocks noted under *Generated blocks*. Open them in a browser.
 | Site bar | File | Content |
 |---|---|---|
 | Conversores (home) | `docs/index.html` | platform, one leg, interleaving, loop map (block diagram linking every page) |
-| GSSAM | `Matlab/gssam/docs/index.html` | GSSAM derivation, exact step, order, validation |
+| GSSAM | `Matlab/plant_models/docs/gssam.html` | GSSAM derivation, exact step, order, validation |
 | Observers | `Matlab/observers/docs/index.html` | estimators the controller runs, filter study, identification |
 | Current Control Laws | `Matlab/converter_control/docs/index.html` | control laws, gains, closed-loop tests |
 | Generation Subsystem | `Matlab/generation_system/docs/index.html` | rectified AC sources: average models vs switching circuit |
 | Load Identification | `Matlab/observers/docs/load_id.html` | load models, load-current regression, Adam / Kalman identification |
 | (not in the bar) | `Matlab/observers/docs/experiments.html` | offline observer experiments; unlinked from the others for now (user, 2026-12-08) |
-| (not in the bar) | `Matlab/gssam/docs/sossam.html` | second-order averaged model (Huang et al. 2025) vs the GSSAM; linked from the GSSAM page's notes |
-| (not in the bar) | `Matlab/dcm/docs/index.html` | DCM modelling study: exact switched model and the GSSAM with conduction intervals vs Simscape (buck, boost, Bidirectional) |
+| (not in the bar) | `Matlab/plant_models/docs/sossam.html` | second-order averaged model (Huang et al. 2025) vs the GSSAM; linked from the GSSAM page's notes |
+| (not in the bar) | `Matlab/plant_models/docs/dcm.html` | DCM modelling study: exact switched model and the GSSAM with conduction intervals vs Simscape (buck, boost, Bidirectional) |
+| (not in the bar) | `Matlab/plant_models/docs/triangle.html` | Triangle model: averaged states with the period's shapes in the output map (CCM, DCM), the plant `"Triangle"`; linked from the GSSAM and DCM pages |
+| (not in the bar) | `Matlab/plant_models/docs/index.html` | plant benchmark: run time and accuracy of every plant of `simulate_converter` on every case of `model_cases`; linked from the GSSAM, DCM and Triangle pages |
 | (not in the bar) | `docs/signal_conditioning.html` | empty skeleton: sensors, op-amp / RC conditioning, ESP32, PWM generation (to write) |
 
 The site bar is the same in every page, in this order (user, 2026-12-08): Conversores, GSSAM,
