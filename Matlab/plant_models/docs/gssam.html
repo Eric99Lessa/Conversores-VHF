@@ -736,8 +736,8 @@
           staircase (logged every T<sub>sensor</sub>, updated every T/3), which read 0.27–0.40 A of DC error right after the step;
           now only the step instants are kept. Every error equals these studies to the printed digits. Rerun again on 2026-12-14 with
           <code>run_order_study</code> (the plant folders merged into <code>plant_models/</code>), orders 0, 1, 3, …, 45:
-          <code>results/order_boost_R1_step_20261214_121019</code>, <code>order_buck_R1_step_20261214_121524</code>,
-          <code>order_bidir_hv_R1_step_20261214_121931</code>, <code>order_bidir_lv_R1_step_20261214_122423</code>: the table and the
+          <code>results/order_boost_R1_step_20261214_143205</code>, <code>order_buck_R1_step_20261214_143220</code>,
+          <code>order_bidir_hv_R1_step_20261214_143235</code>, <code>order_bidir_lv_R1_step_20261214_143248</code>: the table and the
           suggested orders unchanged; the figures are from these runs.</p>
         <p lang="pt-BR">Estudos de 02/12/2026, passo exato T/3, atraso do driver em todas as plantas, <code>p.ic_order</code> = 12:
           <code>boost_LV-dc_HV-resistor_iload_80uH_R1/20261202_194415</code>, <code>buck_LV-resistor_HV-dc_iload_80uH_R1/20261202_194507</code>,
@@ -748,9 +748,9 @@
           valores médios do passo exato tinham virado uma escada (registrados a cada T<sub>sensor</sub>, atualizados a cada T/3), que dava
           0,27–0,40 A de erro CC logo após o degrau; agora só os instantes de passo ficam. Todos os erros iguais aos destes estudos nos
           dígitos mostrados. Refeitos de novo em 14/12/2026 com o <code>run_order_study</code> (as pastas das plantas juntadas em
-          <code>plant_models/</code>), ordens 0, 1, 3, …, 45: <code>results/order_boost_R1_step_20261214_121019</code>,
-          <code>order_buck_R1_step_20261214_121524</code>, <code>order_bidir_hv_R1_step_20261214_121931</code>,
-          <code>order_bidir_lv_R1_step_20261214_122423</code>: a tabela e as ordens sugeridas iguais; as figuras são destas simulações.</p>
+          <code>plant_models/</code>), ordens 0, 1, 3, …, 45: <code>results/order_boost_R1_step_20261214_143205</code>,
+          <code>order_buck_R1_step_20261214_143220</code>, <code>order_bidir_hv_R1_step_20261214_143235</code>,
+          <code>order_bidir_lv_R1_step_20261214_143248</code>: a tabela e as ordens sugeridas iguais; as figuras são destas simulações.</p>
         <p lang="en"><b>Gate-driver delay</b> (2026-12-01): Simscape lagged the GSSAM and SPS by 50 ns at every harmonic, the
           default propagation delay of its Gate Driver block. It is now the component value <code>gate_driver.t_delay</code> (50 ns
           until the real driver's is known) in every plant: Simscape Gate Driver, SPS (<code>PWM_Shifter</code> mask
@@ -761,11 +761,13 @@
           até se conhecer o do driver real) em todas as plantas: Gate Driver do Simscape, SPS (máscara <code>t_gate_delay</code> do
           <code>PWM_Shifter</code>), GSSAM (pulsos começam em t<sub>i</sub> + <code>p.t_gate_delay</code>). Offset restante &lt; 0,4 ns.
           Sem ele (razões 0,4 / 0,6) a ordem 12 dava 0,70 / 1,01 / 1,65 % e I<sub>L</sub> 0,34 %.</p>
-        <p lang="en"><b>Right after the step</b> (order 12): V<sub>LV</sub> 2.99 % (Bidir. HV), 2.73 % (buck), V<sub>HV</sub> 1.44 %
-          (boost). Until 2026-12-01 the buck read ≈ 195 % there: the GSSAM's ripple was y − y<sub>dc</sub> and the switching one
+        <p lang="en"><b>Right after the step</b> (order 12): V<sub>LV</sub> 1.75 µV (Bidir. HV), 1.56 µV (buck), V<sub>HV</sub> 55 µV
+          (boost), in µV since 2026-12-14: the buck's V<sub>LV</sub> ripple is 57 µV while the step moves its mean 0.23 V,
+          and SPS against Simscape differs there by 1.5 µV too (2.5 % of the ripple), so a % read ≈ 3 % for every model. Until 2026-12-01 the buck read ≈ 195 % there: the GSSAM's ripple was y − y<sub>dc</sub> and the switching one
           y − (centred period average); <code>compare_gssam</code> (now <code>compare_models</code>) uses the centred average on both sides.</p>
-        <p lang="pt-BR"><b>Logo após o degrau</b> (ordem 12): V<sub>LV</sub> 2,99 % (Bidir. HV), 2,73 % (buck), V<sub>HV</sub> 1,44 %
-          (boost). Até 01/12/2026 o buck marcava ≈ 195 % ali: a ondulação do GSSAM era y − y<sub>dc</sub> e a do chaveado
+        <p lang="pt-BR"><b>Logo após o degrau</b> (ordem 12): V<sub>LV</sub> 1,75 µV (Bidir. HV), 1,56 µV (buck), V<sub>HV</sub> 55 µV
+          (boost), em µV desde 14/12/2026: a ondulação de V<sub>LV</sub> do buck é 57 µV enquanto o degrau move sua média 0,23 V,
+          e o SPS contra o Simscape difere ali 1,5 µV também (2,5 % da ondulação), então um % marcava ≈ 3 % para todo modelo. Até 01/12/2026 o buck marcava ≈ 195 % ali: a ondulação do GSSAM era y − y<sub>dc</sub> e a do chaveado
           y − (média centrada do período); o <code>compare_gssam</code> (agora <code>compare_models</code>) usa a média centrada dos dois lados.</p>
         <p lang="en"><b>DC errors.</b> Bidir. HV before the step 0.4 µV, as the buck. Bidir. LV DC error over the run 16 mA (I<sub>L</sub>, of
           21.7 A) and 2.9 mV (V<sub>HV</sub>), 1.8× and 2× the boost's (9.2 mA, 1.5 mV; 2026-12-02: 0.051 A and 10 mV, before the

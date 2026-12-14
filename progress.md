@@ -711,3 +711,10 @@ appended at the end, oldest first.
   `bidir_lv_R1_step`. Reruns: order study 0–45 (GSSAM table and suggested orders unchanged), every plant × 9 cases, the DCM
   predictors, the 6 source / ZIP cases. Pages in `plant_models/docs/`: plants page (study + links to the GSSAM, SOSSAM, DCM,
   Triangle pages), the others updated from the new runs; site bar "Plant Models".
+- 2026-12-14: committed Phase 15 (8d3c580). #5 closed: the metric (load-side V ripple 57 uV against the step's curving
+  0.23 V; every model pair, Simscape - SPS too, differs ~1.5 uV = 2.5-3.3 %); figure in plant_models/results/ripple_step_20261214.
+  #13 closed: ode45 and the exact step agree at order 3. #28 dropped (user: shape-based model). Phase 7's open item now the
+  observer experiments, later (user).
+- 2026-12-14: step V ripple error in volts (user): `compare_models` ripple_step_err_V [V]; run_order_study's error figure plots it
+  in uV (right panel); the 4 order studies recompared (saved runs, results/order_*_20261214_1432*); GSSAM / DCM / Triangle pages
+  and the README updated.

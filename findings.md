@@ -225,6 +225,28 @@ User's idea: order-0 GSSAM + the ripple as triangles in C(t). Details and table:
   after the step 3.6 / 2.2 mA (were 24 / 25), boost 5 Ω down 3.3 mA (10). tri_steady_state's "own" option removed: unused,
   and its fixed point on g flipped between CCM and DCM (8.48 / 7.02 V, true 7.42).
 
+### #5 and #13 (2026-12-14, user asked)
+
+#5, the ~3 % V ripple error right after the step, is the metric, not a model. Buck 1 Ohm
+(figure `Matlab/plant_models/results/ripple_step_20261214/ripple_step_buck_R1.png`, Simscape, SPS, PWL, GSSAM_expint 12):
+- The load-side V_LV ripple is 57 uV peak-to-peak (interleaving cancels it). In the step window (5 periods from 21 ms)
+  the period mean rises 0.23 V and curves (910 V/s at its end): the ripple operator y - centred mean then carries
+  -T^2/24 V'' = -930 uV, 16 times the ripple, the same for every model.
+- Every pair of models differs there by 1-1.5 uV RMS, both in the period mean (7 ppm of the transient) and in the
+  ripple: SPS - Simscape 2.54 %, GSSAM_expint 2.67 %, PWL 3.17 %, GSSAM_expint - SPS 2.77 % (before the step 0.16-0.5 %).
+  The error grows over the window with the curvature (SPS by period: 0.5, 0.7, 1.8, 2.7, 4.6 %); its spikes fall at the
+  same instants with the same sign for every model, so they are in the reference (Simscape's solver, RelTol 1e-8).
+- Not the reference's interpolation: on Simscape's own solver instants the same numbers (SPS 2.53 %). The boost's
+  V_HV ripple is mV: SPS 0.04 % there; the IL ripple error after the step is 0.004 % (SPS) to 0.4 % (PWL) everywhere.
+- Done (user, 2026-12-14): `compare_models` reports `ripple_step_err_V` in volts (RMS; the other ripple errors stay % of
+  the ripple). Order 12: buck 1.56 uV, Bidir. HV 1.75 uV, boost / Bidir. LV 55 uV (of 3.8 mV); the buck's levels off at 1.5 uV
+  from order 9, the Simscape - SPS floor. Order studies recompared on their saved runs (results/order_*_20261214_1432*, figures
+  regenerated); the DCM and Triangle pages' tables converted from the saved % (exact: % x Simscape's final p-p / 100).
+
+#13 no longer reproduces: order 3, ode45 against the exact step, V ripple error final window buck 1 Ohm 7.45 / 7.46 %, boost
+1 Ohm 13.65 / 13.61 %, IL 2.17 / 2.17 %; ode45 at RelTol 1e-6 and 1e-8 equal to 4 digits (2.4 / 2.8 s against 0.44 s). The
+2026-12-02 gap (10.1 against 7.7 %) came from the metric of then (operator and windows changed since).
+
 ## Telemetry rate budget (estimate, 2026-12-10)
 Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
 10 Hz (SPI_POLL_PERIOD_MS = 100; the bench CSVs step 0.1 s). Limits, N = values per sample (today 17):

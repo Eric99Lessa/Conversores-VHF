@@ -41,7 +41,11 @@ function metrics = compare_models(gssam, sw, p)
 %   dc_init_err_*, dc_step_err_*  same, in the initial and step windows
 %   ripple_init_err_*       RMS ripple error in the initial window, % of the
 %                           switching ripple (peak-to-peak) of that window (duty d0)
-%   ripple_step_err_*       same right after the update, % of the final ripple (duty d1)
+%   ripple_step_err_IL      same right after the update, % of the final ripple (duty d1)
+%   ripple_step_err_V       same right after the update, in volts (RMS): the load-side V ripple is
+%                           tens of uV in the buck while the step moves its mean by tenths of a volt,
+%                           so a % of the ripple reads ~3 % for every model, even SPS against
+%                           Simscape (#5, 2026-12-14; user: report it in uV)
 %   ripple_final_err_*      same in the final window, % of the final ripple
 %   change_IL               max change of the final IL ripple relative to the
 %                           previous order, % of the ripple: when it is small,
@@ -145,6 +149,7 @@ function metrics = compare_models(gssam, sw, p)
             end
             e_r.(wn) = 100*rms(r.(wn) - sw_w.(wn).ripple)./norm.(wn);
         end
+        e_r.step(2) = e_r.step(2)*norm.step(2)/100;     % the V one in volts (#5)
         dc_init_err_IL(k) = e_dc.initial(1); dc_init_err_V(k) = e_dc.initial(2);
         dc_step_err_IL(k) = e_dc.step(1);    dc_step_err_V(k) = e_dc.step(2);
         ripple_init_err_IL(k) = e_r.initial(1); ripple_init_err_V(k) = e_r.initial(2);
@@ -162,7 +167,7 @@ function metrics = compare_models(gssam, sw, p)
         ripple_init_err_V, ripple_init_err_IL, ripple_step_err_V, ripple_step_err_IL, ...
         ripple_final_err_V, ripple_final_err_IL, change_IL);
     metrics.Properties.VariableUnits = [{'', '', 's', 's', 's', 's', 's'}, {'V', 'A', 'V'}, repmat({'V', 'A'}, 1, 2), ...
-        repmat({'% ripple'}, 1, 7)];
+        repmat({'% ripple'}, 1, 2), {'V', '% ripple'}, repmat({'% ripple'}, 1, 3)];
     metrics.Properties.UserData = struct('ripple_IL', ripple_final(1), 'ripple_V', ripple_final(2), ...
         'ripple_init_IL', ripple_init(1), 'ripple_init_V', ripple_init(2), 'V_side', V_side, ...
         'switching_time', sw.sim_time, 'switching_init', sw.init_time, 'switching_exec', sw.exec_time);

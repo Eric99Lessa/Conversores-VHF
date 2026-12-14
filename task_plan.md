@@ -39,18 +39,21 @@ will rewrite it later (#20).
   GSSAM_expint 257 mA, GSSAM_DCM 15 mA, Triangle 9.6 mA. GSSAM_expint stays CCM on purpose; which plant is the default is #28.
   The validity flag was not made (superseded by the DCM plants).
 - [x] #2 DCM modelling study: Phase 12 (Matlab/dcm, page, plants PWL / GSSAM_DCM)
-- [ ] #5 Ripple error right after the step (~3 %): NOT the zero current (2026-12-14: GSSAM_DCM 3.2 %, and 3.1-3.6 % at 0.5 Ω
-  with no zero crossing, findings *Untested-changes run*); common to every model and to the Triangle: cause not checked
+- [x] #5 Ripple error right after the step (~3 %): not a model error but the metric (2026-12-14, user asked; findings
+  *#5 and #13*). In the buck / Bidirectional HV the load-side V ripple is 57 uV while the step's transient moves the mean
+  0.23 V in the 5-period window: every pair of models differs there by ~1.5 uV (2.5-3.3 %), Simscape against SPS too
+  (0.16 % before the step). Figure: `plant_models/results/ripple_step_20261214/ripple_step_buck_R1.png`
 - [x] #6 Bidirectional (source HV) residual at 0.5 Ω: the start of the run (#11); from 10 ms 1.9 mA (PWL 1.0 mA) (2026-12-14)
 - [x] #18 Dead-time edge shift with zero crossings: per edge in PWL (dcm_gates), GSSAM_DCM and the Triangle (#62 / #63);
   GSSAM_expint is #64
-- **Status:** #5 open; the rest done 2026-12-14
+- **Status:** complete (#5 closed 2026-12-14: the metric)
 
 ### Phase 3: GSSAM order choice and residuals
 
 - [ ] #3 Agree the threshold of `gssam_order_gain` (order 12 meanwhile)
 - [ ] #4 Buck / Bidirectional (source HV) V_LV ripple floor, cause not verified
-- [ ] #13 ode45 GSSAM at order 3 worse than exact step
+- [x] #13 ode45 GSSAM at order 3 worse than exact step: no longer (2026-12-14): order 3 V ripple error ode45 7.45 / 13.65 %,
+  exact step 7.46 / 13.61 % (buck / boost 1 Ohm), the same at RelTol 1e-6 and 1e-8 (findings *#5 and #13*)
 - **Status:** pending
 
 ### Phase 4: Placeholder parameters (bench / datasheet)
@@ -100,8 +103,8 @@ will rewrite it later (#20).
 - [x] Shared `docs/style.css` + `docs/site.js` and a site bar; GSSAM and control pages use them
 - [x] Project page `docs/index.html` (converter, simulation map, studies, status snapshot, folders)
 - [x] `Matlab/observers/docs/index.html` (estimation in the controller) and `experiments.html`
-- [ ] Folder split of `observers/` (methods used vs experiments): user said pages only for now
-- **Status:** complete
+- [ ] Go back to the observer experiments (`observers/docs/experiments.html`): not now (user, 2026-12-14)
+- **Status:** pages done; the observer experiments later
 
 ### Phase 8: control_task as the firmware (user, 2026-12-05)
 
@@ -230,8 +233,8 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [x] 12.6 Page `Matlab/dcm/docs/index.html` (articles, method, results), links, README
 - [x] 12.7 Ported into interleaved_3ph_converter (user, 2026-12-10): plants `PWL` and `GSSAM_DCM` of simulate_converter;
   standalone dcm_exact / dcm_harmonic / dcm_reference deleted, run_dcm_study through simulate_converter (rerun 2026-12-10)
-- [ ] #28 User decision: GSSAM_DCM ("edge") as the default GSSAM in place of GSSAM_expint (fixes #1, #2; one
-  1.4-12x GSSAM_expint run time, PWL 1.2-1.7x and exact; dead time in the plant). Learnings: `Matlab/dcm/LEARNINGS.md`
+- [x] #28 GSSAM_DCM as the default plant: dropped (user, 2026-12-14): faster and better options exist, as the shape-based
+  model (Triangle). Learnings: `Matlab/dcm/LEARNINGS.md`
 - [ ] #29 User decision: per-phase dead-time compensation sign makes the Bidirectional (HV, 5 Ohm, d 0.383) bistable;
   common sign or deadband around zero (controller convention; with #18, #19)
 - [x] #30 Exact model pre-step error 21-25 mA: the start transient (#11) in the 5-20 ms window; 15-20 ms 2.2 / 0.11 mA (2026-12-14)
@@ -239,7 +242,8 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
   still without a Simscape reference (buck generator chatters at 4.9 us)
 - [ ] #51 GSSAM_DCM with the ZIP load: 0.18-0.29 A hold error on the falling duties (PWL 1 mA); suspect the "edge" predictor near zero current
 - [x] #52 gssam/benchmark_plants with PWL and GSSAM_DCM (2026-12-13, results/benchmarks/20261213_231643)
-- [ ] #53 PWL / GSSAM_DCM final ripple error 0.37-0.39 % IL, 1.6 % V_LV vs GSSAM 0.26 / 0.64 % in the benchmark: not checked (T/30 sampling of the comparison?)
+- [ ] #53 PWL / GSSAM_DCM final ripple error 0.37-0.39 % IL, 1.6 % V_LV vs GSSAM 0.26 / 0.64 % in the benchmark: not checked (T/30 sampling of the comparison?). 2026-12-14: PWL's V ripple error before the step is 3 uV spikes at
+  every T/3 in the ripple figure of #5, as linear interpolation between T/30 samples would give: likely, not checked
 - [x] #50 Shared Simscape / SPS run cache in simulate_converter (run_cache; 2026-12-13, user)
 - [ ] #49 PWL with the variac: period-mean IL error 105 -> 426 mA growing with the duty (generator 3-5 mA); suspect the
   V_src held over T/3: check with V_src passed every T/30

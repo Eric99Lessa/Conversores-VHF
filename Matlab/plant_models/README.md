@@ -31,7 +31,7 @@ staircase). Studies before 2026-12-14 (`run_gssam_study`, `run_dcm_study`, `run_
 
 | File | Content |
 |---|---|
-| `compare_models.m` | The one metric: errors of any plant's run against Simscape. DC (period means) of i_L1, the load-side and the source-side bus voltage over the run and in the initial / step / final windows; ripple (% of Simscape's p-p) in the windows. GSSAM plants: their DC states and dense windows; sampled plants: centred period means of their samples, Simscape's from the same instants; averaged (CasADi): only at their samples, no ripple |
+| `compare_models.m` | The one metric: errors of any plant's run against Simscape. DC (period means) of i_L1, the load-side and the source-side bus voltage over the run and in the initial / step / final windows; ripple (% of Simscape's p-p) in the windows; the load-side V ripple right after the step in volts (#5: tens of µV of ripple under a moving mean). GSSAM plants: their DC states and dense windows; sampled plants: centred period means of their samples, Simscape's from the same instants; averaged (CasADi): only at their samples, no ripple |
 | `model_cases.m` | The test cases of both studies |
 | `gssam_windows.m` | The comparison windows (5 periods each: initial just before the duty update, step right after it, final at the end) and the GSSAM plants' dense-logging windows (also used by `simulate_converter`) |
 | `gssam_leg.m`, `gssam_matrices.m` | GSSAM: the leg's connection and drive from `p`; `A(d), B(d)` built numerically (Toeplitz harmonic balance), any order, called by the GSSAM blocks and `simulate_converter` |
