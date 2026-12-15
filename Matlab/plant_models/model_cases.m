@@ -2,7 +2,8 @@ function cases = model_cases(names)
 %MODEL_CASES Test cases of the plant-model studies: name, label, group and converter_params p.
 %   cases = MODEL_CASES() returns a struct array with fields name, label, group, p; MODEL_CASES(names)
 %   only those (in the order of names), MODEL_CASES(group) a whole group ("step" | "source"). One list
-%   for both studies (run_plant_study, run_order_study), so every plant runs the same cases.
+%   for both studies (run_plant_study, run_order_study), so every plant runs the same cases. Every case
+%   has the dead-time compensation on (p.dead_time_comp; off by default, converter_params).
 %
 %   Group "step": ideal DC source of 12 V, resistor load at most 5 Ohm (the bench's largest), 0.1 s,
 %   one duty change at 20 ms (duty_profiles "steps": applied at the next control update, 21 ms);
@@ -65,6 +66,11 @@ function cases = model_cases(names)
         cases(k) = struct('name', name, 'label', labels(k), 'group', "step", 'p', p);
     end
     cases = [cases, source_cases()];
+    for k = 1:numel(cases)
+        % plant comparisons: the dead-time compensation on (block outside the Controller), so every plant
+        % runs at the commanded duty; elsewhere it is off, as on the bench (converter_params)
+        cases(k).p.dead_time_comp = true;
+    end
     if isscalar(names) && ismember(names, ["step", "source"])
         cases = cases([cases.group] == names);
     elseif ~isempty(names)

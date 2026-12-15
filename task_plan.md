@@ -52,7 +52,7 @@ will rewrite it later (#20).
 
 ### Phase 3: GSSAM order choice and residuals
 
-- [ ] #3 Agree the threshold of `gssam_order_gain` (order 12 meanwhile); 2026-12-14 evening rerun (after #4): suggested boost 36,
+- [x] #3 Default order 36 (user, 2026-12-15: the time difference is small; 12 before). Threshold of `gssam_order_gain` not needed; 2026-12-14 evening rerun (after #4): suggested boost 36,
   buck 24, Bidir. HV 27, Bidir. LV 36 (V 36 / 18 / 27 / 36, IL 24); order 12 V ripple 2.1 / 0.44 / 0.45 / 2.1 %
 - [x] #4 Buck / Bidirectional (source HV) V_LV ripple floor: the reference's sampling (2026-12-14, findings *#4*). Simscape
   logs at its solver steps (166 in 2 periods, up to 1.67 us apart): straight lines between them cut the 60 kHz ripple's peaks
@@ -62,28 +62,47 @@ will rewrite it later (#20).
   but 0 in use (user: the Simscape generator runs > 20x slower with it); `capacitor.ESR_nominal` keeps 21 mOhm (findings
   *Capacitor ESR*). Reruns with ESR = 0, the denser log and the new ripple comparison: plants_20261214_184903,
   dcm_20261214_191801, sources_20261214_210933, order_*_20261214_22* (the battery ran out at 20:00; resumed 21:09).
-  Plants, DCM, Triangle and GSSAM pages updated (2026-12-14). Open: the user's OK on the one-step delay of I_load into the
-  GSSAM coupling block (Unit Delay "I_load of the previous step", breaks the generator / variac loop; no effect at ESR = 0).
+  Plants, DCM, Triangle and GSSAM pages updated (2026-12-14). One-step delay of I_load into the
+  GSSAM coupling block (Unit Delay "I_load of the previous step", breaks the generator / variac loop; no effect at ESR = 0): kept (user, 2026-12-15).
 - [x] #13 ode45 GSSAM at order 3 worse than exact step: no longer (2026-12-14): order 3 V ripple error ode45 7.45 / 13.65 %,
   exact step 7.46 / 13.61 % (buck / boost 1 Ohm), the same at RelTol 1e-6 and 1e-8 (findings *#5 and #13*)
 - **Status:** pending
 
 ### Phase 4: Placeholder parameters (bench / datasheet)
 
-- [ ] #8 `gate_driver.t_delay` (50 ns block default) -> driver datasheet
+- [x] #8 IGBT switching delays from the SKiM450GD126D datasheet (`igbt.sldd`: td_on 250 ns, tr 55 ns, td_off 800 ns,
+  tf 120 ns; user, 2026-12-15): every plant turns an IGBT on t_delay + td_on + tr/2 (328 ns) and off t_delay + td_off
+  + tf/2 (910 ns) after its gate edge (`igbt_timing`): pulses 0.58 us longer, complementary dead time 2 -> 1.42 us
+- [ ] #8b `gate_driver.t_delay` (50 ns block default) -> the gate driver's own datasheet. `Documentação/TE - Board SiC
+  Modul SKYPER 42 LJ` (2026-12-15) is the adapter board's: no propagation delay; it points to the SKYPER 42 LJ Technical
+  Explanation (not in the folder). Board defaults that matter: interlock off (2 us if R22 is fitted), digital input
+  filter (adds delay). The board is made for SEMITRANS 3 modules (ours: SKiM450): confirm it is the bench's
+- [x] #72 The Controller's dead-time compensation uses the effective dead time 1.42 us (user, 2026-12-15): workspace
+  `t_dead_comp` = igbt_timing(p).t_dead (the MCPWM keeps t_dead = 2 us), dcm_leg t_comp the same; a complementary
+  leg then conducts exactly d*T, so the GSSAM's complementary duty correction (gssam_ext) is 0
 - [ ] #9 `p.adc_noise_counts` = 12 -> bench data
-- [ ] #10 `diode.Vf`, IGBT `R_on`, component tolerances
-- [ ] #24 Rectifier diodes (`rectifier.sldd`, VUO110-12NO7): the code fits Vf = 0.965 V, R_on = 3.3 mOhm through the
-  25 degC max. forward drops; the datasheet's simulation model (p. 3, 150 degC) is V0 = 0.79 V, R0 = 3.3 mOhm (p. 2 loss
-  model: 0.79 V, 4.5 mOhm). Change the code (user, 2026-12-08), rerun `rectifier_average_model`, update the generation page
-- [ ] Generator K_e / R / L; variac / grid impedance (placeholders R 20 mOhm, L 30 uH since 2026-12-09)
+- [x] #10 Diode and IGBT conduction from the datasheet (2026-12-15): diode Vf 1.1 V, R_on 3.9 mOhm (r_T 3 + module
+  terminals 0.9); IGBT V_CE0 1.0 V (#71) + R_on 2.5 mOhm (r_CE 1.6 + 0.9). 25 degC typ. Tolerances: none given
+- [x] #71 IGBT threshold V_CE0 = 1.0 V in every plant (user, 2026-12-15): Simscape / SPS IGBT Vf = igbt.V_CE0; the averaged
+  plants carry it on their VD input with the coefficient p.VI/p.VD (gssam_matrices, dcm_leg, tri_dead_time). Not in the
+  CasADi plant (no device resistances either) nor in the Controller's model (#73)
+- [x] #73 Device drops in the model-based Controller (user, 2026-12-15): FL, model Kalman and plant ID (both codes,
+  `control_task` device_drops / firmware `leg_drops`) know VI, R_igbt, R_diode (ctrl, controller_settings); VD and R_L
+  stay the identified ones. The complementary FL no longer neglects VD. The model-free law knows nothing (alpha
+  unchanged). Check: the model's L*IL_dot at the GSSAM's open-loop steady state is 0.0 V in Boost, Buck, Bidirectional
+  LV / HV (old model 0.36-1.09 V) at the effective duty. CasADi plant: VI and the switch resistances too (findings)
+- [x] #24 Rectifier diodes: the datasheet's equivalent circuit for simulation, 0.79 V / 3.3 mOhm (user, 2026-12-15);
+  `rectifier_average_model` rerun (generation_system/results/rectifier_20261215_075328), generation page updated
+- [ ] Variac / grid impedance (placeholders R 20 mOhm, L 30 uH since 2026-12-09). Generator K_e / R / L: OK (user, 2026-12-15)
 - Bench list with how to measure each value: `BENCH_MEASUREMENTS.md` (user, 2026-12-09)
 - **Status:** pending
 
 ### Phase 5: Simulation and controller
 
-- [ ] #11 Start-up bump (accepted for now)
-- [ ] #14 / #19 Dead-time compensation: ramp instead of sign (light load), firmware after bench tests
+- [x] #11 Start-up bump: no fix needed (user, 2026-12-15). Note kept in findings.md 11: phases V, W miss the end of the
+  pulse that began before t = 0; the comparison windows start after it
+- [x] #14 Firmware dead-time compensation: dropped (user, 2026-12-15): the integrator absorbs the dead time; the user
+  adds a compensation later if the bench needs it. #19: one sign from the total current (below, #29)
 - [ ] #15 Code Analyzer leftovers (`run_gssam_study`, `plot_gssam_comparison`)
 - [ ] #20 Rewrite the duty conversion of `control_task` (user)
 - [ ] #21 Rerun the Bidirectional (source LV) GSSAM runs set aside after the latch fix (2026-12-03:
@@ -247,8 +266,9 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
   standalone dcm_exact / dcm_harmonic / dcm_reference deleted, run_dcm_study through simulate_converter (rerun 2026-12-10)
 - [x] #28 GSSAM_DCM as the default plant: dropped (user, 2026-12-14): faster and better options exist, as the shape-based
   model (Triangle). Learnings: `Matlab/dcm/LEARNINGS.md`
-- [ ] #29 User decision: per-phase dead-time compensation sign makes the Bidirectional (HV, 5 Ohm, d 0.383) bistable;
-  common sign or deadband around zero (controller convention; with #18, #19)
+- [x] #29 / #19 The compensation block takes the sign of the total current (user, 2026-12-15): Bidirectional source HV
+  5 Ohm open loop, compensation on: phases 0.305 A each in PWL, 0.323-0.330 A in Simscape (per-phase sign: +0.83 / -0.71 /
+  +0.83 A, bistable)
 - [x] #30 Exact model pre-step error 21-25 mA: the start transient (#11) in the 5-20 ms window; 15-20 ms 2.2 / 0.11 mA (2026-12-14)
 - [x] #31 DCM plants with the generator, the variac, the ZIP load and LoadCurrent (2026-12-13, run_dcm_sources); AC source on HV
   still without a Simscape reference (buck generator chatters at 4.9 us)
@@ -345,7 +365,15 @@ Order-0 GSSAM + ripple from the PWM-period shapes in C(t, d) (`Matlab/triangle/`
   V_HV) and the R i drop (3 % of the slope moved a zero crossing 0.8 µs). `tri_dead_time` now walks the period (exponential
   segments, device by gate and sign) and maps <v> onto the averaged leg: the needed duty to 4 digits; results/dead_20261214_081353:
   39 mA RMS (PWL 39), 60 mA max after the step (2026-12-14)
-- [ ] #64 Dead time in the GSSAM (through A: h's edges per the edge currents, as the Triangle). Ask the user first (2026-12-10)
+- [x] #64 Dead time in the GSSAM (user, 2026-12-15): as a duty correction of u in the complementary gating, gssam_ext =
+  -i_dir*t_dead_eff/T (CCM, sign by the power flow; igbt_timing). Open loop without the compensation, 15 ms: GSSAM_expint
+  within 7.4 mA (source LV, 24.26 A) / 4.4 mA (source HV) of Simscape, as PWL. Per-edge (zero crossings) still only in
+  PWL / GSSAM_DCM / Triangle; the GSSAM's sign comes from the flow, not the phase current
+- [x] #74 Dead-time compensation (user, 2026-12-15): never inside the Controller; the block outside is off by default
+  (`p.dead_time_comp = false`, as on the bench: the integrator absorbs the dead time, the duty rises by t_dead_eff/T,
+  2.8 %) and on only in plant comparisons (`model_cases`: run_plant_study, run_order_study). The control and observer
+  studies' Bidirectional results on the pages were made with it on: they change on their next rerun
+- [ ] #75 CasADi plant: no dead time and no IGBT delays (its VI and switch resistances: done, #73)
 - [ ] #66 FeedbackLinearizationDiscrete on the Bidirectional (source HV): constant 0.46 A offset at 3 A (GSSAM_expint, 2026-12-14); Buck 3.8 A, poorly damped (#47)
 - [ ] #67 The Simscape plant ignores LoadCurrent without an error (V_LV stays at the resistor-less start): refuse it there, as the side circuits do
 - [ ] #68 Triangle at light load, Bidirectional (plant benchmark 20261214_092716): source LV 5 Ω step down, DC error 176 mA

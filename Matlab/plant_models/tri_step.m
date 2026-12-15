@@ -18,6 +18,7 @@ function [s, Y] = tri_step(s, t, D_bot, D_top, V_src, I_load, tp)
     if tp.u_low
         d_in = D_bot(:);
     end
+    d_in = min(d_in + tp.d_ext*(d_in > 0), 1);     % the IGBT's turn-off delay lengthens its pulse (igbt_timing)
     u = [V_src; tp.VD; 0];
     if tp.current_load
         u(3) = I_load;

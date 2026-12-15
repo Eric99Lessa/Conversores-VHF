@@ -12,7 +12,7 @@ function x0 = dcm_steady_state(p, leg, N)
     h = leg.T/nph;
     d = p.d0*ones(1, nph);
     if leg.gating == leg.COMP
-        d = d + leg.i_dir*leg.t_dead/leg.T;
+        d = d + leg.i_dir*leg.t_comp/leg.T;
     end
     t_start = (0:nph - 1)*h + leg.t_gate_delay - leg.T;
     ivs = struct('t0', zeros(nph, 8), 'dt', zeros(nph, 8), 's', zeros(nph, 8), 'n', zeros(nph, 1));

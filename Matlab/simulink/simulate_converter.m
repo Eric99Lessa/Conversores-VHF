@@ -15,8 +15,8 @@ function res = simulate_converter(p, options)
 %                     between the gate edges and the current zero crossings; sampled every p.T_sensor
 %                     (fixed-step discrete solver). Within 0.4 mA of Simscape in the DCM study; about
 %                     as fast as GSSAM_expint (plant_models/run_plant_study). IGBTs and diodes as
-%                     resistances (R_closed, R_open) and VD; no gate delay model beyond the pulse
-%                     shift t_gate_delay
+%                     resistances (R_closed, R_open) and VD; the IGBT delays as the gates'
+%                     shift and pulse extension (igbt_timing)
 %     "Triangle"      averaged model (4 states: the phase-current means and the load-side voltage)
 %                     with the switching ripple of the known period shapes (Matlab/triangle:
 %                     tri_step, compiled in the block): a triangle per phase current, its closed-form
@@ -77,7 +77,7 @@ function res = simulate_converter(p, options)
 %     resistances, the gate delay or the dead time (the controller runs with t_dead = 0). Only
 %     the Controller option applies (no SimulationInputOnly, LoadCurrent or TimingRuns).
 %
-%   GSSAM plants (Order=N, default 12):
+%   GSSAM plants (Order=N, default 36):
 %     res.t, res.IL, res.V_LV, res.V_HV
 %                    instantaneous inductor currents (n_t x n_phases) and bus voltages,
 %                    computed in the model (block "GSSAM outputs": y = C(t)*x), saved every
@@ -186,7 +186,7 @@ function res = simulate_converter(p, options)
         options.Plant (1,1) string = "GSSAM_expint"   % one of plant_names (checked below)
         options.DCMPredictor (1,1) string {mustBeMember(options.DCMPredictor, ["ccm", "edge", "average"])} = "edge"
         options.DCMSubsteps (1,1) double {mustBeInteger, mustBePositive} = 1
-        options.Order (1,1) double {mustBeInteger, mustBeNonnegative} = 12
+        options.Order (1,1) double {mustBeInteger, mustBeNonnegative} = 36   % 12 until 2026-12-15 (#3)
         options.Controller struct = struct([])
         options.ControllerCode (1,1) string {mustBeMember(options.ControllerCode, ["MATLAB", "Firmware"])} = "MATLAB"
         options.SimulationInputOnly (1,1) logical = false
@@ -269,13 +269,17 @@ function res = simulate_converter(p, options)
     % Pulse delay: gate driver, plus the dead time's shift of the Bidirectional with the source on
     % LV (p.t_dead_shift,
     % converter_params: the compensated switching plant's low pulse starts t_dead late in CCM)
-    t_delay = p.t_gate_delay;
+    % IGBT switching delays (igbt_timing): u's pulse starts tm.gssam_delay after the PWM edge and is
+    % tm.gssam_ext*T longer (Duty of u adds gssam_p.d_ext); GSSAM_DCM and Triangle: in their gates (dcm_leg, tri_p)
+    tm = igbt_timing(p);
+    t_delay = tm.gssam_delay;
     if isfield(p, 't_dead_shift') && ~gssam_dcm && plant ~= "Triangle"   % GSSAM_DCM, Triangle: the dead time is in their model
         t_delay = t_delay + p.t_dead_shift;
     end
     gssam_p = struct('order', order, ...
                      'L', p.L, 'C', load_capacitance(p), 'ESR', p.ESR, 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', t_delay, ...
                      'n', n_states, 'n_basis', n_basis, 'n_phases', p.n_phases);
+    gssam_p.d_ext = tm.gssam_ext*(~gssam_dcm);     % duty extension of u (Duty of u; GSSAM_DCM: in its gates)
     gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
     gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
     leg = gssam_leg(p);
@@ -284,6 +288,7 @@ function res = simulate_converter(p, options)
     gssam_p.u_low = leg.u_low;                      % u is the low IGBT (else the high one)
     gssam_p.u_src = [source_voltage(p); p.VD];      % constant inputs [V_src; VD]
     gssam_p.VD = p.VD;
+    gssam_p.vi_ratio = p.VI/p.VD;                   % IGBT threshold on the VD input (gssam_matrices, converter_params)
     gssam_p.inv_h = 1/gssam_p.h;                    % step average of the side circuits' signals
 
     % Load of a GSSAM plant: resistor R_load (I_load = 0), or current I_load(t) with R_load removed
@@ -299,7 +304,10 @@ function res = simulate_converter(p, options)
     end
 
     % Start in the periodic steady state of the initial duty, at the source bus's start voltage
-    [A, B] = gssam_matrices(p.d0*ones(p.n_phases, 1), order, gssam_p);   % u has duty d
+    % u's duty: the written one (p.d0 plus the dead-time compensation, i_dir*t_comp/T: D_bot = d + sign(IL)*t_comp/T)
+    % plus the duty correction of the delays and the dead time
+    d_u0 = p.d0 + leg.i_dir*tm.t_comp/p.T + tm.gssam_ext;
+    [A, B] = gssam_matrices(min(max(d_u0, 0), 1)*ones(p.n_phases, 1), order, gssam_p);
     x0 = -A\(B*[start_voltage(p); p.VD; I0]);
     if gssam_dcm
         % GSSAM_DCM: its own matrices (conduction intervals; dead time with the Controller's
@@ -362,23 +370,25 @@ function res = simulate_converter(p, options)
     if plant == "Triangle"
         % averaged model + period shapes (tri_step), same pulse delay as the GSSAM plants; starts at
         % its CCM steady state at the source bus's start voltage (the means Simscape and PWL start at)
-        tri_p = tri_params(p, t_delay);
+        tri_p = tri_params(p, tm.start);
         tri_p.T_sensor = p.T_sensor;
         tri_p.V_src = start_voltage(p);
+        tri_p.d_ext = tm.t_ext/p.T;                % single switch: the pulse extension (tri_step adds it)
+        d_tri0 = min(p.d0 + tri_p.d_ext*(p.d0 > 0), 1);
         if converter_mode(p).gating == "Complementary"
-            tri_p.t_dead = p.t_dead;               % per-edge dead time (tri_dead_time); the Controller compensates
+            tri_p.t_dead = tm.t_dead;              % effective per-edge dead time (tri_dead_time); the Controller compensates
         end
         if current_load || load_circuit == "ZIP"
             % the load is the Source bus's I_load (as the PWL), not the resistor
             I_tri0 = I0;
             if ~current_load
-                I_tri0 = tri_steady_state(tri_p, p.d0).'*[zeros(p.n_phases, 1); 1/p.R_load];   % ZIP: the resistor's current at the start
+                I_tri0 = tri_steady_state(tri_p, d_tri0).'*[zeros(p.n_phases, 1); 1/p.R_load];   % ZIP: the resistor's current at the start
             end
             tri_p.current_load = 1;
             tri_p.R_load = Inf;
             tri_p.I_load0 = I_tri0;
         end
-        tri_p.x0 = tri_steady_state(tri_p, p.d0);
+        tri_p.x0 = tri_steady_state(tri_p, d_tri0);
         simIn = simIn.setVariable("tri_p", tri_p);
         solver_str = sprintf("averaged model + period shapes, sampled every T/%d", p.sensor_spp);
     end
@@ -787,10 +797,13 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %     IL_ref_profile
 %                current reference per phase (block IL_ref, From Workspace, held between
 %                points): ctrl.IL_ref_profile
-%     t_dead     dead time of the complementary gates (p.t_dead) for a plant that models it
+%     t_dead     dead time of the complementary gates (p.t_dead, the MCPWM's) for a plant that models it
 %                (Simscape, SPS, PWL, Triangle, GSSAM_DCM) with complementary gating; 0 for the GSSAM
-%                and GSSAM_expint plants (no dead time in the model, so the Controller's dead-time
-%                compensation is off)
+%                and GSSAM_expint plants (no dead time in the model)
+%     t_dead_comp
+%                the block Dead-time compensation (outside the Controller): igbt_timing(p).t_comp, the
+%                effective dead time (p.t_dead minus the IGBT delay difference, 1.42 us) in the
+%                complementary gating with p.dead_time_comp, else 0 (off)
 %     T_pwm      PWM period (PWM_Shifter, dead-time compensation)
 %     duty_profile
 %                duty command of the main switch (block Duty, From Workspace, held between
@@ -822,6 +835,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     if mode.gating == "Complementary" && ismember(plant, ["Simscape", "SPS", "PWL", "Triangle", "GSSAM_DCM"])
         t_dead = p.t_dead;
     end
+    t_dead_comp = igbt_timing(p).t_comp;   % every plant models the dead time (GSSAM: as a duty, gssam_ext)
 
     % Initial values (source side: its constant voltage): the GSSAM waveforms at t = 0 for a
     % switching plant; the DC states for a GSSAM plant (its Sensors filter the averaged outputs)
@@ -875,6 +889,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
     simIn = simIn.setVariable("ctrl", rmfield(ctrl, ["name", "observer_name"]));
     simIn = simIn.setVariable("adc_mode", p.adc_mode);   % Sensors: ADC sampling variant
     simIn = simIn.setVariable("t_dead", t_dead);
+    simIn = simIn.setVariable("t_dead_comp", t_dead_comp);
     simIn = simIn.setVariable("T_pwm", p.T);
     simIn = simIn.setVariable("duty_profile", duty_profile_of(p));
     simIn = simIn.setVariable("IL_ref_profile", from_workspace(ctrl.IL_ref_profile.t, ...
@@ -1104,7 +1119,7 @@ function res = casadi_run(p, ctrl, circuits)
         end
         ref = reference_at(ctrl, tk);
         [D_bot, D_top, xe, ~, tl, ts] = control_task(d_cmd_at(tk), (ref.*ones(1, n)).', V.LV, V.HV, IL_adc, ...
-                                                     pwm_mode, 0, p.T, ctrl);
+                                                     pwm_mode, ctrl);
         if k == 1
             XE = zeros(N, numel(xe));
         end
@@ -1156,9 +1171,11 @@ function plant = casadi_plant(mode, p, circuits, u0)
 %   ZIP load when p.zip.V0 / P0 are NaN, as simulate_converter does for the other plants).
 %
 %   Model: interleavedConverterModel(n, 0, ...) (order 0 = the averaged model, the same
-%   symbolic model as the GSSAM), with the inductor resistance R_L and the diode drop VD, not the
-%   switch resistances of the GSSAM (R_closed, R_open), and no dead time (as the GSSAM plants of
-%   interleaved_3ph_converter: the controller runs with t_dead = 0).
+%   symbolic model as the GSSAM), with the inductor resistance R_L and the diode drop VD, plus the
+%   other device drops of the GSSAM, averaged over the period (user, 2026-12-15, #73): the IGBT
+%   threshold p.VI and the switch resistances (IGBT p.R_closed, diode p.R_open) weighted by the
+%   conducting IGBT's duty a (u, or 1 - u for the Bidirectional with the source on HV):
+%   L dz/dt -= a*(VI + R_closed*z) + (1 - a)*R_open*z. No dead time and no IGBT delays (#75).
 %   The model of the power flow mode.flow (source on LV: "Boost", on HV: "Buck"); Bidirectional:
 %   u = low IGBT (source on HV: switch_mode = 1, NC; on LV: 0, as the single-switch boost).
 %   Side circuits, averaged:
@@ -1216,6 +1233,14 @@ function plant = casadi_plant(mode, p, circuits, u0)
                                                  %   small L (peak charging, far below I_sc/2) is left out
     zip_on = circuits && load_circuit == "ZIP";
     m = n + 1 + gen + ind;                       % plant states
+    % the device drops the symbolic model leaves out (IGBT threshold, switch resistances), per phase on
+    % the current in the power-flow direction z; a: the conducting IGBT's duty
+    if mode.u_low && model_conv == "Buck"
+        a_of = @(u_) 1 - u_;                     % Bidirectional, source on HV: u = low IGBT, the high conducts
+    else
+        a_of = @(u_) u_;
+    end
+    drops = @(z, u_) -(a_of(u_).*(p.VI + p.R_closed(:).*z) + (1 - a_of(u_)).*p.R_open(:).*z)/p.L;
     xp = SX.sym('xp', m);
     u = SX.sym('u', n);
     IL = xp(1:n);
@@ -1226,7 +1251,7 @@ function plant = casadi_plant(mode, p, circuits, u0)
     I_load = 0;
     if zip_on
         g0 = Function('g0', {xp(1:n + 1), u}, {f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, ...
-                      load_capacitance(p), V_src, p.R_load, 0, p.ESR)});
+                      load_capacitance(p), V_src, p.R_load, 0, p.ESR) + [drops(xp(1:n), u); 0]});
         rf0 = rootfinder('rf0', 'newton', struct('x', xp(1:n + 1), 'p', u, 'g', g0(xp(1:n + 1), u)));
         x_res = steady_state(rf0, u0(:), n, V_src, mode, []);
         % the model without the resistor (an infinite R_load gives Inf/Inf in the generated code)
@@ -1290,7 +1315,7 @@ function plant = casadi_plant(mode, p, circuits, u0)
         end
     end
     V_bus = at(v_avg, I_l);
-    ode_p = [at(f_avg, I_l); ode_src];
+    ode_p = [at(f_avg, I_l) + [drops(IL, u); 0]; ode_src];
 
     xs = SX.sym('xs', m);
     x = [xp; xs];

@@ -8,8 +8,8 @@ function [d, sh] = tri_dead_time(tp, d, z_start, x, u)
 %   L di/dt = v - R i in each segment (R = -pL(1), exponential pieces: near zero current the crossing times
 %   are sensitive to the drop), each segment's source voltage v set by the gate and the current's sign
 %   (IL: LV -> switch node):
-%     low gate:  IL > 0 low IGBT V_LV,          IL < 0 low diode V_LV + VD
-%     high gate: IL > 0 high diode V_LV - V_HV - VD, IL < 0 high IGBT V_LV - V_HV
+%     low gate:  IL > 0 low IGBT V_LV - VI,     IL < 0 low diode V_LV + VD
+%     high gate: IL > 0 high diode V_LV - V_HV - VD, IL < 0 high IGBT V_LV - V_HV + VI  (VI = tp.vi_ratio*VD)
 %     no gate:   IL > 0 high diode,              IL < 0 low diode, IL = 0 idle (both diodes block: 0)
 %   A current reaching zero continues through the other device with a gate, and idles without one (until
 %   the next gate). The period's mean inductor voltage <v_L> maps onto the averaged leg's own linear
@@ -37,7 +37,8 @@ function [d, sh] = tri_dead_time(tp, d, z_start, x, u)
     w0 = [0; x(2); u(1); u(2)];
     a = tp.i_dir*(tp.pL*w0);                       % averaged leg: v_L(u) = a + b u (IL terms)
     b = tp.i_dir*(tp.qL*w0);
-    v = [V_lv, V_lv + VD, V_lv - V_hv - VD, V_lv - V_hv];   % low IGBT, low diode, high diode, high IGBT
+    VI = tp.vi_ratio*VD;                           % IGBT threshold
+    v = [V_lv - VI, V_lv + VD, V_lv - V_hv - VD, V_lv - V_hv + VI];   % low IGBT, low diode, high diode, high IGBT
     R = max(-tp.pL(1), 0);                         % the phase's series resistance (R_L + device)
 
     t_iv = [td, D*T - td, td, (1 - D)*T - td];     % none, low, none, high

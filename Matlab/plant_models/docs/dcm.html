@@ -203,10 +203,16 @@
       <div class="callout"><b><span lang="en">Gates as the firmware</span><span lang="pt-BR">Gates como o firmware</span></b>
         <span lang="en"><code>dcm_gates</code>: the MCPWM output A starts the period; phases at 0, T/3, 2T/3 plus the 50 ns gate delay; in the
           Bidirectional each turn-on comes \(t_d\) after its PWM edge, and the controller's dead-time compensation \(D_{top} = d_{top} -
-          \mathrm{sign}(I_L)\,t_d/T\) is applied as the switching plants get it (<code>control_task</code>).</span>
+          \mathrm{sign}(I_L)\,t_d/T\) is applied as the switching plants get it (<code>control_task</code>). Since 2026-12-15 the gate
+          delays are the IGBT's turn-on / turn-off times (<code>igbt_timing</code>), and the compensation is a block between the
+          Controller and the Plant, on only in the plant comparisons, with the effective dead time (1.42 µs) and one sign from the
+          total current (\(\mathrm{sign}(\sum I_L)\)).</span>
         <span lang="pt-BR"><code>dcm_gates</code>: a saída A do MCPWM começa o período; fases em 0, T/3, 2T/3 mais o atraso de gate de 50 ns; no
           Bidirecional cada acionamento vem \(t_d\) depois da sua borda de PWM, e a compensação de tempo morto do controlador \(D_{top} =
-          d_{top} - \mathrm{sign}(I_L)\,t_d/T\) é aplicada como as plantas chaveadas a recebem (<code>control_task</code>).</span></div>
+          d_{top} - \mathrm{sign}(I_L)\,t_d/T\) é aplicada como as plantas chaveadas a recebem (<code>control_task</code>). Desde
+          15/12/2026 os atrasos de gate são os tempos de entrada / saída do IGBT (<code>igbt_timing</code>), e a compensação é um bloco
+          entre o Controller e a Planta, ligado só nas comparações de plantas, com o tempo morto efetivo (1,42 µs) e um sinal só, da
+          corrente total (\(\mathrm{sign}(\sum I_L)\)).</span></div>
     </div>
   </div>
 </section>
@@ -623,11 +629,16 @@
       <span lang="en">At \(d\) = 0.383 the phase means are near zero, and the dead-time compensation takes each phase's own sign. The exact model (PWL)
         settles at 4.853 V with three equal phases from a symmetric start, and at 4.41–4.47 V with phase 2 reversed (+0.83, −0.76, +0.83 A) from
         Simscape's start, which is where Simscape is. The harmonic models start symmetric and find the first, hence their 0.50 A error before the
-        step and 0.96–1.06 A after it; at the end (\(d\) = 0.617, no reversal) they agree again.</span>
+        step and 0.96–1.06 A after it; at the end (\(d\) = 0.617, no reversal) they agree again. Fixed on 2026-12-15 (#29): with one
+        sign from the total current, open loop at \(d\) = 0.383 with the new device values, PWL gives 0.305 A in each phase and Simscape
+        0.323–0.330 A (no reversed phase); the study's runs below were not repeated.</span>
       <span lang="pt-BR">Em \(d\) = 0,383 as médias das fases ficam perto de zero, e a compensação de tempo morto toma o sinal de cada fase. O
         modelo exato (PWL) estabiliza em 4,853 V com três fases iguais a partir de um início simétrico, e em 4,41–4,47 V com a fase 2 invertida (+0,83,
         −0,76, +0,83 A) a partir do início do Simscape, que é onde o Simscape está. Os modelos harmônicos partem simétricos e acham o primeiro,
-        daí o erro de 0,50 A antes do degrau e 0,96–1,06 A depois; no final (\(d\) = 0,617, sem inversão) eles voltam a concordar.</span></div>
+        daí o erro de 0,50 A antes do degrau e 0,96–1,06 A depois; no final (\(d\) = 0,617, sem inversão) eles voltam a concordar.
+        Corrigido em 15/12/2026 (#29): com um sinal só, da corrente total, em malha aberta em \(d\) = 0,383 com os novos valores dos
+        dispositivos, o PWL dá 0,305 A em cada fase e o Simscape 0,323–0,330 A (nenhuma fase invertida); as simulações do estudo abaixo
+        não foram refeitas.</span></div>
   </div>
   <div class="card">
 <div class="tabs"><button class="on" data-pane="c-buck_R1_step">Buck 1 Ω</button><button data-pane="c-buck_R3_step">Buck 3 Ω</button><button data-pane="c-buck_R5_step">Buck 5 Ω</button><button data-pane="c-boost_R5_down">Boost 5 Ω</button><button data-pane="c-bidir_hv_R1_step">Bidir. (HV) 1 Ω</button><button data-pane="c-bidir_hv_R5_step">Bidir. (HV) 5 Ω</button><button data-pane="c-bidir_lv_R5_down">Bidir. (LV) 5 Ω</button><button data-pane="c-boost_R1_step">Boost 1 Ω (CCM)</button><button data-pane="c-bidir_lv_R1_step">Bidir. (LV) 1 Ω (CCM)</button></div>

@@ -85,9 +85,18 @@ static void duty_cascade(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COU
 
 static void duty_fb_lin(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT], const float x[SIG_COUNT],
                         const float L[], const float theta_sys[][PARAMS_SYS_COUNT], const float err_IL[PHASES_COUNT],
-                        const float int_err_IL[PHASES_COUNT], float Kp_I, float Ti_I)
+                        const float int_err_IL[PHASES_COUNT], float Kp_I, float Ti_I,
+                        float VI, float R_igbt, float R_diode)
 {
-    // Get states
+    // Leg model (model.h leg_drops, with the devices since 2026-12-15; the complementary mode neglected VD until
+    // then), solved for a (fraction of the period on HV) with IL' = u_IL:
+    //   a = (N - L u_IL)/Den,  N = s V_Low - (R_L + r0) IL - v0,  Den = s V_High + (r1 - r0) IL + v1 - v0
+    // (the sign of L u_IL was + until 2026-12-10: unstable). Boost: duty_bot = 1 - a; Buck, complementary: duty_top = a
+#if PWM_MODE == PWM_MODE_BUCK
+    const float s = -1.0f;
+#else
+    const float s = 1.0f;
+#endif
     float V_Low = x[SIG_V_LOW];
     float V_High = x[SIG_V_HIGH];
 
@@ -95,25 +104,17 @@ static void duty_fb_lin(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUN
     {
         float IL = x[i];
         float u_IL = Kp_I * (err_IL[i] + int_err_IL[i] / Ti_I);
+        float v0, r0, v1, r1;
+        leg_drops(theta_sys[i][IDX_VD], VI, R_igbt, R_diode, &v0, &r0, &v1, &r1);
+        float num = s * V_Low - (theta_sys[i][IDX_RL] + r0) * IL - v0;
+        float den = s * V_High + (r1 - r0) * IL + v1 - v0;
+        float a = (num - L[i] * u_IL) / den;
 #if PWM_MODE == PWM_MODE_BOOST
-        // L IL' = V_Low - R_L IL - (VD + V_High)(1 - d), IL' = u_IL:
-        // d = 1 - (V_Low - IL R_L - L u_IL)/(VD + V_High) (the sign of L u_IL was + until 2026-12-10: unstable)
-        float num = V_Low - IL * theta_sys[i][IDX_RL];
-        float den = theta_sys[i][IDX_VD] + V_High;
-        duty_bot[i] = 1 - (num - L[i] * u_IL) / den;
-        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_bot[i] = clamp_val(1.0f - a, DUTY_MIN, DUTY_MAX);
 #elif PWM_MODE == PWM_MODE_BUCK
-        float num = theta_sys[i][IDX_VD] + V_Low + IL * theta_sys[i][IDX_RL];
-        float den = theta_sys[i][IDX_VD] + V_High;
-        duty_top[i] = (num + L[i] * u_IL) / den;
-        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(a, DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
-        // L IL' = V_Low - R_L IL - V_High d_top (VD neglected): d_top = (V_Low - IL R_L - L u_IL)/V_High
-        // (the sign of L u_IL was + until 2026-12-10: unstable)
-        float num = V_Low - IL * theta_sys[i][IDX_RL];
-        float den = V_High;
-        duty_top[i] = (num - L[i] * u_IL) / den;
-        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = clamp_val(a, DUTY_MIN, DUTY_MAX);
         duty_bot[i] = 1 - duty_top[i];
 #endif
     }
@@ -192,6 +193,9 @@ void control_params_default(control_params_t *p)
     p->C = C_nom;
     p->RL0 = RL_nom;
     p->VD0 = VD_nom;
+    p->VI = VI_nom;
+    p->R_igbt = R_IGBT_nom;
+    p->R_diode = R_DIODE_nom;
     p->Kp_pi = 0.0037620295938644f / 1000.0f; // tau = settling_time/4 (gains of 2026-11, not the control_design ones)
     p->Ti_pi = 5.789223840007358e-5f;
     p->Kp_fbl = 4.0f / 0.1f;                  // settling time 0.1 s
@@ -243,12 +247,13 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
 
     // Evaluate derivatives by model
     model_derivatives(s->x_dot_model, s->x_hat, s->duty_bot, s->duty_top, p->L, s->theta_sys, C,
-                      model_load_current(s->x_hat, s->x_dot_hat, C));
+                      model_load_current(s->x_hat, s->x_dot_hat, C), p->VI, p->R_igbt, p->R_diode);
 
     // Identify plant parameters (RL, VD)
 #if PLANT_ID == PLANT_ID_ON
     if (p->plant_id && s->started) // not in the first period (no derivative estimate yet)
-        plant_id_update(&s->plant_id_state, s->theta_sys, s->x_hat, s->x_dot_hat, s->duty_bot, s->duty_top, p->L);
+        plant_id_update(&s->plant_id_state, s->theta_sys, s->x_hat, s->x_dot_hat, s->duty_bot, s->duty_top, p->L,
+                        p->VI, p->R_igbt, p->R_diode);
 #endif
 
     // Identify load parameters (G, IDC)
@@ -297,7 +302,7 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
         break;
     case CTRL_FBLIN:
         duty_fb_lin(s->duty_bot, s->duty_top, s->x_hat, p->L, s->theta_sys, s->err_I, s->int_err_I,
-                    p->Kp_fbl, p->Ti_fbl);
+                    p->Kp_fbl, p->Ti_fbl, p->VI, p->R_igbt, p->R_diode);
         break;
     default:
         // Unknown mode -> Keep at 0

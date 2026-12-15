@@ -61,7 +61,7 @@ function [A, B] = gssam_matrices(d, order, p)
     %% Switched leg: VL = p_L + u*q_L over [z_i, V_load, V_src, VD], IC = p_C + u*q_C over z_i
     % z_i = i_dir*IL_i. Per value of u: h = 1 while the switch node is on HV (high IGBT or high
     % diode conducting), the diode conducts while the IGBT of the i_dir side is off. Then
-    %   L*dz/dt = i_dir*(V_LV - h*V_HV) - diode*VD - R*z,   R = R_L + (R_open if diode, else R_closed)
+    %   L*dz/dt = i_dir*(V_LV - h*V_HV) - diode*VD - (1 - diode)*vi_ratio*VD - R*z,   R = R_L + (R_open if diode, else R_closed)
     %   leg current into the load-side capacitor: -i_dir*z on LV, i_dir*h*z on HV
     R_closed = p.R_L(1);  R_open = p.R_L(1);
     if numel(p.R_L) == 3
@@ -69,6 +69,8 @@ function [A, B] = gssam_matrices(d, order, p)
         R_open = p.R_L(1) + p.R_L(3);
     end
     s = leg.i_dir;
+    vi_ratio = 0;                              % IGBT threshold / diode drop (p.vi_ratio, optional)
+    if isfield(p, 'vi_ratio'), vi_ratio = p.vi_ratio; end
     VL = zeros(2, 4);   IC = zeros(2, 1);      % rows: u = 0, u = 1
     for uu = 0:1
         if leg.u_low
@@ -85,7 +87,7 @@ function [A, B] = gssam_matrices(d, order, p)
         if diode
             VL(uu + 1, [1 4]) = [-R_open, -1];
         else
-            VL(uu + 1, 1) = -R_closed;
+            VL(uu + 1, [1 4]) = [-R_closed, -vi_ratio];   % IGBT threshold VI = vi_ratio*VD, opposing z
         end
         if leg.src_lv
             VL(uu + 1, 2:3) = [c_HV, c_LV];        % [V_load = V_HV, V_src = V_LV]

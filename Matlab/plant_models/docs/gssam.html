@@ -32,9 +32,9 @@
       cada estado é escrito como uma série de Fourier curta sobre um período de PWM. Esta página o deduz passo a passo, para
       cada conversor, e o compara com o modelo chaveado (Simscape) para saber quantos harmônicos são necessários.</p>
     <div class="stats">
-      <div><b>0.26 %</b><span lang="en">inductor-current ripple error at order 12</span><span lang="pt-BR">erro na ondulação da corrente do indutor na ordem 12</span></div>
+      <div><b>0.054 %</b><span lang="en">inductor-current ripple error at order 36, the default (0.26 % at order 12)</span><span lang="pt-BR">erro na ondulação da corrente do indutor na ordem 36, a padrão (0,26 % na ordem 12)</span></div>
       <div><b>75–210×</b><span lang="en">faster than Simscape (exact step, order 12; benchmarks of 2026-12-13 and 12-02)</span><span lang="pt-BR">mais rápido que o Simscape (passo exato, ordem 12; comparações de 2026-12-13 e 12-02)</span></div>
-      <div><b>100</b><span lang="en">states at order 12 (3 currents + 1 voltage, 25 each)</span><span lang="pt-BR">estados na ordem 12 (3 correntes + 1 tensão, 25 cada)</span></div>
+      <div><b>292</b><span lang="en">states at order 36 (3 currents + 1 voltage, 73 each)</span><span lang="pt-BR">estados na ordem 36 (3 correntes + 1 tensão, 73 cada)</span></div>
       <div><b><span lang="en">default</span><span lang="pt-BR">padrão</span></b><span lang="en">plant of every simulation (<code>GSSAM_expint</code>)</span><span lang="pt-BR">planta de toda simulação (<code>GSSAM_expint</code>)</span></div>
     </div>
   </div>
@@ -297,7 +297,12 @@
             CCM only). Without that shift the ripple error stopped at ≈ 28 % (V<sub>HV</sub>) / 8 % (I<sub>L</sub>) from order 3 on;
             with it the errors are the boost's. When the current crosses zero within a period neither holds: at
             R<sub>load</sub> = 30 Ω the Bidirectional with the source on LV ends at V<sub>HV</sub> = 33.4 V instead of ≈ 30.3 V. A
-            per-edge model (with DCM) and a ramp compensation are open (<code>task_plan.md</code> #2, #19).</p>
+            per-edge model (with DCM) and a ramp compensation are open (<code>task_plan.md</code> #2, #19).
+            <b>Since 2026-12-15</b>: PWL, GSSAM_DCM and the Triangle model the dead time per edge (with DCM, <a href="dcm.html">DCM
+            page</a>); the GSSAM models it itself as a duty correction (CCM, sign by the power flow: <code>igbt_timing</code>
+            <code>gssam_ext</code>); the compensation is a block between the Controller and the Plant, with the effective dead time
+            (1.42 µs) and one sign from the total current, on only in the plant comparisons; the firmware has none (the integrator
+            absorbs the dead time) and the ramp compensation was dropped (user).</p>
           <p lang="pt-BR">O controlador simulado compensa pelo sinal da corrente medida (filtrada),
             \(d_{top} = d - \operatorname{sign}(i_L)\,t_{dead}/T\) (só nas plantas chaveadas; ainda não no firmware). Ele só move a
             borda de descida da saída A: exato com a fonte no HV; com a fonte no LV restaura a largura mas deixa o pulso
@@ -306,7 +311,11 @@
             8 % (I<sub>L</sub>) a partir da ordem 3; com ele os erros são os do boost. Quando a corrente cruza o zero dentro de um
             período nenhum dos dois vale: com R<sub>load</sub> = 30 Ω o Bidirecional com a fonte no LV termina em
             V<sub>HV</sub> = 33,4 V em vez de ≈ 30,3 V. Um modelo por borda (com DCM) e uma compensação em rampa estão em aberto
-            (<code>task_plan.md</code> #2, #19).</p>
+            (<code>task_plan.md</code> #2, #19). <b>Desde 15/12/2026</b>: PWL, GSSAM_DCM e Triangular modelam o tempo morto por borda
+            (com DCM, <a href="dcm.html">página DCM</a>); o GSSAM o modela ele mesmo como uma correção da razão (CCM, sinal pelo fluxo de
+            potência: <code>igbt_timing</code> <code>gssam_ext</code>); a compensação é um bloco entre o Controller e a Planta, com o
+            tempo morto efetivo (1,42 µs) e um sinal só, da corrente total, ligado só nas comparações de plantas; o firmware não tem
+            nenhuma (o integrador absorve o tempo morto) e a compensação em rampa foi descartada (usuário).</p>
           <p lang="en">With the source on LV at R<sub>load</sub> = 30 Ω, low duty 0.617 (SPS, 2026-12-02), the single-switch boost
             holds the phase current at zero for part of the period (DCM) while the Bidirectional goes to −0.27 A and back.</p>
           <p lang="pt-BR">Com a fonte no LV e R<sub>load</sub> = 30 Ω, razão inferior 0,617 (SPS, 02/12/2026), o boost de uma chave
@@ -947,10 +956,12 @@
           simulação mais longa ou mais atualizações de razão custam mais por ordem, então o mesmo limiar significa menos. (Antes da correção do #4: buck V 15,
           Bidir. HV V 15. Critério por tempo de 01/12/2026: boost 33, buck 15, Bidir. HV 15.)</span></p>
       </div>
-      <div class="callout ok"><b><span lang="en">Working choice: order 12</span><span lang="pt-BR">Escolha de trabalho: ordem 12</span></b>
-        <span lang="en">Until the threshold is agreed (#3). The averaged (DC) values are the same at every order, and with the device
+      <div class="callout ok"><b><span lang="en">Default: order 36</span><span lang="pt-BR">Padrão: ordem 36</span></b>
+        <span lang="en">Chosen on 2026-12-15 (#3; order 12 before): the highest suggested order, at a small cost in run time.
+          V ripple error 0.08–0.44 % and I<sub>L</sub> 0.054 % (order 12: 0.45–2.1 % and 0.26 %). The averaged (DC) values are the same at every order, and with the device
           on-resistances in the GSSAM the steady-state DC error is below 1 µV.</span>
-        <span lang="pt-BR">Até o limiar ser acordado (#3). Os valores médios (CC) são os mesmos em toda ordem, e com as resistências
+        <span lang="pt-BR">Escolhida em 15/12/2026 (#3; antes ordem 12): a maior ordem sugerida, com pouco custo em tempo de execução.
+          Erro na ondulação de V 0,08–0,44 % e de I<sub>L</sub> 0,054 % (ordem 12: 0,45–2,1 % e 0,26 %). Os valores médios (CC) são os mesmos em toda ordem, e com as resistências
           de condução no GSSAM o erro CC em regime fica abaixo de 1 µV.</span></div>
       <div class="callout warn"><b><span lang="en">Open points</span><span lang="pt-BR">Pontos em aberto</span></b>
         <span lang="en">Zero current not modelled (DCM in the buck, dead time in the Bidir. HV: the averaged error after the step) ·

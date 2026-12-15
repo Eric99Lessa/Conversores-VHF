@@ -1,4 +1,4 @@
-function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = firmware_control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, t_dead, T_pwm, ctrl)
+function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = firmware_control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, ctrl)
 %FIRMWARE_CONTROL_TASK One control period of the firmware's own C code (Firmware/main/control_step.c, as a MEX),
 %   with the interface of control_task (same arguments and outputs). control_task calls it when ctrl.code = 1
 %   (simulate_converter(..., ControllerCode="Firmware"), any plant: the Simulink Controller block through
@@ -17,8 +17,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = f
 %   Not in the firmware (warned once, then ignored): observers other than the per-signal Kalman (the firmware
 %   always runs it), the load identification's Kalman method (the firmware's is Adam), the reference prefilter,
 %   the open-loop start and the bumpless start (the firmware starts with duty 0 and the integrators at 0),
-%   the discrete-time inversion, the model-free law (error), the DMA blocks (error), the dead-time
-%   compensation (t_dead, T_pwm unused), the load on LV in the complementary mode (error).
+%   the discrete-time inversion, the model-free law (error), the DMA blocks (error), the load on LV in the complementary mode (error).
 %   tv: the step's telemetry values (firmware_control_mex), for tests.
 
     persistent fw
@@ -43,7 +42,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = f
     x_dot_est = tv.x_dot;
     theta_load_est = tv.theta_load;
     theta_sys_est = tv.theta_sys;
-    unused = [t_dead, T_pwm]; %#ok<NASGU> (no dead-time compensation in the firmware)
 end
 
 function fw = start(ctrl, pwm_mode, n)
@@ -57,7 +55,7 @@ function fw = start(ctrl, pwm_mode, n)
     end
     name = build_firmware_control(pwm_mode, round(1/ctrl.Ts));
     fw = str2func(name);
-    P = struct("Ts", ctrl.Ts, "L", ctrl.L*ones(n, 1), "C", ctrl.C, "RL0", ctrl.R_L, "VD0", ctrl.VD, ...
+    P = struct("Ts", ctrl.Ts, "L", ctrl.L*ones(n, 1), "C", ctrl.C, "RL0", ctrl.R_L, "VD0", ctrl.VD, "VI", ctrl.VI, "R_igbt", ctrl.R_igbt, "R_diode", ctrl.R_diode, ...
                "R_meas", ctrl.R_meas(:), "Q_val", ctrl.Q_val(:), "Q_dot", ctrl.Q_dot(:), ...
                "plant_id", logical(ctrl.plant_id), "load_id", logical(ctrl.load_id));
     if ctrl.mode ~= 0

@@ -67,7 +67,8 @@ static const float theta_sys_max[PARAMS_SYS_COUNT] = {RL_MAX, VD_MAX};
 // IL in the control direction as model.c, a = fraction of the period the switch node is on HV:
 //   load on HV (Boost, complementary): L IL' = V_LV - a V_HV - RL IL - VD a      -> y = V_LV - a V_HV - L IL'
 //   load on LV (Buck):                 L IL' = a V_HV - V_LV - RL IL - VD (1-a)  -> y = a V_HV - V_LV - L IL'
-// y = RL IL + VD c. IL' is the KF's derivative: the model's (model_derivatives) depends on theta_sys itself and its
+// y = RL IL + VD c, after taking out the known device terms (IGBT threshold, switch resistances: model.h leg_drops,
+// #73). IL' is the KF's derivative: the model's (model_derivatives) depends on theta_sys itself and its
 // residual is zero.
 void plant_id_update(plant_id_state_t *state,
                      float theta_sys[PHASES_COUNT][PARAMS_SYS_COUNT],
@@ -75,7 +76,8 @@ void plant_id_update(plant_id_state_t *state,
                      const float x_dot_hat[],
                      const float duty_bot[],
                      const float duty_top[],
-                     const float L[])
+                     const float L[],
+                     float VI, float R_igbt, float R_diode)
 {
     state->step++;
     float bias_corr1 = 1.0f - powf(beta1_sys, state->step * ID_TS);
@@ -98,11 +100,14 @@ void plant_id_update(plant_id_state_t *state,
         const float c = a;
         const float y_IL = x_hat[SIG_V_LOW] - a * x_hat[SIG_V_HIGH] - L[i] * x_dot_hat[i];
 #endif
+        float v0, r0, v1, r1;
+        leg_drops(0.0f, VI, R_igbt, R_diode, &v0, &r0, &v1, &r1); // VD = 0: the known part only
+        const float y = y_IL - ((1.0f - a) * (v0 + r0 * x_hat[i]) + a * (v1 + r1 * x_hat[i]));
         float phi_IL[PARAMS_SYS_COUNT] = {x_hat[i], c};
 
         // Gradient
         float grad[PARAMS_SYS_COUNT];
-        compute_gradient_scalar(grad, phi_IL, y_IL, theta_sys[i], PARAMS_SYS_COUNT);
+        compute_gradient_scalar(grad, phi_IL, y, theta_sys[i], PARAMS_SYS_COUNT);
 
         // Adam update
         adam_update(theta_sys[i], state->m[i], state->v[i], grad,

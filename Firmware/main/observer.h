@@ -15,7 +15,8 @@ void plant_id_update(plant_id_state_t *state,
                      const float x_dot_hat[],
                      const float duty_bot[],
                      const float duty_top[],
-                     const float L[]);
+                     const float L[],
+                     float VI, float R_igbt, float R_diode);
 #endif
 
 #if LOAD_ID == LOAD_ID_ON

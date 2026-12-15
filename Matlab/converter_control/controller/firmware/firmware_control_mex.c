@@ -55,6 +55,9 @@ static void init(const mxArray *P)
         get_field(P, "C", &s_params.C, 1);
         get_field(P, "RL0", &s_params.RL0, 1);
         get_field(P, "VD0", &s_params.VD0, 1);
+        get_field(P, "VI", &s_params.VI, 1);
+        get_field(P, "R_igbt", &s_params.R_igbt, 1);
+        get_field(P, "R_diode", &s_params.R_diode, 1);
         get_field(P, "Kp_pi", &s_params.Kp_pi, 1);
         get_field(P, "Ti_pi", &s_params.Ti_pi, 1);
         get_field(P, "Kp_fbl", &s_params.Kp_fbl, 1);

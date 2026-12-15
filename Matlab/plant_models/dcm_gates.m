@@ -11,7 +11,8 @@ function [t0, gate, ng] = dcm_gates(leg, d)
 %                          none [0, t_dead), low [t_dead, D_bot T), none [D_bot T, D_bot T + t_dead),
 %                          high [D_bot T + t_dead, T)
 %   Empty intervals (d = 0 or 1, or the duty clamped at a dead time) are dropped.
-%   The gate-driver delay shifts the whole period (the caller adds leg.t_gate_delay to its start).
+%   IGBT delays (igbt_timing): the caller starts the period leg.t_gate_delay after the PWM edge; the single
+%   switch's pulse is leg.t_ext longer, the complementary dead time leg.t_dead is the effective one.
 
     T = leg.T;
     d = min(max(d, 0), 1);
@@ -21,7 +22,7 @@ function [t0, gate, ng] = dcm_gates(leg, d)
         graw = [0, 1, 0, 2];
         m = 4;
     else
-        raw = [0, d*T, T, T];
+        raw = [0, min(d*T + leg.t_ext*(d > 0), T), T, T];   % the turn-off delay lengthens the pulse
         graw = [leg.gating, 0, 0, 0];                        % LOW = 1, HIGH = 2: the gate codes
         m = 2;
     end

@@ -360,9 +360,9 @@ struct from a Simulink data dictionary, one dictionary per component
 | `inductor_80uH.sldd` | `inductor.L = 80 µH`, `inductor.R = 0.1 Ω` | Inductor blocks (`l`, `r`): GSSAM test inductor |
 | `inductor_IT80_75.sldd` | Magmattec IT 80-75: `inductor.L = 80 µH ±10 %`, `inductor.R = 3.82 mΩ` (estimated, `components/estimation/`) | real inductor, not used by the GSSAM study |
 | `capacitor.sldd` | `capacitor.C = 12 mF` | LV and HV bus capacitors (`p.C_LV`, `p.C_HV`) |
-| `diode.sldd` | `diode.Vf`, `diode.R_on` | antiparallel diodes of `half_bridge_3ph` |
-| `igbt.sldd` | `igbt.R_on` | IGBTs of `half_bridge_3ph` |
-| `gate_driver.sldd` | `gate_driver.t_delay` = 50 ns (the Simscape block default, until the real driver's value is known) | Gate-driver propagation delay: Simscape Gate Driver blocks, SPS (`PWM_Shifter` mask `t_gate_delay`), GSSAM pulse start (`p.t_gate_delay`) |
+| `diode.sldd` | `diode.Vf` = 1.1 V, `diode.R_on` = 3.9 mΩ (SKiM450GD126D datasheet, 25 °C typ, with the module terminals) | antiparallel diodes of `half_bridge_3ph`, `p.VD`, `p.R_open` |
+| `igbt.sldd` | `igbt.R_on` = 2.5 mΩ; `.V_CE0` 1.0 V (`p.VI`, every plant); switching times `.td_on`, `.tr`, `.td_off`, `.tf` | IGBTs of `half_bridge_3ph`, `p.R_closed`; `p.t_on_delay` / `p.t_off_delay` (`igbt_timing`) |
+| `gate_driver.sldd` | `gate_driver.t_delay` = 50 ns (the Simscape block default, until the real driver's value is known) | Gate-driver propagation delay, part of `p.t_on_delay` / `p.t_off_delay` (with the IGBT's delays): Simscape Gate Driver tHigh / tLow, SPS (two MCPWMs OR'ed), every averaged plant (`igbt_timing`) |
 | `mosfet.sldd` | `mosfet.R_ds`, `.Vth`, `.G_off`, `.body_Vf`, `.body_R_on` | not used by the GSSAM study since the switching models use IGBTs |
 
 Every switching model is linked to `components.sldd`, which only references one

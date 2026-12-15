@@ -33,7 +33,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
    p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
-   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order=12 by default) | "GSSAM_DCM"
+   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order=36 by default, 12 until 2026-12-15) | "GSSAM_DCM"
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
@@ -134,9 +134,19 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Accepted literals (e.g. in `half_bridge_3ph`) are listed with their reasons in
   `Matlab/simulink_audit/accepted_findings.csv`.
 - `1*(n_phases >= k)` in the phase-enable constants is the one expression left in a dialog.
-- Gate-driver delay `gate_driver.t_delay` (`gate_driver.sldd`): Simscape Gate Driver blocks read
-  `Devices.t_delay`; SPS has no driver model, so its MCPWM's `PWM_Shifter` instances get it as the
-  mask parameter `t_gate_delay` (0 in the Simscape MCPWM, which would otherwise count it twice).
+- IGBT switching delays (`p.t_on_delay`, `p.t_off_delay` = `gate_driver.t_delay` + the IGBT's td_on + tr/2 /
+  td_off + tf/2, `igbt.sldd`; `common/igbt_timing.m`): Simscape Gate Driver blocks read `Devices.t_on` (tHigh) /
+  `Devices.t_off` (tLow); SPS has no driver model: `Plant / SPS` builds the gates twice, `MCPWM, turn-on delay` and
+  `MCPWM, turn-off delay` (`PWM_Shifter` mask `t_gate_delay` = p.t_on_delay / p.t_off_delay), and ORs them
+  (`On OR off delay`, max) so each IGBT conducts from rising edge + t_on to falling edge + t_off (the Simscape
+  MCPWM's shifters stay at 0, else the delay counts twice). PWL / GSSAM_DCM / Triangle: shifted period, longer
+  pulse, shorter effective dead time (`dcm_leg`); GSSAM: `Duty of u` adds `gssam_p.d_ext` (the delays, and in the
+  complementary gating the dead time as a duty: - i_dir*t_dead_eff/T, CCM).
+- Dead-time compensation: the top-level block `Dead-time compensation` between the Controller and the Plant (inputs
+  `duty_ctrl` = the Controller's duty bus and `adc`; MATLAB Function `Compensation` calling
+  `converter_control/controller/dead_time_compensation.m`; logs `duty`, the written duties). Its parameter
+  `t_dead_comp` (`simulate_converter`: `igbt_timing(p).t_comp`, the effective dead time when `p.dead_time_comp`,
+  complementary gating; else 0). The Controller (`control_task`) writes the duties as the firmware, no compensation.
 
 ## Compile time (measured 2026-12-09, GSSAM_expint, Controller with the model Kalman filter)
 

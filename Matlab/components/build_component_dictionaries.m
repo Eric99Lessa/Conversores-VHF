@@ -10,8 +10,15 @@ function build_component_dictionaries(options)
 %     capacitor.sldd         capacitor.C, capacitor.ESR: one bus bank (LV and HV alike). ESR = 0 in the
 %                            models; capacitor.ESR_nominal = 21 mOhm, the datasheet's (user, 2026-12-14),
 %                            kept for reference: with it the Simscape generator runs are > 20x slower
-%     diode.sldd             diode.Vf, diode.R_on
-%     igbt.sldd              igbt.R_on
+%     diode.sldd             diode.Vf, diode.R_on: the inverse (CAL) diode of the IGBT module, Semikron
+%                            SKiM450GD126D (Documentação/IGBT): V_TO 1.1 V, r_T 3 mOhm (25 degC typ) plus the
+%                            module's terminal resistance R_CC'+EE' 0.9 mOhm
+%     igbt.sldd              igbt.R_on [Ohm] in the models: r_CE 1.6 mOhm (25 degC typ) + 0.9 mOhm terminals;
+%                            .V_CE0 [V] 1.0 V threshold (every plant: VI + R_on*i, p.VI; user, 2026-12-15),
+%                            .r_CE, .R_terminal, .Vth 5.8 V (stored; the Simscape IGBT's Vth is 6); switching times
+%                            .td_on, .tr, .td_off, .tf [s] (600 V, 450 A, R_G 3 Ohm, 125 degC): every plant turns
+%                            an IGBT on t_delay + td_on + tr/2 after its gate edge and off t_delay + td_off + tf/2
+%                            after it (converter_params p.t_on_delay, p.t_off_delay; user, 2026-12-15)
 %     mosfet.sldd            mosfet.R_ds, .Vth, .G_off, .body_Vf, .body_R_on
 %     gate_driver.sldd       gate_driver.t_delay: propagation delay of the gate driver (50 ns,
 %                            the Simscape Gate Driver block default, until the real driver's
@@ -24,8 +31,9 @@ function build_component_dictionaries(options)
 %                            2026-12-07 the simulations took K_e as line-line (EMF sqrt(3) too low)
 %     rectifier.sldd         rectifier.Vf [V], .R_on [Ohm], .G_off [S] of each diode of the
 %                            3-phase bridge, IXYS VUO110-12NO7 (datasheet in Documentação/Rectifier):
-%                            Vf + R_on*I through its 25 degC points 1.13 V at 50 A and 1.46 V at
-%                            150 A; G_off from I_R = 100 uA at 1200 V
+%                            the datasheet's equivalent circuit for simulation (p. 3, 150 degC, die
+%                            level): V0 = 0.79 V, R0 = 3.3 mOhm (user, 2026-12-15; until then the line
+%                            through the 25 degC max. drops, 0.965 V); G_off from I_R = 100 uA at 1200 V
 %     variac.sldd            variac.V_ll_rms [V] line-line RMS and .f [Hz] of the 3-phase grid at the
 %                            variac's input (Brazil: 220 V line-line, 127 V phase, 60 Hz), .R [Ohm],
 %                            .L [H] per phase of grid + variac, output side (PLACEHOLDER 20 mOhm, 30 uH,
@@ -66,15 +74,17 @@ function build_component_dictionaries(options)
         "inductor_80uH",    "inductor",  with_tol(struct('L', 80e-6, 'R', 0.1))
         "inductor_IT80_75", "inductor",  estimate_inductor_IT80_75()
         "capacitor",        "capacitor", with_tol(struct('C', 12e-3, 'ESR', 0, 'ESR_nominal', 21e-3))
-        "diode",            "diode",     with_tol(struct('Vf', 0.8, 'R_on', 1e-4))
-        "igbt",             "igbt",      with_tol(struct('R_on', 1e-4))
+        "diode",            "diode",     with_tol(struct('Vf', 1.1, 'R_on', 3e-3 + 0.9e-3))
+        "igbt",             "igbt",      with_tol(struct('R_on', 1.6e-3 + 0.9e-3, 'V_CE0', 1.0, 'r_CE', 1.6e-3, ...
+                                                         'R_terminal', 0.9e-3, 'Vth', 5.8, 'td_on', 250e-9, ...
+                                                         'tr', 55e-9, 'td_off', 800e-9, 'tf', 120e-9))
         "mosfet",           "mosfet",    with_tol(struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...
                                                          'body_Vf', 0.8, 'body_R_on', 1e-4))
         "gate_driver",      "gate_driver", with_tol(struct('t_delay', 50e-9))
         "generator",        "generator", with_tol(struct('K_e', 5.4e-3, 'pole_pairs', 5, ...
                                                          'R', 1.94e-3, 'L', 77e-6))
-        "rectifier",        "rectifier", with_tol(struct('Vf', 1.13 - 50*(1.46 - 1.13)/100, ...
-                                                         'R_on', (1.46 - 1.13)/100, 'G_off', 100/1200*1e-6))
+        "rectifier",        "rectifier", with_tol(struct('Vf', 0.79, 'R_on', 3.3e-3, ...
+                                                         'G_off', 100/1200*1e-6))
         "variac",           "variac",    with_tol(struct('V_ll_rms', 220, 'f', 60, 'R', 20e-3, 'L', 30e-6))
     };
     folder = fileparts(mfilename('fullpath'));

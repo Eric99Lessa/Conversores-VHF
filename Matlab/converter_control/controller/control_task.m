@@ -1,4 +1,4 @@
-function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, t_dead, T_pwm, ctrl)
+function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, ctrl)
 %CONTROL_TASK One update of the converter controller: one pass of the firmware's control task loop.
 %   The code of the Controller > Control logic block of simulink/interleaved_3ph_converter.slx
 %   (the block only calls this function) and of the CasADi simulation
@@ -49,7 +49,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %               .load_hv (1: the load and its capacitor on HV, 0: on LV) and .ref_sign (the
 %               reference IL_ref is given in the source -> load direction, the sign of the
 %               results; the controller works on ref_sign*IL_ref, see below)
-%   t_dead, T_pwm  dead time and PWM period (parameters, as MCPWM)
 %
 %   Connections: ctrl.load_hv says where the load (the capacitor of the models) is; the
 %   firmware fixes it per mode (load on LV in the buck mode, on HV otherwise); the simulation
@@ -61,8 +60,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   ctrl.ref_sign = -1 only for the complementary mode with the load on LV (simulation only).
 %   Duties as the firmware writes them (duty_bot, duty_top): boost duty_bot = d, buck duty_top
 %   = d, complementary duty_top = d and duty_bot = 1 - d (d: the main switch, clamped to
-%   [DUTY_MIN, DUTY_MAX]); pwm_update_duty then adds the dead-time compensation (simulation
-%   only). The models, the observer and the identification use these uncompensated duties,
+%   [DUTY_MIN, DUTY_MAX]), written as they are (the simulation's dead-time compensation is the
+%   block outside the Controller, dead_time_compensation). The models, the observer and the identification use these uncompensated duties,
 %   through a = the fraction of the period the switch node is on HV (hv_fraction: firmware
 %   1 - duty_bot in the boost, duty_top otherwise). Anti-windup as the firmware: the current
 %   error is integrated only while the duty of the previous update is inside its limits.
@@ -77,7 +76,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         x_est = zeros(n_ph + 3, 1);  x_dot_est = zeros(n_ph + 3, 1); %#ok<PREALL> (code generation)
         theta_load_est = zeros(2, 1);  theta_sys_est = zeros(n_ph, 2); %#ok<PREALL> (code generation)
         [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = ...
-            firmware_control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, t_dead, T_pwm, ctrl);
+            firmware_control_task(d_cmd, IL_ref, LV, HV, IL, pwm_mode, ctrl);
         return
     end
 
@@ -210,7 +209,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         if ctrl.mode == CTRL_CASCADE
             [f0, g] = duty_cascade(err_I, ctrl, pwm_mode);
         elseif ctrl.mode == CTRL_FBLIN
-            [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode);
+            [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv, s);
             if ctrl.discrete_inv && started && closed   % not while the integrator is preloaded (open loop)
                 % discrete-time inversion (Mode "FeedbackLinearizationDiscrete", simulation only):
                 % correct the duty so that the averaged model over the hold gives IL(k+1) - IL(k) =
@@ -235,7 +234,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     end
 
     % ===== update duty =====
-    [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top, s*z(SIG_IL), t_dead, T_pwm, pwm_mode, DUTY_MIN, DUTY_MAX);
+    [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top);
     u_prev = model_duty(duty_bot, duty_top, pwm_mode);   % applied until the next update
 
     % ===== observer prediction (Kalman) =====
@@ -313,35 +312,52 @@ function [f0, g] = duty_cascade(err_I, ctrl, pwm_mode)
     end
 end
 
-function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode)
+function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv, s)
 %DUTY_FB_LIN Feedback linearization of the inductor currents (control.c duty_fb_lin, CTRL_FBLIN;
 %   generated controlLawFeedbackLinearizationExpr): u_IL = Kp_i*err_I + Ki_i*int_err_I is the
 %   imposed IL_dot; main switch duty d = f0 + g*int_err_I.
 %   Firmware: u_IL = Kp_I*(err + int/Ti_I) with constant gains (the same law, Ki_i = Kp_I/Ti_I).
+%   Leg model in the control direction (device_drops, every mode, with the devices' drops since
+%   2026-12-15, #73; the complementary mode neglected VD until then):
+%   L*IL_dot = s*(V_LV - a*V_HV) - (R_L + r0)*IL - v0 - a*((r1 - r0)*IL + v1 - v0), a the fraction of
+%   the period the switch node is on HV, solved for a with IL_dot = u_IL:
+%   a = (N - L*u_IL)/Den, N = s*V_LV - (R_L + r0)*IL - v0, Den = s*V_HV + (r1 - r0)*IL + v1 - v0;
+%   d = 1 - a in the boost (low IGBT), a otherwise (high IGBT in the buck; duty_top in the
+%   complementary mode).
     n = numel(err_I);
     IL = x_hat(1:n);
     V_LV = x_hat(n + 1);
     V_HV = x_hat(n + 2);
     R_L = theta_sys(:, 1);
-    VD = theta_sys(:, 2);
-    den = VD + V_HV;
+    [v0, r0, v1, r1] = device_drops(theta_sys(:, 2), ctrl, load_hv, s);
+    N = s*V_LV - (R_L + r0).*IL - v0;
+    den = s*V_HV + (r1 - r0).*IL + v1 - v0;
+    f0 = (N - ctrl.L*ctrl.Kp_i*err_I)./den;
+    g = -ctrl.L*ctrl.Ki_i./den;
     if pwm_mode == 0
-        % duty_bot = 1 - (V_LV - IL*R_L - L*u_IL)/(VD + V_HV)
-        num = VD + V_HV - V_LV + IL.*R_L;
-    elseif pwm_mode == 2
-        % synchronous bridge (VD neglected; either power direction):
-        % duty_top = (V_LV - IL*R_L - L*u_IL)/V_HV
-        den = V_HV*ones(n, 1);
-        num = V_LV - IL.*R_L;
-        f0 = (num - ctrl.L*ctrl.Kp_i*err_I)./den;
-        g = -ctrl.L*ctrl.Ki_i./den;
-        return
-    else
-        % buck: duty_top = (VD + V_LV + IL*R_L + L*u_IL)/(VD + V_HV)
-        num = VD + V_LV + IL.*R_L;
+        f0 = 1 - f0;
+        g = -g;
     end
-    f0 = (num + ctrl.L*ctrl.Kp_i*err_I)./den;
-    g = ctrl.L*ctrl.Ki_i./den;
+end
+
+function [v0, r0, v1, r1] = device_drops(VD, ctrl, load_hv, s)
+%DEVICE_DROPS The conducting devices' drop in the leg equation, control direction (#73, 2026-12-15):
+%   L*IL_dot = s*(V_LV - a*V_HV) - R_L*IL - ((1 - a)*(v0 + r0*IL) + a*(v1 + r1*IL)), a the fraction
+%   of the period the switch node is on HV. The power flows from the source to the load (load_hv:
+%   LV -> HV): with the load on HV the node is on HV through the high diode (VD, ctrl.R_diode) and
+%   on 0 through the low IGBT (ctrl.VI, ctrl.R_igbt); with the load on LV the high IGBT and the low
+%   diode. The thresholds oppose the flow: k = s*(+1 load on HV, -1 on LV) gives their sign in the
+%   control direction. VD per phase (theta_sys: nominal or identified); VI and the resistances
+%   are known (the datasheet's, controller_settings).
+    k = s*(2*load_hv - 1);
+    one = ones(size(VD));
+    if load_hv
+        v1 = k*VD;              r1 = ctrl.R_diode*one;
+        v0 = k*ctrl.VI*one;     r0 = ctrl.R_igbt*one;
+    else
+        v1 = k*ctrl.VI*one;     r1 = ctrl.R_igbt*one;
+        v0 = k*VD;              r0 = ctrl.R_diode*one;
+    end
 end
 
 function d = fblin_discrete_duty(d, IL_target, x_hat, theta_sys, theta_load, ctrl, pwm_mode, load_hv, s, duty_min, duty_max)
@@ -369,7 +385,7 @@ function IL = fblin_predict(d, x0, theta_sys, theta_load, ctrl, pwm_mode, load_h
 %FBLIN_PREDICT Phase currents of the averaged model one control period after x0 with the duties d held.
     n = numel(d);
     [duty_bot, duty_top] = switch_duties(d, pwm_mode);
-    [A, b] = mkf_model(load_hv, s, hv_fraction(duty_bot, duty_top, pwm_mode), theta_sys, theta_load, ctrl.L, ctrl.C);
+    [A, b] = mkf_model(load_hv, s, hv_fraction(duty_bot, duty_top, pwm_mode), theta_sys, theta_load, ctrl.L, ctrl.C, ctrl);
     E = expm([A, b; zeros(1, n + 3)]*ctrl.Ts);
     x1 = E(1:n + 2, 1:n + 2)*x0 + E(1:n + 2, n + 3);
     IL = x1(1:n);
@@ -415,16 +431,11 @@ function [z, z_dot] = adc_read_states(IL, LV, HV, s, c_val, c_der)
     end
 end
 
-function [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top, IL, t_dead, T_pwm, pwm_mode, duty_min, duty_max)
-%PWM_UPDATE_DUTY The duties written to the PWM (pwm.c pwm_update_duty). Complementary mode:
-%   dead-time compensation D_top = duty_top - sign(IL)*t_dead/T_pwm (measured IL sign; simulation
-%   only, not in the firmware until bench tests), D_bot = 1 - D_top.
+function [D_bot, D_top] = pwm_update_duty(duty_bot, duty_top)
+%PWM_UPDATE_DUTY The duties written to the PWM (pwm.c pwm_update_duty), as they are. The simulation's
+%   dead-time compensation is outside the Controller (dead_time_compensation; until 2026-12-15 here).
     D_bot = duty_bot;
     D_top = duty_top;
-    if pwm_mode == 2
-        D_top = clamp_val(duty_top - sign(IL(:))*t_dead/T_pwm, duty_min, duty_max);
-        D_bot = 1 - D_top;
-    end
 end
 
 % =============================================================================================
@@ -459,13 +470,15 @@ function [theta_sys, state] = plant_id_update(state, theta_sys, x_hat, x_dot_hat
 %   (observer.c plant_id_update): IL in the control direction (s*IL measured),
 %   L*IL_dot = s*(V_LV - a*V_HV) - R_L*IL - VD*c, c = s*a with the load on HV (high diode, while
 %   on HV), -s*(1 - a) with the load on LV (low diode, while on 0): y = R_L*IL + VD*c.
-%   V_id = [V_LV; V_HV] of the regression.
+%   V_id = [V_LV; V_HV] of the regression. The known device terms (IGBT threshold, switch
+%   resistances: device_drops, #73) are taken out of y: the regression keeps R_L and VD.
 %   Firmware (since 2026-12-10): the same, IL_dot of the observer, the load side fixed by PWM_MODE
 %   (HV in Boost / complementary, LV in Buck), s = 1 (IL in the control direction), V_id = x_hat.
     state.step = state.step + 1;
     bc1 = 1 - ctrl.plant_beta1^(state.step*ctrl.Ts);
     bc2 = 1 - ctrl.plant_beta2^(state.step*ctrl.Ts);
     a = hv_fraction(duty_bot, duty_top, pwm_mode);
+    [v0, r0, v1, r1] = device_drops(zeros(numel(a), 1), ctrl, load_hv, s);   % VD = 0: the known part only
     for i = 1:numel(a)
         if load_hv
             c = s*a(i);
@@ -478,6 +491,7 @@ function [theta_sys, state] = plant_id_update(state, theta_sys, x_hat, x_dot_hat
         else
             y = V_id(2)*a(i) - V_id(1) - ctrl.L*x_dot_hat(i);
         end
+        y = y - ((1 - a(i))*(v0(i) + r0(i)*x_hat(i)) + a(i)*(v1(i) + r1(i)*x_hat(i)));
         grad = compute_gradient_scalar(phi, y, theta_sys(i, :));
         [th, state.m(i, :), state.v(i, :)] = adam_update(theta_sys(i, :), state.m(i, :), state.v(i, :), grad, ...
             ctrl.plant_alpha, ctrl.plant_beta1, ctrl.plant_beta2, bc1, bc2);
@@ -696,7 +710,7 @@ function [x_hat, x_dot_hat, xm, Pm, theta_load] = mkf_update(xm, Pm, x_hat, x_do
         elseif ctrl.mkf_load == 2
             theta_m = [0; load_balance(z, (z - z_old)/Ts, a, ctrl.C, load_hv, s, n)];
         end
-        [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_m, ctrl.L, ctrl.C);
+        [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_m, ctrl.L, ctrl.C, ctrl);
         wf = 2*pi*ctrl.f_sensor;
         % with the sensor filters (ns = n + 2, else 0; new variables: code generation does not
         % let a variable change size)
@@ -800,26 +814,24 @@ function [I_g, dI_dV, dI_dA, pp] = var_curve(V, A, ctrl)
     end
 end
 
-function [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, L, C)
+function [A, b] = mkf_model(load_hv, s, a, theta_sys, theta_load, L, C, ctrl)
 %MKF_MODEL Averaged model x' = A*x + b of the model-based Kalman filter,
 %   x = [IL (n, control direction: s*IL measured, s = -1 in the buck mode); V_LV; V_HV],
 %   a = fraction of the period each switch node is on HV, load current I_load = G*V_load + IDC,
 %   theta_load = [G; IDC], the load on HV (load_hv) or LV. The power flows from the source to
 %   the load, so the diode drop VD is in the high diode (while on HV) with the load on HV and
 %   in the low diode (while on 0) with the load on LV. Measured current IL_m:
-%   L*IL_m' = V_LV - a*V_HV - R_L*IL_m - a*VD (load on HV) or + (1 - a)*VD (load on LV)
+%   L*IL_m' = V_LV - a*V_HV - R_L*IL_m - a*VD (load on HV) or + (1 - a)*VD (load on LV),
+%   plus the IGBT's threshold and the switch resistances since 2026-12-15 (device_drops, #73)
 %   (boost orientation: C*V_HV' = sum(a_i*IL_i) - I_load; buck orientation: C*V_LV' =
 %   sum(IL_i) - I_load).
     n = numel(a);
     A = zeros(n + 2);  b = zeros(n + 2, 1);
+    [v0, r0, v1, r1] = device_drops(theta_sys(:, 2), ctrl, load_hv, s);
     for i = 1:n
-        R_L = theta_sys(i, 1);  VD = theta_sys(i, 2);
-        A(i, i) = -R_L/L;
-        if load_hv
-            b(i) = (-s*a(i))*VD/L;
-        else
-            b(i) = (s*(1 - a(i)))*VD/L;
-        end
+        R_L = theta_sys(i, 1);
+        A(i, i) = -(R_L + (1 - a(i))*r0(i) + a(i)*r1(i))/L;       % device drops: device_drops (#73)
+        b(i) = -((1 - a(i))*v0(i) + a(i)*v1(i))/L;
         A(i, n + 1) = s/L;
         A(i, n + 2) = (-s*a(i))/L;
         if load_hv

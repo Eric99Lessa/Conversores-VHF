@@ -110,10 +110,14 @@
   <h2><span class="step">1</span><span lang="en">Plant model: one leg, averaged</span><span lang="pt-BR">Modelo da planta: um braço, em média</span></h2>
   <p class="lead" lang="en">Every law starts from the same fact: averaged over a PWM period, the phase current's derivative is
     affine in its own duty. The <a href="../../../docs/index.html#leg">project page</a> derives the leg's switch node; here it gets
-    the losses the laws use: the inductor's resistance \(R_L\) and the diode drop \(V_D\).</p>
+    the losses the laws use: the inductor's resistance \(R_L\) and the diode drop \(V_D\) (identified, or nominal), plus, since
+    2026-12-15, the IGBT's threshold \(V_I\) and the two devices' resistances \(R_I\), \(R_{Dd}\) (known, from the datasheet).
+    The model-free law uses none of them.</p>
   <p class="lead" lang="pt-BR">Toda lei parte do mesmo fato: em média sobre um período de PWM, a derivada da corrente de fase é afim
     na sua própria razão cíclica. A <a href="../../../docs/index.html#leg">página do projeto</a> deduz o nó de chaveamento do braço;
-    aqui ele ganha as perdas que as leis usam: a resistência do indutor \(R_L\) e a queda do diodo \(V_D\).</p>
+    aqui ele ganha as perdas que as leis usam: a resistência do indutor \(R_L\) e a queda do diodo \(V_D\) (identificadas, ou
+    nominais), mais, desde 15/12/2026, o limiar do IGBT \(V_I\) e as resistências dos dois dispositivos \(R_I\), \(R_{Dd}\)
+    (conhecidos, da folha de dados). A lei livre de modelo não usa nenhuma.</p>
   <div class="split">
     <div class="card derive">
       <div class="st">
@@ -122,25 +126,31 @@
         <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - \bar v_{sw,k} \]</div>
       </div>
       <div class="st">
-        <p lang="en"><b>Boost</b> (low IGBT switched, \(d\) its duty): on, \(v_{sw} = 0\); off, the high diode conducts to HV,
-          \(v_{sw} = V_{HV} + V_D\). Averaged: \(\bar v_{sw} = (1-d)(V_{HV} + V_D)\), so</p>
-        <p lang="pt-BR"><b>Boost</b> (IGBT de baixo chaveado, \(d\) a sua razão): ligado, \(v_{sw} = 0\); desligado, o diodo de cima
-          conduz para HV, \(v_{sw} = V_{HV} + V_D\). Em média: \(\bar v_{sw} = (1-d)(V_{HV} + V_D)\), então</p>
-        <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D) \]</div>
+        <p lang="en"><b>Boost</b> (low IGBT switched, \(d\) its duty): on, the IGBT conducts, \(v_{sw} = V_I + R_I\,i\); off, the high
+          diode conducts to HV, \(v_{sw} = V_{HV} + V_D + R_{Dd}\,i\). Averaged, so</p>
+        <p lang="pt-BR"><b>Boost</b> (IGBT de baixo chaveado, \(d\) a sua razão): ligado, o IGBT conduz, \(v_{sw} = V_I + R_I\,i\);
+          desligado, o diodo de cima conduz para HV, \(v_{sw} = V_{HV} + V_D + R_{Dd}\,i\). Em média, então</p>
+        <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& V_{LV} - R_L\, i_k - d_k\,(V_I + R_I\, i_k) \\ & - (1 - d_k)\,(V_{HV} + V_D + R_{Dd}\, i_k) \end{aligned} \]</div>
       </div>
       <div class="st">
-        <p lang="en"><b>Buck</b> (high IGBT switched; current counted switch node → LV): on, \(v_{sw} = V_{HV}\); off, the low diode
-          conducts, \(v_{sw} = -V_D\):</p>
+        <p lang="en"><b>Buck</b> (high IGBT switched; current counted switch node → LV): on, \(v_{sw} = V_{HV} - V_I - R_I\,i\); off, the
+          low diode conducts, \(v_{sw} = -V_D - R_{Dd}\,i\):</p>
         <p lang="pt-BR"><b>Buck</b> (IGBT de cima chaveado; corrente contada do nó de chaveamento para LV): ligado,
-          \(v_{sw} = V_{HV}\); desligado, o diodo de baixo conduz, \(v_{sw} = -V_D\):</p>
-        <div class="eq">\[ L\,\frac{di_k}{dt} = d_k\, V_{HV} - (1 - d_k)\, V_D - R_L\, i_k - V_{LV} \]</div>
+          \(v_{sw} = V_{HV} - V_I - R_I\,i\); desligado, o diodo de baixo conduz, \(v_{sw} = -V_D - R_{Dd}\,i\):</p>
+        <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& d_k\,(V_{HV} - V_I - R_I\, i_k) \\ & - (1 - d_k)\,(V_D + R_{Dd}\, i_k) - R_L\, i_k - V_{LV} \end{aligned} \]</div>
       </div>
       <div class="st">
-        <p lang="en"><b>Complementary</b> (synchronous, either power direction; \(d\) = high IGBT, \(V_D\) neglected):
-          \(\bar v_{sw} = d\,V_{HV}\):</p>
-        <p lang="pt-BR"><b>Complementar</b> (síncrono, qualquer sentido de potência; \(d\) = IGBT de cima, \(V_D\) desprezado):
-          \(\bar v_{sw} = d\,V_{HV}\):</p>
-        <div class="eq">\[ L\,\frac{di_k}{dt} = V_{LV} - R_L\, i_k - d_k\, V_{HV} \]</div>
+        <p lang="en"><b>Complementary</b> (synchronous; \(d\) = high IGBT). The conducting devices follow the power flow, which the
+          controller knows (the load side): source on LV, the high diode while on HV and the low IGBT while on 0, as the boost;
+          source on HV (\(i &lt; 0\), simulation only), the high IGBT and the low diode. With the source on LV</p>
+        <p lang="pt-BR"><b>Complementar</b> (síncrono; \(d\) = IGBT de cima). Os dispositivos que conduzem seguem o fluxo de potência,
+          que o controlador conhece (o lado da carga): fonte em LV, o diodo de cima enquanto em HV e o IGBT de baixo enquanto em 0,
+          como no boost; fonte em HV (\(i &lt; 0\), só na simulação), o IGBT de cima e o diodo de baixo. Com a fonte em LV</p>
+        <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& V_{LV} - R_L\, i_k - d_k\,(V_{HV} + V_D + R_{Dd}\, i_k) \\ & - (1 - d_k)\,(V_I + R_I\, i_k) \end{aligned} \]</div>
+        <p lang="en">Until 2026-12-15 this mode neglected every drop (\(\bar v_{sw} = d\,V_{HV}\)): at the GSSAM's open-loop steady state
+          that model was off by 1.1 V (7–9 % of \(V_{HV}\) in duty), the full one by 0.1 mV.</p>
+        <p lang="pt-BR">Até 15/12/2026 este modo desprezava todas as quedas (\(\bar v_{sw} = d\,V_{HV}\)): no regime de malha aberta do
+          GSSAM aquele modelo errava 1,1 V (7–9 % de \(V_{HV}\) em razão cíclica), o completo 0,1 mV.</p>
       </div>
     </div>
     <div class="card derive" style="counter-reset: step 4">
@@ -150,14 +160,23 @@
         <div class="eq">\[ \frac{di_k}{dt} = a_k + b_k\, d_k \]</div>
         <table>
           <tr><th></th><th>\(a_k\)</th><th>\(b_k\)</th></tr>
-          <tr><td>boost</td><td>\(\big(V_{LV} - R_L i_k - V_{HV} - V_D\big)/L\)</td><td>\((V_{HV} + V_D)/L\)</td></tr>
-          <tr><td>buck</td><td>\(-\big(V_D + R_L i_k + V_{LV}\big)/L\)</td><td>\((V_{HV} + V_D)/L\)</td></tr>
-          <tr><td><span lang="en">complementary</span><span lang="pt-BR">complementar</span></td><td>\(\big(V_{LV} - R_L i_k\big)/L\)</td><td>\(-V_{HV}/L\)</td></tr>
+          <tr><td>boost</td><td>\(\big(V_{LV} - (R_L + R_{Dd}) i_k - V_{HV} - V_D\big)/L\)</td><td>\(\Delta_k/L\)</td></tr>
+          <tr><td>buck</td><td>\(-\big(V_D + (R_L + R_{Dd}) i_k + V_{LV}\big)/L\)</td><td>\(\Delta_k/L\)</td></tr>
+          <tr><td><span lang="en">compl., source LV</span><span lang="pt-BR">compl., fonte em LV</span></td><td>\(\big(V_{LV} - (R_L + R_I) i_k - V_I\big)/L\)</td><td>\(-\Delta_k/L\)</td></tr>
+          <tr><td><span lang="en">compl., source HV</span><span lang="pt-BR">compl., fonte em HV</span></td><td>\(\big(V_{LV} - (R_L + R_{Dd}) i_k + V_D\big)/L\)</td><td>\(-\Delta'_k/L\)</td></tr>
         </table>
+        <div class="eq">\[ \Delta_k = V_{HV} + V_D - V_I + (R_{Dd} - R_I)\, i_k \]
+          \[ \Delta'_k = V_{HV} + V_D - V_I + (R_I - R_{Dd})\, i_k \]</div>
         <p lang="en">The gain \(b_k\) moves with \(V_{HV}\): on the DC boost test \(V_{HV}\) goes 25.8 → 34.9 V, so \(b_k\) rises by a third. The drift \(a_k\) holds the
-          voltages, the losses and the current itself.</p>
+          voltages, the losses and the current itself. Code: <code>control_task.m</code> <code>device_drops</code>, firmware
+          <code>model.h</code> <code>leg_drops</code> (one form for every mode, in the control direction); \(V_I\) = 1.0 V,
+          \(R_I\) = 2.5 mΩ, \(R_{Dd}\) = 3.9 mΩ (SKiM450GD126D, 25 °C typ.). The dead time and the IGBTs' switching delays are not in
+          the model: the integrator absorbs them.</p>
         <p lang="pt-BR">O ganho \(b_k\) muda com \(V_{HV}\): no teste do boost em CC \(V_{HV}\) vai de 25,8 a 34,9 V, então \(b_k\) sobe um terço. O termo \(a_k\) carrega as
-          tensões, as perdas e a própria corrente.</p>
+          tensões, as perdas e a própria corrente. Código: <code>control_task.m</code> <code>device_drops</code>, firmware
+          <code>model.h</code> <code>leg_drops</code> (uma forma para todos os modos, no sentido do controle); \(V_I\) = 1,0 V,
+          \(R_I\) = 2,5 mΩ, \(R_{Dd}\) = 3,9 mΩ (SKiM450GD126D, 25 °C típ.). O tempo morto e os atrasos de chaveamento dos IGBTs não
+          estão no modelo: o integrador os absorve.</p>
       </div>
       <div class="st">
         <p lang="en"><b>The buses close the loop.</b> The load-side capacitor collects the phases' currents, e.g. in the boost</p>
@@ -374,9 +393,14 @@
         <p lang="en"><b>Per converter</b>, with \(a_k\), \(b_k\) of step 1:</p>
         <p lang="pt-BR"><b>Por conversor</b>, com \(a_k\), \(b_k\) do passo 1:</p>
         <div class="eq">\[ \begin{aligned}
-          \text{boost:}\;& d_k = 1 - \frac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV} + V_D} \\
-          \text{buck:}\;& d_k = \frac{V_D + V_{LV} + R_L\, i_k + L\, v_k}{V_{HV} + V_D} \\
-          \text{compl.:}\;& d_k = \frac{V_{LV} - R_L\, i_k - L\, v_k}{V_{HV}} \end{aligned} \]</div>
+          \text{boost:}\;& d_k = 1 - \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
+          \text{buck:}\;& d_k = \frac{V_D + V_{LV} + (R_L + R_{Dd})\, i_k + L\, v_k}{\Delta_k} \\
+          \text{compl. (LV):}\;& d_k = \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
+          & \Delta_k = V_{HV} + V_D - V_I + (R_{Dd} - R_I)\, i_k \end{aligned} \]</div>
+        <p lang="en">With the drops at zero these are the laws used until 2026-12-15 (the complementary one had \(\Delta_k = V_{HV}\)). The
+          complementary mode with the source on HV (simulation only) solves the same leg equation with the IGBT and the diode swapped.</p>
+        <p lang="pt-BR">Com as quedas em zero estas são as leis usadas até 15/12/2026 (a complementar tinha \(\Delta_k = V_{HV}\)). O modo
+          complementar com a fonte em HV (só na simulação) resolve a mesma equação do braço com o IGBT e o diodo trocados.</p>
       </div>
       <div class="st">
         <p lang="en"><b>A PI on the integrator.</b> With the model exact, every phase is \(\dot i_k = v_k\) at every operating point.
@@ -392,11 +416,13 @@
     <div>
       <div class="callout"><b><span lang="en">What the law needs</span><span lang="pt-BR">Do que a lei precisa</span></b>
         <span lang="en">The measured bus voltages \(V_{LV}\), \(V_{HV}\) and the current, every period, and \(L\), \(R_L\), \(V_D\) (nominal, or
-          identified online). The integral removes the error the cancellation leaves when these are off. Derivation:
+          identified online), \(V_I\), \(R_I\), \(R_{Dd}\) (known). The integral removes the error the cancellation leaves when these
+          are off, and the dead time, which the model leaves out. Derivation without the IGBT's terms:
           <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span>
         <span lang="pt-BR">As tensões medidas dos barramentos \(V_{LV}\), \(V_{HV}\) e a corrente, a cada período, e \(L\), \(R_L\), \(V_D\)
-          (nominais, ou identificados online). A integral remove o erro que o cancelamento deixa quando estes estão errados.
-          Dedução: <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span></div>
+          (nominais, ou identificados online), \(V_I\), \(R_I\), \(R_{Dd}\) (conhecidos). A integral remove o erro que o cancelamento
+          deixa quando estes estão errados, e o tempo morto, que o modelo deixa de fora. Dedução sem os termos do IGBT:
+          <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span></div>
       <div class="callout warn"><b><span lang="en">The price: noise goes straight to the duty</span><span lang="pt-BR">O preço: o ruído vai direto para a razão cíclica</span></b>
         <span lang="en">Every measured voltage and current enters \(d_k\) without filtering. The net voltage the law works on is small
           (1 A/ms is 80 mV across \(L\) = 80 µH, against 12 V and 35 V terms), so measurement noise and ripple of a few hundred mV
@@ -555,11 +581,15 @@
       <h4 style="margin-top:0"><span lang="en">Limits</span><span lang="pt-BR">Limites</span></h4>
       <div class="eq">\[ d_k \leftarrow \min\big(\max(d_k, D_{MIN}), D_{MAX}\big) \] \[ D_{MIN} = 0,\; D_{MAX} = 0.9 \]</div>
       <p style="margin:0" lang="en"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> and <code>control_task.m</code>
-        (0.7 → 0.9 on 2026-12-03). Complementary mode, simulation only: dead-time compensation
-        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), clamped again.</p>
+        (0.7 → 0.9 on 2026-12-03). No dead-time compensation in the Controller (since 2026-12-15, as the firmware): the
+        integrator absorbs the dead time. The simulation's plant comparisons add one outside it (the block <i>Dead-time
+        compensation</i>, complementary mode: \(D_{top} = d - \operatorname{sign}(\sum_k i_k)\, t_{dead,eff}/T\), one sign for every
+        phase, \(t_{dead,eff}\) = 1.42 µs), off in every other run.</p>
       <p style="margin:0" lang="pt-BR"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> e <code>control_task.m</code>
-        (0,7 → 0,9 em 03/12/2026). Modo complementar, só na simulação: compensação do tempo morto
-        \(D_{top} = d - \operatorname{sign}(i)\, t_{dead}/T\), limitada de novo.</p>
+        (0,7 → 0,9 em 03/12/2026). Sem compensação de tempo morto no Controller (desde 15/12/2026, como o firmware): o integrador
+        absorve o tempo morto. As comparações de plantas da simulação somam uma fora dele (o bloco <i>Dead-time compensation</i>,
+        modo complementar: \(D_{top} = d - \operatorname{sign}(\sum_k i_k)\, t_{dead,ef}/T\), um sinal para todas as fases,
+        \(t_{dead,ef}\) = 1,42 µs), desligada em toda outra simulação.</p>
     </div>
     <div class="card">
       <h4 style="margin-top:0"><span lang="en">Bumpless start (simulation only)</span><span lang="pt-BR">Partida sem solavanco (só na simulação)</span></h4>
@@ -989,7 +1019,9 @@
   </table></div>
   <ul lang="en">
     <li><b>Open loop and PI match</b> on every plant (PI steady state within 0.06 A). The bold Bidirectional open-loop gap is the
-      dead-time compensation, which only the simulation's controller has, with the switching plants (convention).</li>
+      dead-time compensation, which only the simulation's controller had then, with the switching plants. This table predates
+      2026-12-15 (the compensation moved out of the Controller and is off by default; the model laws got the devices' drops):
+      not rerun.</li>
     <li><b>Feedback linearization: same law, different trajectories.</b> The firmware's duty rebuilt with <code>control_task.m</code>'s
       formulas from its own telemetry agrees to \(10^{-7}\) in the three PWM modes, and without ADC noise Boost and Buck agree to
       \(10^{-5}\) A once settled. The rows differ because, with these gains, the loop is poorly damped at 1 kHz (the current wanders
@@ -1001,7 +1033,9 @@
   </ul>
   <ul lang="pt-BR">
     <li><b>Malha aberta e PI coincidem</b> em toda planta (regime do PI dentro de 0,06 A). A diferença em negrito do Bidirecional em
-      malha aberta é a compensação de tempo morto, que só o controlador da simulação tem, com as plantas chaveadas (convenção).</li>
+      malha aberta é a compensação de tempo morto, que só o controlador da simulação tinha então, com as plantas chaveadas. Esta
+      tabela é anterior a 15/12/2026 (a compensação saiu do Controller e fica desligada por padrão; as leis com modelo ganharam as
+      quedas dos dispositivos): não refeita.</li>
     <li><b>Linearização por realimentação: mesma lei, trajetórias diferentes.</b> A razão do firmware refeita com as fórmulas do
       <code>control_task.m</code> a partir da sua própria telemetria coincide até \(10^{-7}\) nos três modos de PWM, e sem ruído do ADC
       Boost e Buck coincidem até \(10^{-5}\) A em regime. As linhas diferem porque, com esses ganhos, a malha é pouco amortecida em

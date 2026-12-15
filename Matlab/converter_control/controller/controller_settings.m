@@ -144,6 +144,12 @@ function ctrl = controller_settings(p, options)
     ctrl.L = p.L;
     ctrl.R_L = p.R_L;
     ctrl.VD = p.VD;
+    % the other device drops, known to the model-based laws and estimators (#73, user 2026-12-15;
+    % control_task device_drops): IGBT threshold and on-resistance, diode resistance. The
+    % model-free law does not use them
+    ctrl.VI = p.VI;
+    ctrl.R_igbt = p.R_closed;
+    ctrl.R_diode = p.R_open;
     ctrl.C = load_capacitance(p);
     % Connections: the load (its capacitor) on HV or LV, and the sign that converts the
     % reference (source -> load direction, as the results) to the controller's direction

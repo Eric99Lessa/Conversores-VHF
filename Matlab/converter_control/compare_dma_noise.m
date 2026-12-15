@@ -46,7 +46,7 @@ for c = counts
             X = zeros(N, n + 3);  TH = zeros(N, 2);
             for k = 1:N
                 [~, ~, x_est, ~, th] = control_task(d.d_cmd(k)*ones(n, 1), zeros(n, 1), z.LV(k), z.HV(k), ...
-                                                    z.IL(k, :).', pwm_mode, 0, p.T, ctrl);
+                                                    z.IL(k, :).', pwm_mode, ctrl);
                 X(k, :) = x_est.';  TH(k, :) = th.';
             end
             e = struct('IL1', X(:, 1), 'V_LV', X(:, n + 1), 'V_HV', X(:, n + 2), 'I_load', TH(:, 1).*X(:, n + 2) + TH(:, 2));

@@ -13,10 +13,11 @@ function [res, file] = run_cache(action, p, opts, res)
 %       the Controller only as "Open";
 %     - an MD5 of the files that define the switching plants (plant_files): the subsystem
 %       files, the component dictionaries and, in closed loop, the controller code
-%       (converter_control/controller/*.m, Firmware/main/*.c, *.h).
+%       (converter_control/controller/*.m, Firmware/main/*.c, *.h); always the dead-time
+%       compensation block's code (dead_time_compensation.m).
 %   Not in the key: interleaved_3ph_converter.slx itself (an edit of the PWL or GSSAM variants
 %   would otherwise rerun every reference), simulate_converter.m, and in open loop the
-%   controller code (its open-loop path: the duty profile and the dead-time compensation).
+%   controller code (its open-loop path: the duty profile).
 %   After changing one of those in a way that changes a Simscape / SPS result, run with
 %   simulate_converter(..., Refresh=true).
 
@@ -67,7 +68,8 @@ end
 function files = plant_files(root, open_loop)
     files = [fullfile(root, "simulink", ["half_bridge_3ph", "half_bridge_3ph_sps", "side_circuit", ...
                                          "sensor_noise", "PWM_Shifter"] + ".slx"), ...
-             list(fullfile(root, "components", "*.sldd"))];
+             list(fullfile(root, "components", "*.sldd")), ...
+             fullfile(root, "converter_control", "controller", "dead_time_compensation.m")];   % open loop too
     if ~open_loop
         fw = fullfile(fileparts(root), "Firmware", "main");
         files = [files, list(fullfile(root, "converter_control", "controller", "*.m")), ...

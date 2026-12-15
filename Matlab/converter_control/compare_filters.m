@@ -146,7 +146,7 @@ for f_ctrl = rates
                 X = zeros(N, n + 3);  Xd = X;  TH = zeros(N, 2);
                 for k = 1:N
                     [~, ~, x_est, x_dot, th] = control_task(d.d_cmd(k)*ones(n, 1), zeros(n, 1), z.LV(k), z.HV(k), ...
-                                                            z.IL(k, :).', pwm_mode, 0, p.T, ctrl);
+                                                            z.IL(k, :).', pwm_mode, ctrl);
                     X(k, :) = x_est.';  Xd(k, :) = x_dot.';  TH(k, :) = th.';
                 end
                 % currents in the control direction, as the logged IL (boost: LV -> switch node);

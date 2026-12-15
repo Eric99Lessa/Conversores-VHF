@@ -71,21 +71,23 @@ were not redone (their runs were deleted on 2026-12-02).
 10b. Rectifier (`rectifier.sldd`, IXYS VUO110-12NO7): Vf = 0.965 V, R_on = 3.3 mOhm is the line through the 25 degC
    max. forward drops (1.13 V at 50 A, 1.46 V at 150 A). Not used: threshold voltage V0 = 0.79 V with slope resistance
    R0 = 3.3 mOhm (p. 3, equivalent circuit for simulation, 150 degC, die level) and rF = 4.5 mOhm (p. 2, loss calculation).
-   R_on equals R0 by coincidence; V0 would raise the bus by 2 x 0.175 = 0.35 V. Code change pending (#24).
+   R_on equals R0 by coincidence; V0 would raise the bus by 2 x 0.175 = 0.35 V. Since 2026-12-15 (user, #24) the code
+   uses V0 / R0 (0.79 V, 3.3 mOhm); rerun: generation_system/results/rectifier_20261215_075328 (generator 3464 rpm no
+   load 44.24 V, variac 43.90 V).
 10. `diode.Vf` and the IGBT `R_on` have no datasheet data yet; all component tolerances are 0 except the
    inductor's.
 
 ### Simulation
 
-11. **Start-up bump** (accepted for now): phases V and W miss the end of the period that began before t = 0
+11. **Start-up bump** (no fix needed, user 2026-12-15; closed): phases V and W miss the end of the period that began before t = 0
     (PWM blocks with `InitialDelay` output 0 before it). The fixes tried were exact but made Simscape
     15–80 % slower; the metric windows start after the bump.
 13. **ode45 GSSAM** at order 3: V_LV ripple error 10.1 % against 7.7 % for the exact step (benchmark
     2026-12-02); at order 12 they agree (0.60 / 0.64 %). Probably its tolerance against the µV ripple;
     not verified. (At 0.4 / 0.6 it had risen to 0.72 % at order 12 after the sensor change.)
-14. **Dead-time compensation** exists only in the simulation (sign of the averaged current). The firmware
-    would need a ramp instead of the sign, a calibrated magnitude and the observer fed with the
-    uncompensated duty. On hold until bench tests.
+14. **Dead-time compensation** exists only in the simulation: the block *Dead-time compensation* outside the
+    Controller, on only in plant comparisons, one sign from the total current (#19 / #29). The firmware has none
+    and the integrator absorbs the dead time (user, 2026-12-15); a firmware compensation only if the bench needs it.
 15. **Code cleanup** (Code Analyzer, pre-existing): `run_gssam_study` L153 / L161 "cannot be reached" (the
     `save_raw = false` branch), `plot_gssam_comparison` L83 preallocation.
 
@@ -1486,3 +1488,80 @@ one-period computation delay: recheck once the firmware's timing is known.
   overshoot (20 -> 30 % from 12 to 32.5 V) is the continuous-time inversion, shared with FL; the discrete
   inversion (FL discrete) removes most of it. The hard-coded 32.5 V point (V_op 32.508, d0 0.3087) reproduced
   the 18:53 run exactly.
+
+### IGBT switching delays (#8, 2026-12-15)
+
+- Datasheet (SKiM450GD126D, 600 V, 450 A, R_G 3 Ohm, 125 degC): td(on) 250 ns, tr 55 ns, td(off) 800 ns, tf 120 ns.
+  Our currents are 5-30 A, far below the 450 A test point (Fig. 7 starts at ~100 A: td_off ~950 ns, tr ~110 ns, tf
+  ~30 ns there); the gate resistor of the board is not known. The table values are used.
+- Each IGBT conducts from gate rising edge + t_on to falling edge + t_off. Single switch: the pulse is ext = t_off - t_on
+  (0.58 us, 1.17 % duty) longer. Complementary: shifting the period by t_off, every gate interval [a, b) becomes
+  [a - ext, b): the dead time is effectively t_dead - ext = 1.42 us. GSSAM (no dead time): u's pulse starts t_on
+  (+ t_dead_shift, source LV) and is ext longer; source on HV (current negative at both edges, u's state ends when the
+  high IGBT turns on and starts when it turns off) it starts t_off and is ext shorter.
+- The Controller's dead-time compensation used 2 us (#72), 0.58 us too much; now the effective 1.42 us
+  (`t_dead_comp`). Derivation (complementary, gates from MCPWM with the dead time on the rising edges, IGBT on
+  delay `on`, off delay `off`, ext = off - on): source on LV (IL > 0) the low IGBT conducts from its gate's rise + on
+  to its fall + off, i.e. its gate width D_bot*T - t_dead plus ext; with D_bot = d + t_comp/T that is
+  d*T + t_comp - (t_dead - ext). Source on HV (IL < 0) the low state lasts from the high gate's fall + off to its
+  rise + on, D_bot*T + t_dead - ext with D_bot = d - t_comp/T. Both are d*T exactly when t_comp = t_dead - ext.
+  So the GSSAM (no dead time) needs no duty correction in the complementary gating (gssam_ext 0; before +-ext/T).
+- Linear conduction models (V_CE0 + r i, V_TO + r i) are the datasheet's high-current fits; at 5-15 A the curves
+  (Fig. 1, 11) are below them (bench check, BENCH_MEASUREMENTS #5).
+
+### Dead-time compensation outside the Controller; dead time in the GSSAM (2026-12-15)
+
+- The compensation is a block between the Controller and the Plant (`dead_time_compensation`), so the Controller is
+  the firmware's code path (no compensation); `p.dead_time_comp = false` runs every plant as the bench would.
+- The GSSAM models the dead time as a duty: in CCM the low IGBT's state lasts D_bot*T - i_dir*t_dead_eff (derivation in
+  #72 above), so u gets d_ext = -i_dir*t_dead_eff/T; the pulse start (t_dead_shift, gssam_delay = off) was already there.
+  The sign is the power flow's, not the phase current's: at zero crossings (light load) it is wrong, as the old
+  compensation was (#19); PWL / GSSAM_DCM / Triangle do it per edge.
+- Open loop, 15 ms, mean of the last ms, IL total / load-side V against Simscape:
+
+  | Case | Compensation | Simscape | SPS | PWL | Triangle | GSSAM_expint | GSSAM_DCM |
+  |---|---|---|---|---|---|---|---|
+  | Bidir, source LV | on | 26.3539 A | +6.8 mA | +10.1 | -3.6 | +10.4 | +10.4 |
+  | Bidir, source LV | off | 24.2575 A | +9.8 | +7.8 | -4.8 | +7.4 | +7.4 |
+  | Bidir, source HV | on | 3.4104 A | +19.0 | +3.8 | +3.8 | +3.9 | +3.9 |
+  | Bidir, source HV | off | 3.0781 A | +12.0 | +4.7 | +6.0 | +4.4 | +4.4 |
+
+  Voltages within 0.8 mV everywhere. "On" equals the in-Controller version and the run before the GSSAM change.
+- Untested: the GSSAM's dead time at light load / DCM, with the AC sources, and with ControllerCode="Firmware" (whose
+  runs now get the outside compensation too; before, none).
+
+### Device drops in the model-based Controller; compensation sign (2026-12-15, #73, #29)
+
+- Leg equation of the Controller (control direction, a = fraction of the period on HV), `control_task` device_drops /
+  firmware `model.h` leg_drops: L IL' = s (V_LV - a V_HV) - R_L IL - ((1 - a)(v0 + r0 IL) + a (v1 + r1 IL)); load on HV:
+  v1 = k VD, r1 = R_diode, v0 = k VI, r0 = R_igbt; load on LV: the IGBT and the diode swapped; k = s (+1 load on HV,
+  -1 on LV). Used by FL (solved for a), the model Kalman (mkf_model), the plant ID (known part taken out of y; R_L, VD
+  still identified) and the firmware's model_derivatives (telemetry). Model-free: unchanged (alpha only).
+- Check, GSSAM_expint open loop at its steady state (25-30 ms), the model's L*IL' at the effective duty (d0 +
+  igbt_timing gssam_ext), which should be 0: new model -0.0000 / -0.0000 / -0.0001 / -0.0001 V in Boost / Buck /
+  Bidirectional LV / HV; old model +0.43 / +0.40 / +0.38 / -0.36 V; old complementary FL (VD neglected) +1.09 / -1.07 V
+  (7-9 % of V_HV in duty). The model knows neither the dead time nor the IGBT delays: the integrator absorbs them.
+- Closed loop FL (Kp 400, Ki 8.2e4, 50 ms): both codes compile and run (Simulink and CasADi); FL still wanders about the
+  reference (#47), so the means of the two codes differ by up to 1.8 A (as before the change: table above). The
+  firmware compiles clean with xtensa-gcc (3 PWM modes x plant ID off / on).
+- CasADi plant: the same drops averaged (drops in casadi_plant), no dead time (#75).
+- #29 / #19: compensation sign from the total current. Bidirectional source HV, 5 Ohm, d0 0.617, open loop, compensation
+  on, 35-40 ms: PWL 0.305 / 0.305 / 0.305 A, Simscape 0.323 / 0.328 / 0.330 A (per-phase sign: +0.83 / -0.71 / +0.83 A).
+  PWL and Simscape differ by 67 mA in total there (light load, zero crossings): not checked.
+
+### Rectifier rerun with the datasheet diode model; the variac's placeholder impedance (2026-12-15, #24)
+
+- `rectifier_average_model` (results/rectifier_20261215_075328): generator voltages +0.35 V in the simulation and the model
+  alike (errors unchanged: <= 0.23 / 0.31 / 0.45 / 0.64 V from 9 to 54 A). The variac's first run with its placeholder
+  R = 20 mOhm, L = 30 uH (the 2026-12-07 run was ideal): continuous conduction from ~36 A; peak charging (ideal source,
+  (2R + 2R_on)I) 0.6-1.0 V high from 9 to 180 A, its ripple 1.7-3.1x high; resistive +0.2 to -0.9 V; the generator's
+  continuous-conduction model 0.15-0.25 V low from 27 to 90 A, 0.9 V at 180 A. The Controller's variac source model (model
+  Kalman, ctrl.var_*) is the peak-charging curve: possible bias with the variac (cf. Phase 9 "variac + DMA + model Kalman
+  0.25-0.31 A low"), not checked. The script titles the variac figure "Generator, NaN rpm" when the variac has L > 0
+  (its branch on L), cosmetic, not fixed.
+- Variac inductance scale (user, 2026-12-15: "probably H, not uH"): the series (leakage) inductance limits the load
+  current: at 60 Hz X = 377 Ohm per henry, so 1 H on the 18.7 V phase (32.4 V line-line) would pass ~50 mA. A henry-scale
+  value is the magnetizing inductance, a shunt branch (127 V / 377 Ohm ~ 0.34 A of magnetizing current per henry) that does
+  not limit the DC side. The pulse current through 30 uH is set by the few volts between the line and the bus
+  (di/dt ~ 2 V / 30 uH ~ 67 A/ms over ~1 ms); the bus ripple is set by C = 12 mF (2 V pp simulated). Value kept until the
+  bench measures it (BENCH_MEASUREMENTS.md).

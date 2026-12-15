@@ -6,7 +6,8 @@ function tp = tri_params(p, t_delay)
 %   Leg coefficients from the DCM plants' leg (tri_leg, dcm_leg) over z = i_dir*IL (the power-flow
 %   direction), the circuit values, and defaults that simulate_converter overrides: R_load (Inf
 %   with a current load), current_load, I_load0, V_src (the source bus at t = 0), x0 (tri_steady_state),
-%   T_sensor, jump (1: the jump map at the duty latches), t_dead (0: no dead time; tri_dead_time).
+%   T_sensor, jump (1: the jump map at the duty latches), t_dead (0: no dead time; tri_dead_time), d_ext (0;
+%   the switched IGBT's pulse extension / T, igbt_timing).
 
     lg = gssam_leg(p);
     leg = tri_leg(p);
@@ -21,9 +22,11 @@ function tp = tri_params(p, t_delay)
     tp.current_load = 0;  tp.I_load0 = 0;
     tp.V_src = source_voltage(p);
     tp.VD = p.VD;
+    tp.vi_ratio = p.VI/p.VD;                       % IGBT threshold on the VD input (dcm_leg's rows have it too)
     tp.T_sensor = p.T_sensor;
     tp.jump = 1;
     tp.t_dead = 0;
+    tp.d_ext = 0;                                  % pulse extension / T of the switched IGBT (igbt_timing, single switch)
     tp.x0 = zeros(p.n_phases + 1, 1);
 end
 

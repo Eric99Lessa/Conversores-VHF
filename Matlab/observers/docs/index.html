@@ -251,14 +251,18 @@
           <a href="../../converter_control/docs/index.html#model">página de controle</a>). \(a_i\) = fração do período em que o nó de
           chaveamento \(i\) está em HV (da razão aplicada no último período), \(R_{L,i}\), \(V_{D,i}\) da identificação da planta (ou
           nominais), carga \(I_{load} = G\,V_{load} + I_{DC}\) da identificação da carga:</p>
-        <div class="eq">\[ L\,I_{L,i}' = \sigma\,(V_{LV} - a_i V_{HV}) - R_{L,i} I_{L,i} - \sigma\,V_{D,i}\,c_i \]
-          \[ c_i = \begin{cases} a_i & \text{load on HV} \\ -(1 - a_i) & \text{load on LV}\end{cases} \]
+        <div class="eq">\[ \begin{aligned} L\,I_{L,i}' = {}& \sigma\,(V_{LV} - a_i V_{HV}) - R_{L,i} I_{L,i} - \sigma\,V_{D,i}\,c_i \\ & - \underbrace{\big(\sigma\,V_I\,e_i + R_{sw,i} I_{L,i}\big)}_{\text{IGBT, device resistances}} \end{aligned} \]
+          \[ c_i = \begin{cases} a_i & \text{load on HV} \\ -(1 - a_i) & \text{load on LV}\end{cases} \quad
+             e_i = \begin{cases} 1 - a_i & \text{load on HV} \\ -a_i & \text{load on LV}\end{cases} \]
+          \[ R_{sw,i} = \begin{cases} (1 - a_i) R_I + a_i R_{Dd} & \text{load on HV} \\ a_i R_I + (1 - a_i) R_{Dd} & \text{load on LV}\end{cases} \]
           \[ \text{HV:}\ \ C\,V_{HV}' = \sigma \sum_i a_i I_{L,i} - G\,V_{HV} - I_{DC},\quad V_{LV}' = w_{LV} \]
           \[ \text{LV:}\ \ C\,V_{LV}' = -\sigma \sum_i I_{L,i} - G\,V_{LV} - I_{DC},\quad V_{HV}' = w_{HV} \]</div>
-        <p lang="en">The source-side voltage is a random walk \(w\) (std <code>ModelKalmanQ(2)</code> per update) unless a source model
-          replaces it (steps 3–4).</p>
-        <p lang="pt-BR">A tensão do lado da fonte é um passeio aleatório \(w\) (desvio <code>ModelKalmanQ(2)</code> por atualização), a
-          menos que um modelo de fonte a substitua (passos 3–4).</p>
+        <p lang="en">The IGBT's threshold \(V_I\) and the devices' resistances \(R_I\), \(R_{Dd}\) are known (datasheet; since 2026-12-15,
+          <code>device_drops</code>, #73), not identified. The source-side voltage is a random walk \(w\) (std <code>ModelKalmanQ(2)</code>
+          per update) unless a source model replaces it (steps 3–4).</p>
+        <p lang="pt-BR">O limiar do IGBT \(V_I\) e as resistências dos dispositivos \(R_I\), \(R_{Dd}\) são conhecidos (folha de dados;
+          desde 15/12/2026, <code>device_drops</code>, #73), não identificados. A tensão do lado da fonte é um passeio aleatório \(w\)
+          (desvio <code>ModelKalmanQ(2)</code> por atualização), a menos que um modelo de fonte a substitua (passos 3–4).</p>
       </div>
       <div class="st">
         <p lang="en"><b>Generator source</b> (continuous-conduction rectifier, <a href="../../generation_system/docs/index.html#overlap">generation
@@ -432,13 +436,16 @@
           per phase, rearranged with the unknowns on the right (boost direction, \(\sigma = 1\)):</p>
         <p lang="pt-BR"><b>Planta</b> (<code>PlantID=true</code>, firmware <code>plant_id_update</code>): a equação do indutor do passo 3,
           por fase, rearranjada com as incógnitas à direita (sentido boost, \(\sigma = 1\)):</p>
-        <div class="eq">\[ \underbrace{V_{LV} - a\,V_{HV} - L\,\hat{\dot I}_L}_{y} = \underbrace{[\,\hat I_L\ \ c\,]}_{\varphi}\,
+        <div class="eq">\[ \underbrace{V_{LV} - a\,V_{HV} - L\,\hat{\dot I}_L - \big(V_I\,e + R_{sw} \hat I_L\big)}_{y} = \underbrace{[\,\hat I_L\ \ c\,]}_{\varphi}\,
           \underbrace{\begin{bmatrix} R_L \\ V_D \end{bmatrix}}_{\theta} \]
           \[ c = \begin{cases} a & \text{load on HV} \\ -(1 - a) & \text{load on LV}\end{cases} \]</div>
-        <p lang="en">One operating point fixes only \(R_L I_L + V_D\,c\): the two separate only when the operating point changes. With the
-          model-based filter it regresses on the <em>measured</em> voltages (on the filter's own estimates it drifted).</p>
-        <p lang="pt-BR">Um ponto de operação só fixa \(R_L I_L + V_D\,c\): os dois só se separam quando o ponto de operação muda. Com o
-          filtro baseado no modelo ela regride sobre as tensões <em>medidas</em> (sobre as estimativas do próprio filtro ela derivava).</p>
+        <p lang="en">The known device terms (\(e\), \(R_{sw}\) of step 3) are taken out of \(y\) since 2026-12-15. One operating point fixes
+          only \(R_L I_L + V_D\,c\): the two separate only when the operating point changes. With the model-based filter it regresses on
+          the <em>measured</em> voltages (on the filter's own estimates it drifted). The results below predate the device terms.</p>
+        <p lang="pt-BR">Os termos conhecidos dos dispositivos (\(e\), \(R_{sw}\) do passo 3) saem de \(y\) desde 15/12/2026. Um ponto de
+          operação só fixa \(R_L I_L + V_D\,c\): os dois só se separam quando o ponto de operação muda. Com o filtro baseado no modelo
+          ela regride sobre as tensões <em>medidas</em> (sobre as estimativas do próprio filtro ela derivava). Os resultados abaixo são
+          anteriores aos termos dos dispositivos.</p>
       </div>
       <div class="st">
         <p lang="en"><b>Descend on the residual.</b> The gradient of \(-\tfrac12 (y - \varphi\theta)^2\) is \(g = (y - \varphi\theta)\,\varphi^\top\)

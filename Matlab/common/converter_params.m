@@ -25,7 +25,7 @@ function p = converter_params(converter, options)
 %     Capacitor="capacitor", Diode="diode", IGBT="igbt", GateDriver="gate_driver"
 %   The switching models read the same dictionaries (through components.sldd,
 %   set by use_components(p)). p.components keeps, per component type, the
-%   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.t_gate_delay are copies
+%   dictionary name and its values; p.L, p.R_L, p.C_LV, p.C_HV, p.VD, p.R_on, p.VI, p.t_on_delay, p.t_off_delay are copies
 %   used by the GSSAM.
 %
 %   CONVERTER_PARAMS(..., V_src=12): the source voltage p.V_LV or p.V_HV [V] (the source side);
@@ -111,12 +111,20 @@ function p = converter_params(converter, options)
                                             %       now: the switching model reads capacitor.C for both)
     p.ESR    = p.components.capacitor.ESR;  % [Ohm] series resistance of each bus bank (LV and HV): every plant's
                                             %       bus voltage is v_C + ESR*i_C (2026-12-14)
-    p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (fixed value: no IGBT
-                                            %       datasheet data yet, see diode.sldd)
-    p.R_on   = p.components.igbt.R_on;      % [Ohm] switch on-resistance
-    p.t_gate_delay = p.components.gate_driver.t_delay;  % [s] gate-driver propagation delay: every
-                                            %   switching edge comes this long after the PWM edge
-                                            %   (Simscape Gate Driver, SPS gate delay, GSSAM pulse start)
+    p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (module's inverse diode, diode.sldd)
+    p.R_on   = p.components.igbt.R_on;      % [Ohm] IGBT on-resistance
+    p.VI     = p.components.igbt.V_CE0;     % [V]   IGBT threshold V_CE0 (user, 2026-12-15): every plant's IGBT drop is
+                                            %       VI + R_on*i. The averaged plants carry it on their VD input with the
+                                            %       coefficient p.VI/p.VD (a device drop always opposes the current)
+    % [s] IGBT switching delays after the gate's PWM edge: gate driver + the IGBT's delay + half its
+    % rise / fall (igbt.sldd, SKiM450GD126D; user, 2026-12-15). Every plant turns an IGBT on
+    % p.t_on_delay after its gate's rising edge and off p.t_off_delay after its falling edge: Simscape
+    % Gate Driver tHigh / tLow, SPS gates delayed by both and OR'ed, PWL / GSSAM_DCM / Triangle (dcm_leg)
+    % and the GSSAM pulses (simulate_converter). The off delay is longer: each pulse is
+    % t_off_delay - t_on_delay longer, and the complementary gates' dead time that much shorter.
+    igbt = p.components.igbt;
+    p.t_on_delay  = p.components.gate_driver.t_delay + igbt.td_on + igbt.tr/2;
+    p.t_off_delay = p.components.gate_driver.t_delay + igbt.td_off + igbt.tf/2;
     % On-resistance of the device that carries the phase current while the switch is
     % closed / open (the GSSAM gets R_L argument [p.R_L, p.R_closed, p.R_open])
     p.R_closed = p.components.igbt.R_on;    % IGBT
@@ -261,10 +269,15 @@ function p = converter_params(converter, options)
         if source_side == "HV"
             p.d0 = 1 - p.d0;
         end
-        p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (switching model
-                                    %   only; firmware PWM_DEADTIME_RED/FED = 20). The GSSAM has none
+        p.t_dead = 2e-6;            % [s] dead time between the two gates of a leg (firmware
+                                    %   PWM_DEADTIME_RED/FED = 20); the GSSAM models its effect on the
+                                    %   duty (igbt_timing gssam_ext), in CCM
+        p.dead_time_comp = false;   % the simulation's dead-time compensation (block outside the
+                                    %   Controller, dead_time_compensation): off, as on the bench (the
+                                    %   integrator absorbs the dead time); on only in plant comparisons
+                                    %   (model_cases, user 2026-12-15)
         if source_side == "LV"
-            % [s] delay of the GSSAM pulses (on top of t_gate_delay), source on LV only.
+            % [s] delay of the GSSAM pulses (on top of the IGBT delays), source on LV only.
             % Each turn-on comes t_dead after its PWM edge; with the source on LV the phase
             % current is positive (LV -> switch node) at both dead intervals, so the high diode
             % conducts in both: the low state starts t_dead late and ends on time. The

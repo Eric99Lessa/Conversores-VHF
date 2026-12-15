@@ -7,6 +7,11 @@
 #define L_nom 0.08f
 #define RL_nom 0.001f
 #define VD_nom 0.8f
+// Devices (SKiM450GD126D datasheet, 25 degC typ.; the simulation's igbt.sldd / diode.sldd): known to the model,
+// not identified (#73)
+#define VI_nom 1.0f          // IGBT threshold V_CE0 [V]
+#define R_IGBT_nom 2.5e-3f   // IGBT on-resistance (chip + terminals) [Ohm]
+#define R_DIODE_nom 3.9e-3f  // diode on-resistance [Ohm]
 
 // Minimum and maximum values
 #define RL_MIN 0.001f

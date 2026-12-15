@@ -14,6 +14,7 @@ typedef struct
     float L[PHASES_COUNT];         // inductances [H]
     float C;                       // capacitance of the load side [F]
     float RL0, VD0;                // initial plant parameters (theta_sys; identified when plant_id)
+    float VI, R_igbt, R_diode;     // known device drops: IGBT threshold, IGBT / diode resistance (model.h leg_drops)
     float Kp_pi, Ti_pi;            // CTRL_CASCADE: duty = Kp_pi (err + int / Ti_pi)
     float Kp_fbl, Ti_fbl;          // CTRL_FBLIN: imposed IL' = Kp_fbl (err + int / Ti_fbl)
     float Kp_V, Ti_V;              // VOLTAGE_CTRL_PI_EQ: IL_ref = IL_eq + Kp_V (err_V + int / Ti_V)

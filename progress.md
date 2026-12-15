@@ -734,4 +734,44 @@ appended at the end, oldest first.
 - 2026-12-15: model audit regenerated (1 open finding, rectifier_test, as before; no algebraic loops). The audit's
   zero-length loop check now sets `OutputOption` = RefineOutputTimes: the windowed Simscape output times (#4) fell
   outside the zero-length run and left 13 configurations unchecked. Unused sources-study figures (idle, summary) removed.
-  The I_load Unit Delay into the GSSAM coupling block (#70) still awaits the user's approval.
+  The I_load Unit Delay into the GSSAM coupling block (#70): kept (user, 2026-12-15).
+- 2026-12-15: #3 closed: `simulate_converter`'s default GSSAM order is 36 (user: the time difference is small; 12 before).
+  p.ic_order (initial state of the switching runs) stays 12, so the saved Simscape / SPS references stay valid. Pages,
+  skill and memory updated; results on the pages from earlier runs keep the order they were run at.
+- 2026-12-15: datasheet values (user; Semikron SKiM450GD126D, Documentação/IGBT; module confirmed by the photo):
+  diode Vf 1.1 V, R_on 3.9 mOhm; IGBT R_on 2.5 mOhm (+ V_CE0 1.0 V, Vth 5.8 V, switching times stored; V_CE0 not
+  modelled, #71, then added: see below). #8: asymmetric IGBT delays in every plant (user): on t_delay + td_on + tr/2 = 328 ns, off t_delay +
+  td_off + tf/2 = 910 ns (`common/igbt_timing.m`): Simscape Gate Driver tHigh / tLow (Devices.t_on / t_off), SPS two
+  MCPWMs (turn-on / turn-off delay) OR'ed (max), PWL / GSSAM_DCM / Triangle via dcm_leg (complementary: period from
+  t_off, dead time 1.42 us; single switch: pulse +0.58 us), GSSAM / GSSAM_expint via Duty of u (gssam_p.d_ext) and
+  the initial steady state. Check, 15 ms open loop, 4 setups x 6 plants, mean over the last ms against Simscape:
+  V within 0.9 mV, IL MATLAB plants 3-11 mA, SPS 11-27 mA; the same spread with symmetric 50 ns delays (the run is
+  still settling at 15 ms, RC 12 ms); the delays move Simscape's buck IL by 133 mA, PWL / SPS follow within 19 mA.
+  #10 closed; #11 is not a datasheet matter (PWM start in the simulation); generator values OK (user), variac open.
+  Saved Simscape / SPS references are stale (new dictionary values and p fields: the cache key changes).
+- 2026-12-15: #71 IGBT threshold V_CE0 = 1.0 V in every plant (user): `p.VI`; Simscape and SPS IGBT Vf = igbt.V_CE0
+  (literal 1e-6 before); averaged plants on their VD input with the coefficient p.VI/p.VD (gssam_matrices IGBT rows,
+  dcm_leg low / high IGBT, tri_dead_time). CasADi and the Controller's models without it (#73).
+- 2026-12-15: #72 (user): the Controller's dead-time compensation is the effective dead time 1.42 us
+  (new workspace variable `t_dead_comp`, Controller parameter renamed; the MCPWM keeps t_dead = 2 us); dcm_leg t_comp
+  the same; igbt_timing gssam_ext 0 in the complementary gating (the compensated leg conducts d*T exactly; findings).
+  Cached Bidirectional Simscape / SPS runs of 2026-12-15 deleted (open-loop compensation is not in the cache key).
+- 2026-12-15: dead-time compensation outside the Controller (user): block `Dead-time compensation` (top level, between
+  Controller and Plant; `converter_control/controller/dead_time_compensation.m`; logs `duty`); control_task writes the
+  duties as the firmware (t_dead / T_pwm arguments removed from control_task, firmware_control_task and their callers).
+  `p.dead_time_comp` (default true) switches it; in run_cache's key through p, its code file always. Check: the 12
+  open-loop Bidirectional runs equal the in-Controller version to the last printed digit. Then dead time in the GSSAM
+  (#64, user): gssam_ext = -i_dir*t_dead_eff/T in the complementary gating, t_dead_comp for every plant, x0 at the
+  written duty. Compensation on: unchanged; off (15 ms, open loop): Simscape 24.26 A / 3.08 A, every plant within 4-12 mA.
+  PI (Kp 0.005, Ki 5, ref 8 A at 5 ms, 30 ms): GSSAM_expint / PWL / Simscape within 4 mA with and without compensation.
+  A first PI test hung MATLAB for 30 min (PWL, then ControllerCode="Firmware"; killed, cause not checked).
+- 2026-12-15: #74 (user): `p.dead_time_comp` false by default (as the bench); `model_cases` sets it true for every case
+  of the plant comparisons. Control / observer study pages: Bidirectional results made with it on (change on rerun).
+- 2026-12-15: #24 rectifier diodes at the datasheet's simulation model 0.79 V / 3.3 mOhm (build_component_dictionaries
+  Force=true; only diode / igbt / rectifier .sldd changed), rectifier_average_model rerun (results/rectifier_20261215_075328).
+  #73: device drops (VI, R_igbt, R_diode) in the model-based Controller, both codes (control_task device_drops; firmware
+  model.h leg_drops in duty_fb_lin, plant_id_update, model_derivatives; calibration.h VI_nom / R_IGBT_nom / R_DIODE_nom;
+  MEX fields VI, R_igbt, R_diode), and in the CasADi plant. Model check: 0.0 V residual at the GSSAM steady state in the
+  four flows (old 0.36-1.09 V). xtensa-gcc clean (3 modes x plant ID). #29 / #19: compensation sign from the total current
+  (balanced phases in the bistable case). #11 closed (note kept), #14 dropped (user). #8b: the SKYPER 42 LJ board doc read.
+

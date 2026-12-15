@@ -46,8 +46,11 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (default) |
   "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/plant_models/`, one flat folder for every plant): DCM and dead time, every source / load circuit and LoadCurrent, as the GSSAM.
   Triangle: averaged model + the ripple of the period shapes, CCM / DCM, dead time per edge.
-- Dead time only in the plants that model it (Simscape, SPS, PWL, Triangle, GSSAM_DCM; the Controller then compensates).
-  GSSAM / GSSAM_expint have none on purpose: their T/3 instants are the only switching and duty events.
+- Dead time in every Simulink plant (user, 2026-12-15): Simscape, SPS, PWL, Triangle, GSSAM_DCM per edge; GSSAM /
+  GSSAM_expint as a duty correction of u (CCM, sign by the power flow: `igbt_timing` gssam_ext), so their T/3 instants
+  stay the only events. CasADi has none. The compensation is the block *Dead-time compensation* between the
+  Controller and the Plant (`dead_time_compensation.m`, `p.dead_time_comp`): off by default, as on the bench (the
+  integrator absorbs the dead time); on only in plant comparisons (`model_cases`) (user, 2026-12-15).
   Adding it there changes every GSSAM result and study: ask first (user, 2026-12-10).
 - `converter_params(conv, LV=, HV=)`: `p.converter` = "Boost" | "Buck" | "Bidirectional" is the gating
   (the firmware's PWM modes 0/1/2: low IGBTs, high IGBTs, complementary); `p.lv_circuit` / `p.hv_circuit`
@@ -65,8 +68,10 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   complementary duty_cmd is d_top, `control_task` converts), high IGBT in Buck. Tests are profiles:
   `p.duty_profile` (`duty_profiles`), `ctrl.IL_ref_profile` (`controller_settings(..., IL_ref=, t_ref=)`).
 - MCPWM output A drives the LOW IGBT; dead time 2 µs; phases U at 0, V at T/3, W at 2T/3.
-- Gate-driver delay `gate_driver.t_delay` (placeholder 50 ns) in every plant. Dead-time compensation
-  only in the simulation's Controller with switching plants; not in the firmware until bench tests.
+- IGBT switching delays in every plant (`p.t_on_delay` 328 ns, `p.t_off_delay` 910 ns: gate driver placeholder 50 ns +
+  the SKiM450GD126D datasheet's times; `igbt_timing`): pulses 0.58 us longer, dead time effectively 1.42 us. Devices from the
+  same datasheet: IGBT 1.0 V (`p.VI`) + 2.5 mOhm, diode 1.1 V + 3.9 mOhm. Dead-time compensation
+  (simulation only, outside the Controller) of the effective dead time (`t_dead_comp`, 1.42 us); not in the firmware.
 - Integrator start: bumpless preload only in `control_task.m`; the firmware starts at 0 (as on the bench,
   user 2026-12-10). Anti-windup in both: conditional integration (`integrator_free`), never a strict range test.
 - The GSSAM gets the measured load current (or the side circuits' averages), never load parameters.

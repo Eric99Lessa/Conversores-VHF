@@ -2,10 +2,26 @@
 
 #include "control_types.h"
 
+// Drops of the conducting devices in the leg equation, IL in the control direction, a = fraction of the period the
+// switch node is on HV (the simulation's device_drops, control_task.m; #73, 2026-12-15):
+//   L IL' = s (V_LV - a V_HV) - RL IL - ((1 - a)(v0 + r0 IL) + a (v1 + r1 IL)),  s = -1 in Buck, +1 otherwise.
+// Load on HV (Boost, complementary): high diode while on HV (VD, R_diode), low IGBT while on 0 (VI, R_igbt);
+// load on LV (Buck): high IGBT while on HV, low diode while on 0. VD from theta_sys (identified), the rest known.
+static inline void leg_drops(float VD, float VI, float R_igbt, float R_diode, float *v0, float *r0, float *v1, float *r1)
+{
+#if PWM_MODE == PWM_MODE_BUCK
+    *v1 = VI;  *r1 = R_igbt;
+    *v0 = VD;  *r0 = R_diode;
+#else
+    *v1 = VD;  *r1 = R_diode;
+    *v0 = VI;  *r0 = R_igbt;
+#endif
+}
+
 float model_estimate_i_high(const float x_hat[], const float duty_bot[], const float duty_top[], const float x_dot_vout, const float C);
 void model_derivatives(float x_dot_model[], const float x_hat[], const float duty_bot[], const float duty_top[],
                        const float L[], const float theta_sys[][PARAMS_SYS_COUNT],
-                       const float C, const float I_load);
+                       const float C, const float I_load, float VI, float R_igbt, float R_diode);
 float model_load_current(const float x_hat[], const float x_dot_hat[], const float C);
 void model_power(float P[], const float x_hat[], const float x_dot_model[],
                  const float duty_bot[], const float duty_top[], const float L[], const float theta_sys[][PARAMS_SYS_COUNT],

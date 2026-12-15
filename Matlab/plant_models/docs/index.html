@@ -79,11 +79,22 @@
     <tr><td><code>SPS</code></td><td><span lang="en">the same circuit in Specialized Power Systems</span><span lang="pt-BR">o mesmo circuito no Specialized Power Systems</span></td><td class="num">–</td><td>✓</td><td>✓</td><td>–</td></tr>
     <tr><td><code>PWL</code></td><td><span lang="en">exact switched model: matrix exponentials between gate edges and zero crossings</span><span lang="pt-BR">modelo chaveado exato: exponenciais de matriz entre bordas de gate e passagens por zero</span></td><td class="num">4</td><td>✓</td><td>✓</td><td><a href="dcm.html">DCM</a></td></tr>
     <tr><td><code>Triangle</code></td><td><span lang="en">averaged states + the period's piecewise-linear shapes in the output map</span><span lang="pt-BR">estados médios + as formas lineares por partes do período no mapa de saída</span></td><td class="num">4</td><td>✓</td><td>✓</td><td><a href="triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a></td></tr>
-    <tr><td><code>GSSAM</code></td><td><span lang="en">harmonic averaged model, order 12, ode45</span><span lang="pt-BR">modelo médio harmônico, ordem 12, ode45</span></td><td class="num">100</td><td>–</td><td>–</td><td><a href="gssam.html">GSSAM</a></td></tr>
-    <tr><td><code>GSSAM_expint</code></td><td><span lang="en">the same, exact step every T/3 (the default plant)</span><span lang="pt-BR">o mesmo, passo exato a cada T/3 (a planta padrão)</span></td><td class="num">100</td><td>–</td><td>–</td><td><a href="gssam.html">GSSAM</a></td></tr>
+    <tr><td><code>GSSAM</code></td><td><span lang="en">harmonic averaged model, order 36 by default (12 until 2026-12-15, the results below), ode45</span><span lang="pt-BR">modelo médio harmônico, ordem 36 por padrão (12 até 15/12/2026, os resultados abaixo), ode45</span></td><td class="num">292</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td><a href="gssam.html">GSSAM</a></td></tr>
+    <tr><td><code>GSSAM_expint</code></td><td><span lang="en">the same, exact step every T/3 (the default plant)</span><span lang="pt-BR">o mesmo, passo exato a cada T/3 (a planta padrão)</span></td><td class="num">292</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td><a href="gssam.html">GSSAM</a></td></tr>
     <tr><td><code>GSSAM_DCM</code></td><td><span lang="en">harmonic model, order 12, with conduction intervals ("edge" predictor)</span><span lang="pt-BR">modelo harmônico, ordem 12, com intervalos de condução (preditor "edge")</span></td><td class="num">100</td><td>✓</td><td>✓</td><td><a href="dcm.html">DCM</a></td></tr>
-    <tr><td><code>CasADi</code></td><td><span lang="en">averaged model (order 0), CVODES once per control period, no Simulink; outputs per control period (1 ms), no ripple</span><span lang="pt-BR">modelo médio (ordem 0), CVODES uma vez por período de controle, sem Simulink; saídas por período de controle (1 ms), sem ondulação</span></td><td class="num">4</td><td>–</td><td>–</td><td>–</td></tr>
+    <tr><td><code>CasADi</code></td><td><span lang="en">averaged model (order 0), CVODES once per control period, no Simulink; outputs per control period (1 ms), no ripple; the devices' drops (diode, IGBT threshold, on-resistances) since 2026-12-15</span><span lang="pt-BR">modelo médio (ordem 0), CVODES uma vez por período de controle, sem Simulink; saídas por período de controle (1 ms), sem ondulação; as quedas dos dispositivos (diodo, limiar do IGBT, resistências) desde 15/12/2026</span></td><td class="num">4</td><td>–</td><td>–</td><td>–</td></tr>
   </table></div>
+  <div class="callout warn"><b><span lang="en">The results on this page predate 2026-12-15</span><span lang="pt-BR">Os resultados desta página são anteriores a 15/12/2026</span></b>
+    <span lang="en">Since then: the devices from the SKiM450GD126D datasheet (IGBT 1.0 V + 2.5 mΩ, diode 1.1 V + 3.9 mΩ) and the
+      IGBTs' switching delays (pulses 0.58 µs longer, dead time effectively 1.42 µs) in every plant; the dead time in the GSSAM
+      plants as a duty correction (CCM); the dead-time compensation outside the Controller, on in these comparisons, with one sign
+      from the total current; GSSAM order 36 by default. The saved Simscape / SPS references are out of date: the studies have not
+      been rerun.</span>
+    <span lang="pt-BR">Desde então: os dispositivos da folha de dados do SKiM450GD126D (IGBT 1,0 V + 2,5 mΩ, diodo 1,1 V + 3,9 mΩ) e os
+      atrasos de chaveamento dos IGBTs (pulsos 0,58 µs mais longos, tempo morto efetivo 1,42 µs) em todas as plantas; o tempo morto
+      nas plantas GSSAM como uma correção da razão (CCM); a compensação de tempo morto fora do Controller, ligada nestas comparações,
+      com um sinal só, da corrente total; ordem 36 do GSSAM por padrão. As referências Simscape / SPS guardadas estão desatualizadas:
+      os estudos não foram refeitos.</span></div>
 </section>
 
 <section id="cases">

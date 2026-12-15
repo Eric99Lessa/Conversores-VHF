@@ -43,48 +43,43 @@ float model_load_current(const float x_hat[], const float x_dot_hat[], const flo
 void model_derivatives(float x_dot_model[], const float x_hat[],
                        const float duty_bot[], const float duty_top[],
                        const float L[], const float theta_sys[][PARAMS_SYS_COUNT],
-                       float C, float I_load)
+                       float C, float I_load, float VI, float R_igbt, float R_diode)
 {
-    // x_dot_model[0..PHASES_COUNT-1] : inductor current derivatives
+    // x_dot_model[0..PHASES_COUNT-1] : inductor current derivatives (leg_drops' equation, with the devices since
+    //                                  2026-12-15; the complementary mode neglected VD until then)
     // x_dot_model[PHASES_COUNT]      : derivative of the capacitor voltage in the
-    //                                  model (V_HIGH in boost/complementary, V_LOW in buck):
+    //                                  model (V_HV in boost/complementary, V_LV in buck):
     //                                  C V' = sum(legs' current into the capacitor) - I_load (model_load_current)
     x_dot_model[PHASES_COUNT] = 0.0f;
 
+    for (int i = 0; i < PHASES_COUNT; i++)
+    {
 #if PWM_MODE == PWM_MODE_BOOST
-    (void)duty_top;
-
-    for (int i = 0; i < PHASES_COUNT; i++)
-    {
-        x_dot_model[i] = (x_hat[SIG_V_LOW] - theta_sys[i][IDX_RL] * x_hat[i] -
-                          (x_hat[SIG_V_HIGH] + theta_sys[i][IDX_VD]) * (1.0f - duty_bot[i])) /
-                         L[i];
-        x_dot_model[PHASES_COUNT] += x_hat[i] * (1.0f - duty_bot[i]);
-    }
+        const float a = 1.0f - duty_bot[i];
+        const float s = 1.0f;
+        (void)duty_top;
 #elif PWM_MODE == PWM_MODE_BUCK
-    (void)duty_bot;
-
-    for (int i = 0; i < PHASES_COUNT; i++)
-    {
-        x_dot_model[i] = ((x_hat[SIG_V_HIGH] + theta_sys[i][IDX_VD]) * duty_top[i] -
-                          theta_sys[i][IDX_RL] * x_hat[i] -
-                          (x_hat[SIG_V_LOW] + theta_sys[i][IDX_VD])) /
-                         L[i];
-        x_dot_model[PHASES_COUNT] += x_hat[i];
-    }
-
-#elif PWM_MODE == PWM_MODE_COMPLEMENTARY
-    (void)duty_bot;
-
-    // Synchronous bridge: VD neglected, the switch node voltage is V_HIGH * duty_top
-    for (int i = 0; i < PHASES_COUNT; i++)
-    {
-        x_dot_model[i] = (x_hat[SIG_V_LOW] - theta_sys[i][IDX_RL] * x_hat[i] -
-                          x_hat[SIG_V_HIGH] * duty_top[i]) /
-                         L[i];
-        x_dot_model[PHASES_COUNT] += x_hat[i] * duty_top[i];
-    }
+        const float a = duty_top[i];
+        const float s = -1.0f;
+        (void)duty_bot;
+#else
+        const float a = duty_top[i];
+        const float s = 1.0f;
+        (void)duty_bot;
 #endif
+        float v0, r0, v1, r1;
+        leg_drops(theta_sys[i][IDX_VD], VI, R_igbt, R_diode, &v0, &r0, &v1, &r1);
+        const float IL = x_hat[i];
+        x_dot_model[i] = (s * (x_hat[SIG_V_LOW] - a * x_hat[SIG_V_HIGH]) -
+                          (theta_sys[i][IDX_RL] + (1.0f - a) * r0 + a * r1) * IL -
+                          ((1.0f - a) * v0 + a * v1)) /
+                         L[i];
+#if PWM_MODE == PWM_MODE_BUCK
+        x_dot_model[PHASES_COUNT] += IL;
+#else
+        x_dot_model[PHASES_COUNT] += IL * a;
+#endif
+    }
     x_dot_model[PHASES_COUNT] = (x_dot_model[PHASES_COUNT] - I_load) / C;
 }
 

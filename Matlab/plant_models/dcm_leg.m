@@ -19,7 +19,7 @@ function leg = dcm_leg(p)
 %   Also: leg.src_lv (1: source on LV), leg.i_dir (+1 / -1, gssam_leg), leg.on_hv (1 in the HIGH
 %   states), leg.gating (leg.LOW 1 | leg.HIGH 2 | leg.COMP 3: "Low" | "High" | "Complementary"),
 %   leg.u_low (the switched duty is D_bot, else D_top; gssam_leg), and p's T, L, C (load side),
-%   R_load, V_src, VD, t_dead, t_gate_delay, n_phases; current_load, I_load0 (0 here: the PWL's
+%   R_load, V_src, VD, n_phases, the IGBT timing (igbt_timing: t_dead, t_ext, t_gate_delay; t_comp); current_load, I_load0 (0 here: the PWL's
 %   current load, set by simulate_converter for ZIP and LoadCurrent).
 
     leg.LOW_POS = 1; leg.LOW_NEG = 2; leg.HIGH_POS = 3; leg.HIGH_NEG = 4; leg.IDLE = 5;
@@ -33,7 +33,8 @@ function leg = dcm_leg(p)
     % v_node = a*i + b*V_HV + c*VD  per state
     a = [p.R_closed, p.R_open, p.R_open, p.R_closed, 0];
     b = [0, 0, 1, 1, 0];
-    c = [0, -1, 1, 0, 0];
+    vi = p.VI/p.VD;                         % IGBT threshold VI = vi*VD (converter_params): + on the low IGBT
+    c = [vi, -1, 1, -vi, 0];                %   (v_node = VI + R i), - on the high IGBT (V_HV - VI + R i)
     VL = zeros(5, 4);                       % [i, V_load, V_src, VD]
     IC = zeros(5, 1);
     for s = 1:4
@@ -60,8 +61,14 @@ function leg = dcm_leg(p)
     leg.I_load0 = 0;                        % I_load at t = 0 (current load)
     leg.V_src = source_voltage(p);
     leg.VD = p.VD;
-    leg.t_dead = 0;                         % only the complementary gates have one
-    if isfield(p, 't_dead'), leg.t_dead = p.t_dead; end
-    leg.t_gate_delay = p.t_gate_delay;
+    % IGBT switching delays (igbt_timing): the period starts leg.t_gate_delay after the PWM edge; the
+    % complementary gates' effective dead time leg.t_dead (p.t_dead shortened by the delay difference),
+    % the single switch's pulse leg.t_ext longer. leg.t_comp: the Controller's dead-time compensation (the effective
+    % dead time tm.t_dead, as simulate_converter's t_dead_comp)
+    tm = igbt_timing(p);
+    leg.t_dead = tm.t_dead;
+    leg.t_ext = tm.t_ext;
+    leg.t_comp = tm.t_comp;
+    leg.t_gate_delay = tm.start;
     leg.n_phases = p.n_phases;
 end
