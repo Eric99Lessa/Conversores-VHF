@@ -775,3 +775,4 @@ appended at the end, oldest first.
   four flows (old 0.36-1.09 V). xtensa-gcc clean (3 modes x plant ID). #29 / #19: compensation sign from the total current
   (balanced phases in the bistable case). #11 closed (note kept), #14 dropped (user). #8b: the SKYPER 42 LJ board doc read.
 
+- 2026-12-15: root `README.md` (GitHub landing page): project summary, plant and current-control results so far (from the 2026-12-14 pages), next steps.
