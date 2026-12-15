@@ -718,3 +718,20 @@ appended at the end, oldest first.
 - 2026-12-14: step V ripple error in volts (user): `compare_models` ripple_step_err_V [V]; run_order_study's error figure plots it
   in uV (right panel); the 4 order studies recompared (saved runs, results/order_*_20261214_1432*); GSSAM / DCM / Triangle pages
   and the README updated.
+- 2026-12-14: #4 checked: the GSSAM's V_LV ripple floor (1.04 %) is Simscape's logging (solver steps up to 1.67 us cut the
+  60 kHz peaks 1.7 %); resampled at Simscape's instants 0.33 %. Fix not done (ask). Figure results/ripple_step_20261214.
+- 2026-12-14: #4 fixed (user: both): Simscape / SPS log on a T/120 grid too (`p.sw_log_spp`); `compare_models` reads the ripple
+  at the plant's own instants, time-weighted. Capacitor ESR 21 mOhm per bus (user measured) in the dictionary and every plant
+  (Simscape, SPS mask, side circuits, PWL, GSSAM / GSSAM_expint / GSSAM_DCM, Triangle, CasADi): `gssam_esr`, `esr_products`
+  (exact two-pulse products), `gssam_bus`, `dcm_bus`; symbolic references with the ESR (`interleavedConverterModel` ESR_on,
+  `gssam_ss(..., R_ESR)`): `test_gssam_matrices` 17/17 at 1e-16 with 21 mOhm. #70: reruns and pages left.
+- 2026-12-14: ESR set back to 0 in the models (user: the Simscape generator runs > 20x slower and MATLAB ran out of memory);
+  `capacitor.ESR_nominal` = 21 mOhm kept, ESR support stays in every plant. Every plant_models study rerun with the windowed
+  T/120 Simscape log and the plant-instant ripple comparison: plants_20261214_184903, dcm_20261214_191801,
+  sources_20261214_210933 (battery ran out during it at ~20:00; resumed 21:09), order_*_20261214_22* / 23*. DC errors as
+  before; ripple errors drop (PWL 1e-5 % IL, boost Triangle V 3.8 -> 0.02 %, buck GSSAM 12 V_LV 1.09 -> 0.44 %, no floor).
+  #5 corrected: the shared ~1.5 uV after the step was the sparse log. Plants, DCM, Triangle and GSSAM pages updated.
+- 2026-12-15: model audit regenerated (1 open finding, rectifier_test, as before; no algebraic loops). The audit's
+  zero-length loop check now sets `OutputOption` = RefineOutputTimes: the windowed Simscape output times (#4) fell
+  outside the zero-length run and left 13 configurations unchecked. Unused sources-study figures (idle, summary) removed.
+  The I_load Unit Delay into the GSSAM coupling block (#70) still awaits the user's approval.

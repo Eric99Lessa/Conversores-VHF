@@ -14,7 +14,8 @@ function s = pwl_state(leg, x0, d0)
     s.t = 0;
     s.V_src = leg.V_src;                % source-bus voltage (the caller may change it)
     s.I_load = leg.I_load0;             % current drawn from the load-side bus besides leg.R_load (the caller may change it)
-    s.z = [x0; 1];
+    s.z = [x0; 1];                      % [IL; v_C; 1]: v_C the load-side capacitor's own voltage
+    s.V_bus = x0(n + 1);                % load-side bus voltage at the last sample (v_C + ESR*i_C)
     s.idle = x0(1:n) == 0;
     s.next_start = (0:n - 1).'*leg.T/n + leg.t_gate_delay;
     s.sched_t = zeros(n, 4);

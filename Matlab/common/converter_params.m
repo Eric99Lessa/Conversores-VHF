@@ -109,6 +109,8 @@ function p = converter_params(converter, options)
     p.C_LV   = p.components.capacitor.C;    % [F]   LV bus capacitance
     p.C_HV   = p.components.capacitor.C;    % [F]   HV bus capacitance (same dictionary as LV for
                                             %       now: the switching model reads capacitor.C for both)
+    p.ESR    = p.components.capacitor.ESR;  % [Ohm] series resistance of each bus bank (LV and HV): every plant's
+                                            %       bus voltage is v_C + ESR*i_C (2026-12-14)
     p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (fixed value: no IGBT
                                             %       datasheet data yet, see diode.sldd)
     p.R_on   = p.components.igbt.R_on;      % [Ohm] switch on-resistance
@@ -201,6 +203,11 @@ function p = converter_params(converter, options)
     p.sw_abs_tol = 1e-10;       %   ~1e-5 of the voltage: with RelTol 1e-4 (the models' own setting) the 60 kHz ripple
                                 %   came out 13 % low and 17 deg shifted from what the model's own
                                 %   inductor currents give (I_C/(j w C)); 1e-8 agrees to 0.6 %
+    p.sw_log_spp = 120;         % extra logged points per PWM period (AdditionalOutputTimes on a T/120 grid: the
+                                %   solver's interpolation, no smaller steps, no extra run time). With the solver
+                                %   steps only (up to 1.67 us apart) straight lines between them cut the 60 kHz
+                                %   ripple's peaks 1.7 % (#4, 2026-12-14). Refine 2-4 tried: it refines every
+                                %   small step at the switching events too, 15x the points and 10x slower
 
     %% Switching model with Specialized Power Systems blocks (plant "SPS")
     p.sps_R_source = 1e-6;      % [Ohm] resistance in series with the ideal DC source: SPS does not allow an

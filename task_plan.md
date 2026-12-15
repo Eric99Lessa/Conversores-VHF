@@ -42,7 +42,9 @@ will rewrite it later (#20).
 - [x] #5 Ripple error right after the step (~3 %): not a model error but the metric (2026-12-14, user asked; findings
   *#5 and #13*). In the buck / Bidirectional HV the load-side V ripple is 57 uV while the step's transient moves the mean
   0.23 V in the 5-period window: every pair of models differs there by ~1.5 uV (2.5-3.3 %), Simscape against SPS too
-  (0.16 % before the step). Figure: `plant_models/results/ripple_step_20261214/ripple_step_buck_R1.png`
+  (0.16 % before the step). Figure: `plant_models/results/ripple_step_20261214/ripple_step_buck_R1.png`.
+  Correction after #4's fix: that shared ~1.5 uV was Simscape's sparse log; now SPS 0.013 uV, PWL 0.001 uV, GSSAM_expint
+  0.26 uV, Triangle 1.3 uV in the buck (findings *#5 and #13*, Correction)
 - [x] #6 Bidirectional (source HV) residual at 0.5 Ω: the start of the run (#11); from 10 ms 1.9 mA (PWL 1.0 mA) (2026-12-14)
 - [x] #18 Dead-time edge shift with zero crossings: per edge in PWL (dcm_gates), GSSAM_DCM and the Triangle (#62 / #63);
   GSSAM_expint is #64
@@ -50,8 +52,18 @@ will rewrite it later (#20).
 
 ### Phase 3: GSSAM order choice and residuals
 
-- [ ] #3 Agree the threshold of `gssam_order_gain` (order 12 meanwhile)
-- [ ] #4 Buck / Bidirectional (source HV) V_LV ripple floor, cause not verified
+- [ ] #3 Agree the threshold of `gssam_order_gain` (order 12 meanwhile); 2026-12-14 evening rerun (after #4): suggested boost 36,
+  buck 24, Bidir. HV 27, Bidir. LV 36 (V 36 / 18 / 27 / 36, IL 24); order 12 V ripple 2.1 / 0.44 / 0.45 / 2.1 %
+- [x] #4 Buck / Bidirectional (source HV) V_LV ripple floor: the reference's sampling (2026-12-14, findings *#4*). Simscape
+  logs at its solver steps (166 in 2 periods, up to 1.67 us apart): straight lines between them cut the 60 kHz ripple's peaks
+  1.7 %. Fixed (user, both): Simscape / SPS also log on a T/120 grid (`p.sw_log_spp`), and `compare_models` reads both
+  sides' ripple at the plant's own instants, time-weighted (findings *#4*). Every V ripple number moves (with the ESR below)
+- [x] #70 Capacitor ESR 21 mOhm (user measured, 2026-12-14): supported in every plant and in the symbolic references,
+  but 0 in use (user: the Simscape generator runs > 20x slower with it); `capacitor.ESR_nominal` keeps 21 mOhm (findings
+  *Capacitor ESR*). Reruns with ESR = 0, the denser log and the new ripple comparison: plants_20261214_184903,
+  dcm_20261214_191801, sources_20261214_210933, order_*_20261214_22* (the battery ran out at 20:00; resumed 21:09).
+  Plants, DCM, Triangle and GSSAM pages updated (2026-12-14). Open: the user's OK on the one-step delay of I_load into the
+  GSSAM coupling block (Unit Delay "I_load of the previous step", breaks the generator / variac loop; no effect at ESR = 0).
 - [x] #13 ode45 GSSAM at order 3 worse than exact step: no longer (2026-12-14): order 3 V ripple error ode45 7.45 / 13.65 %,
   exact step 7.46 / 13.61 % (buck / boost 1 Ohm), the same at RelTol 1e-6 and 1e-8 (findings *#5 and #13*)
 - **Status:** pending
@@ -243,7 +255,9 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [ ] #51 GSSAM_DCM with the ZIP load: 0.18-0.29 A hold error on the falling duties (PWL 1 mA); suspect the "edge" predictor near zero current
 - [x] #52 gssam/benchmark_plants with PWL and GSSAM_DCM (2026-12-13, results/benchmarks/20261213_231643)
 - [ ] #53 PWL / GSSAM_DCM final ripple error 0.37-0.39 % IL, 1.6 % V_LV vs GSSAM 0.26 / 0.64 % in the benchmark: not checked (T/30 sampling of the comparison?). 2026-12-14: PWL's V ripple error before the step is 3 uV spikes at
-  every T/3 in the ripple figure of #5, as linear interpolation between T/30 samples would give: likely, not checked
+  every T/3 in the ripple figure of #5, as linear interpolation between T/30 samples would give: likely, not checked.
+  2026-12-14 evening, after #4: PWL's part was the comparison (now 1e-5 % IL, 0.001 % V, median). Left: GSSAM_DCM's
+  0.32 % IL in CCM against GSSAM_expint's 0.26 % at the same order (V 1.2 % against 2.1 %)
 - [x] #50 Shared Simscape / SPS run cache in simulate_converter (run_cache; 2026-12-13, user)
 - [ ] #49 PWL with the variac: period-mean IL error 105 -> 426 mA growing with the duty (generator 3-5 mA); suspect the
   V_src held over T/3: check with V_src passed every T/30

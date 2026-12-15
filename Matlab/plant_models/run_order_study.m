@@ -64,7 +64,7 @@ function metrics = run_order_study(options)
     % With the measured load current, a run depends on the Simscape run it was fed from: its name is
     % part of the key, so a new Simscape run never reuses runs driven by another one's load current.
     runs_dir = fullfile(here, "results", "runs");
-    ignore = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "t_dead", ...   % not in a finished GSSAM run
+    ignore = ["max_run_time", "sw_rel_tol", "sw_abs_tol", "sw_log_spp", "t_dead", ...   % not in a finished GSSAM run
               "adc_noise_counts", "var_IL", "var_LV", "var_HV"];
     if options.Plant == "GSSAM", ignore = [ignore, "expint_spp", "expint_dense_pts"]; end
     p_key = p;

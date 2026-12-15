@@ -21,6 +21,16 @@ function x0 = dcm_steady_state(p, leg, N)
         ivs.t0(k, :) = iv.t0;  ivs.dt(k, :) = iv.dt;  ivs.s(k, :) = iv.s;  ivs.n(k) = iv.n;
     end
     [A, B] = dcm_harmonic_matrices(ivs, N, leg, t_start);
+    if leg.ESR > 0
+        cv = zeros(nph, 8);  cc = zeros(nph, 8);  t0 = ivs.t0 + t_start(:);
+        for k = 1:nph
+            for i = 1:ivs.n(k)
+                cv(k, i) = leg.VL(ivs.s(k, i), 2);  cc(k, i) = leg.IC(ivs.s(k, i));
+            end
+        end
+        Pr = esr_products(t0, ivs.dt, cv, cc, ivs.n, N, leg.T);
+        [A, B] = gssam_esr(A, B, nph, nh, leg.C, leg.R_load, leg.ESR, Pr, leg.L);
+    end
     b = B*[leg.V_src; leg.VD; 0];
     S = [repmat(leg.i_dir, nph*nh, 1); ones(nh, 1)];
     x0 = S.*(-A\b);

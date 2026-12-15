@@ -32,6 +32,14 @@ function metrics = compare_models(gssam, sw, p)
 %   ramp by half a period (after the duty step: ~1.2 mV in V, twice the
 %   ripple), and that lag would be counted as ripple error.
 %
+%   The ripple errors compare both sides at the plant's own logged instants (#4, user 2026-12-14),
+%   the RMS weighting each instant by the time it stands for (common_instant_error). Simscape is read
+%   there linearly between its logged points: its solver steps plus a T/p.sw_log_spp grid (120 per
+%   period), so its interpolation no longer cuts the ripple peaks (1.7 % of the buck's 60 kHz ripple
+%   with the solver steps alone), and its steps fall on its switching edges. Reading the plant at
+%   Simscape's instants instead would put them inside the plant's own interpolated edges: with the
+%   ESR the bus voltage jumps there (21 mOhm x the phase current).
+%
 %   Windows (gssam_windows): initial steady state (before the update), step
 %   (right after it) and final steady state; GSSAM y there comes from the
 %   dense log (res.win, every solver step).
@@ -134,6 +142,10 @@ function metrics = compare_models(gssam, sw, p)
         for wn = names
             dc = g_dc(tw.(wn));  dc = dc(:, 1:2);
             r.(wn) = g_y(tw.(wn)) - g_avg(tw.(wn));    % same ripple operator as the switching side
+            e_rip = rms(r.(wn) - sw_w.(wn).ripple);
+            if has_win                                  % both sides at the same instants (#4)
+                e_rip = common_instant_error(g, sw, V, w.(wn), p.T);
+            end
             sw_ref = sw_w.(wn).dc;
             if isfield(g, 'samples')
                 sw_ref = sw_at(tw.(wn));  sw_ref = sw_ref(:, 1:2);
@@ -147,7 +159,7 @@ function metrics = compare_models(gssam, sw, p)
                     e_dc.(wn) = e(1:2);
                 end
             end
-            e_r.(wn) = 100*rms(r.(wn) - sw_w.(wn).ripple)./norm.(wn);
+            e_r.(wn) = 100*e_rip./norm.(wn);
         end
         e_r.step(2) = e_r.step(2)*norm.step(2)/100;     % the V one in volts (#5)
         dc_init_err_IL(k) = e_dc.initial(1); dc_init_err_V(k) = e_dc.initial(2);
@@ -199,4 +211,33 @@ function g = as_gssam(r, p, V, src)
         g.samples = r.t;
         g.win = struct('t', r.t, 'IL', r.IL, char(V), r.(V));
     end
+end
+
+function e = common_instant_error(g, sw, V, win, T)
+% RMS ripple error [IL, V] of the plant g against Simscape sw in the window win, both read at the plant's
+% own instants (Simscape, logged at its solver steps plus a T/p.sw_log_spp grid, linear between them:
+% its edges are where it switches). The ripple (y minus its centred period mean,
+% trapezoid over the instants) of each side at each instant in win; the RMS weights each instant by the
+% time it stands for (half its two gaps), so the instants a log adds at a switching event (ns apart)
+% weigh nothing and a bus voltage that jumps at the edges (the ESR) is not spread between instants
+    span = [win(1) - T, win(2) + T];
+    in = @(t) t(t >= span(1) & t <= span(2));
+    [tg, ig] = unique(g.win.t, 'last');
+    [ts, is] = unique(sw.t, 'last');
+    ti = in(tg);                               % the plant's own instants
+    starts = [1; find(diff(tg) > T) + 1];      % the plant's log can be in blocks (gssam_windows.log):
+    ends = [starts(2:end) - 1; numel(tg)];     %   the one holding the window
+    b = find(tg(starts) <= win(1) & tg(ends) >= win(2), 1);
+    blk = [tg(1), tg(end)];
+    if ~isempty(b), blk = [tg(starts(b)), tg(ends(b))]; end
+    ti = ti(ti >= max(blk(1), ts(1)) & ti <= min(blk(2), ts(end)));
+    on = @(t, y) interp1(t, y, ti);
+    yg = [on(tg, g.win.IL(ig, 1)), on(tg, g.win.(V)(ig))];
+    ys = [on(ts, sw.IL(is, 1)), on(ts, sw.(V)(is))];
+    k = ti >= win(1) & ti <= win(2);
+    tk = ti(k);
+    rip = @(y) y(k, :) - period_average(ti, y, T, tk + T/2);
+    d = rip(yg) - rip(ys);
+    wt = ([diff(tk); 0] + [0; diff(tk)])/2;
+    e = sqrt(sum(wt.*d.^2, 1, 'omitnan')/sum(wt));
 end

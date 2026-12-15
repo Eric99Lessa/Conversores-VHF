@@ -7,7 +7,9 @@ function build_component_dictionaries(options)
 %     inductor_80uH.sldd     inductor.L = 80 uH, inductor.R = 0.1 Ohm (GSSAM test inductor)
 %     inductor_IT80_75.sldd  Magmattec IT 80-75: 80 uH +-10 %, R estimated from the
 %                            datasheet (estimation/estimate_inductor_IT80_75.m)
-%     capacitor.sldd         capacitor.C
+%     capacitor.sldd         capacitor.C, capacitor.ESR: one bus bank (LV and HV alike). ESR = 0 in the
+%                            models; capacitor.ESR_nominal = 21 mOhm, the datasheet's (user, 2026-12-14),
+%                            kept for reference: with it the Simscape generator runs are > 20x slower
 %     diode.sldd             diode.Vf, diode.R_on
 %     igbt.sldd              igbt.R_on
 %     mosfet.sldd            mosfet.R_ds, .Vth, .G_off, .body_Vf, .body_R_on
@@ -56,14 +58,14 @@ function build_component_dictionaries(options)
         options.Force (1,1) logical = false
     end
 
-    % Units: L [H], R [Ohm] series resistance, C [F], Vf [V] forward voltage,
+    % Units: L [H], R [Ohm] series resistance, C [F], ESR [Ohm] capacitor series resistance, Vf [V] forward voltage,
     % R_on / R_ds [Ohm] on-resistance, Vth [V] gate threshold, G_off [S] off conductance,
     % body_Vf [V] / body_R_on [Ohm] MOSFET body diode, t_delay [s] gate-driver propagation delay.
     % Tolerances not given here are 0 (with_tol).
     comps = {
         "inductor_80uH",    "inductor",  with_tol(struct('L', 80e-6, 'R', 0.1))
         "inductor_IT80_75", "inductor",  estimate_inductor_IT80_75()
-        "capacitor",        "capacitor", with_tol(struct('C', 12e-3))
+        "capacitor",        "capacitor", with_tol(struct('C', 12e-3, 'ESR', 0, 'ESR_nominal', 21e-3))
         "diode",            "diode",     with_tol(struct('Vf', 0.8, 'R_on', 1e-4))
         "igbt",             "igbt",      with_tol(struct('R_on', 1e-4))
         "mosfet",           "mosfet",    with_tol(struct('R_ds', 1e-4, 'Vth', 6, 'G_off', 1e-9, ...

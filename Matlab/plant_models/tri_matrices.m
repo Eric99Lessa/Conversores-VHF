@@ -1,6 +1,7 @@
 function [A, B] = tri_matrices(tp, d, mode, g)
 %TRI_MATRICES Averaged model of the triangle plant: dx/dt = A x + B [V_src; VD; I_load].
-%   [A, B] = TRI_MATRICES(tp, d, mode, g), x = [z_1..z_n; V_load], z = i_dir*IL. Per phase k, from
+%   [A, B] = TRI_MATRICES(tp, d, mode, g), x = [z_1..z_n; v_C], z = i_dir*IL, v_C the load-side
+%   capacitor's own mean voltage (the bus: v_C + ESR*i_C, tri_step). Per phase k, from
 %   its last duty latch: d(k), mode(k) (1 CCM, 2 DCM) and g(k) = 2 v_off/(kappa v_on d T) [1/s] (DCM, held).
 %   CCM (the order-0 GSSAM): L dz/dt = (pL + d qL) w, w = [z, V_load, V_src, VD]; the phase gives
 %   (pC + d qC) z to the load-side capacitor.
@@ -34,5 +35,16 @@ function [A, B] = tri_matrices(tp, d, mode, g)
             B(k, 1:2) = (pL(3:4) + dk*qL(3:4))/L;
             A(n + 1, k) = (tp.pC + dk*tp.qC)/C;
         end
+    end
+    % the capacitor's ESR: the last state is v_C, the bus mean g*(v_C + ESR*(i_in - I_load)) (gssam_esr), the
+    % inductors' mean of cv_i(t)*cc_j(t) from the pulses' exact overlaps (esr_products, order 0: with d_i*d_j
+    % instead, the boost's mean bus voltage was 44 mV off). DCM phases are taken as on / off over d / 1 - d,
+    % and the V-dependent part of their i_in (qC c_on v_on) is left out of the bus algebra: small terms
+    if tp.ESR > 0
+        cvp = [tp.pL(2) + tp.qL(2), tp.pL(2)];  ccp = [tp.pC + tp.qC, tp.pC];
+        t_on = tp.t0(:);
+        Pr = esr_products([t_on, t_on + d(:)*tp.T], [d(:), 1 - d(:)]*tp.T, repmat(cvp, n, 1), ...
+                          repmat(ccp, n, 1), 2*ones(n, 1), 0, tp.T);
+        [A, B] = gssam_esr(A, B, n, 1, C, tp.R_load, tp.ESR, Pr, L);
     end
 end

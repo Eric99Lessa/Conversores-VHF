@@ -274,7 +274,7 @@ function res = simulate_converter(p, options)
         t_delay = t_delay + p.t_dead_shift;
     end
     gssam_p = struct('order', order, ...
-                     'L', p.L, 'C', load_capacitance(p), 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', t_delay, ...
+                     'L', p.L, 'C', load_capacitance(p), 'ESR', p.ESR, 'R_L', [p.R_L, p.R_closed, p.R_open], 'R_load', p.R_load, 'T', p.T, 't_delay', t_delay, ...
                      'n', n_states, 'n_basis', n_basis, 'n_phases', p.n_phases);
     gssam_p.h = p.T/p.expint_spp;                  % exact step (Exact step choice)
     gssam_p.T_phase = p.T/p.n_phases;              % per-phase duty latch and matrix update
@@ -497,6 +497,23 @@ function res = simulate_converter(p, options)
     else
         if isfield(p, 'sw_rel_tol')                   % runs saved before: the model's own RelTol 1e-4
             simIn = simIn.setModelParameter("RelTol", num2str(p.sw_rel_tol), "AbsTol", num2str(p.sw_abs_tol));
+        end
+        if isfield(p, 'sw_log_spp')                   % denser log (#4): the solver's interpolation on a T/sw_log_spp
+            t_change = [];                             %   grid inside the comparison windows (gssam_windows.log,
+            if ctrl.mode ~= 0                          %   as the GSSAM's y_win); the whole run on that grid
+                t_change = ctrl.IL_ref_profile.t(2);   %   ran out of memory in the long source runs
+            elseif isfield(p, 'duty_profile') && numel(p.duty_profile.t) > 1
+                t_change = p.duty_profile.t(2);
+            end
+            wl = gssam_windows(p, t_change).log;
+            t_start = (plant == "SPS")*p.T_ctrl;       % the run's start (SPS: T_ctrl, below)
+            dt = p.T/p.sw_log_spp;
+            t_out = [];
+            for k = 1:size(wl, 1)
+                t_out = [t_out, max(wl(k, 1), t_start):dt:min(wl(k, 2), p.t_end)]; %#ok<AGROW>
+            end
+            simIn = simIn.setModelParameter("OutputOption", "AdditionalOutputTimes", ...
+                "OutputTimes", mat2str(unique(t_out), 17));
         end
         if plant == "SPS"
             % SPS: its switch logic places an event at the start (the initial currents move to the
@@ -984,7 +1001,8 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
 %
 %   with the input the model assumes over the step, u(t_k + s) = u_k + (s/h)*du_k:
 %   the same Van Loan formula as the model's step, at tau instead of h
-%   (A, B = gssam_matrices(d_k)). Then y = C(t)*x as in the block "GSSAM outputs".
+%   (A, B = gssam_matrices(d_k)). Then y = C(t)*x as in the block "GSSAM outputs" (the bus voltage
+%   with the ESR: gssam_bus).
 %   About pts_per_T points per PWM period. Returns win.t, win.IL, win.V_LV, win.V_HV.
 
     h = gssam_p.h;
@@ -1025,6 +1043,13 @@ function win = expint_dense_output(t_k, x_k, d_k, u_k, du_k, p, gssam_p, pts_per
     for i = 1:p.n_phases + 1
         y(:, i) = sum(X(:, (1:nb) + nb*(i - 1)).*basis, 2);
     end
+    if gssam_p.ESR > 0                              % bus voltage v_C + ESR*i_C, as the block (gssam_bus)
+        step = repelem((1:n_k).', n_sub);
+        I_load = u_k(step, 3) + repmat(tau(:)/h, n_k, 1).*du_k(step, 3);
+        for q = 1:numel(t)
+            y(q, end) = gssam_bus(t(q), reshape(X(q, :), nb, []), d_k(step(q), :), I_load(q), gssam_p);
+        end
+    end
     win.t = t;
     win.IL = y(:, 1:p.n_phases);
     win = bus_voltages(win, y(:, end), p, "");
@@ -1061,6 +1086,7 @@ function res = casadi_run(p, ctrl, circuits)
     N = round(p.t_end/Ts);
     t = (0:N).'*Ts;
     X = zeros(N + 1, numel(x));  X(1, :) = x.';
+    VB = zeros(N + 1, 1);  VB(1) = full(cp.v_bus(x(1:cp.i_sens(1) - 1), d_cmd_at(0)));   % load-side bus voltage
     Z = zeros(N, n + 2);                  % ADC samples [IL (measured direction), V_LV, V_HV]
     D = zeros(N, n);                      % duty of the main switch
     REF = zeros(N, size(ctrl.IL_ref_profile.v, 2));
@@ -1086,6 +1112,7 @@ function res = casadi_run(p, ctrl, circuits)
         r = cp.F('x0', x, 'p', cp.u_of(D_bot, D_top));
         x = full(r.xf);
         X(k + 1, :) = x.';
+        VB(k + 1) = full(cp.v_bus(x(1:cp.i_sens(1) - 1), cp.u_of(D_bot, D_top)));
         Z(k, :) = [IL_adc.', V.LV, V.HV];
         D(k, :) = (pwm_mode ~= 1)*D_bot.' + (pwm_mode == 1)*D_top.';   % switched IGBT: d_top in the buck
         REF(k, :) = ref;
@@ -1100,7 +1127,7 @@ function res = casadi_run(p, ctrl, circuits)
     res.ctrl = ctrl;
     res.t = t;
     res.IL = X(:, 1:n);
-    res = bus_voltages(res, X(:, n + 1), p, "");
+    res = bus_voltages(res, VB, p, "");
     if cp.src_state
         res.("V_" + cp.source_side) = X(:, n + 2);      % source bus: a state with a generator
     end
@@ -1173,10 +1200,14 @@ function plant = casadi_plant(mode, p, circuits, u0)
     n = p.n_phases;
     model_conv = mode.flow;
     [src, ld, src_circuit, load_circuit] = bus_sides(p);
-    X_dot = interleavedConverterModel(n, 0, model_conv, p.switch_mode, true);
+    % with the load-side capacitor's ESR: the last state is its own voltage, V_bus the bus voltage
+    [X_dot, Vb] = interleavedConverterModel(n, 0, model_conv, p.switch_mode, true, true);
+    [X_dot, Vb] = deal(subs(X_dot, sym('T'), p.T), subs(Vb, sym('T'), p.T));   % the pulses' overlaps
     X = sym('X', [n + 1, 1]);  d = sym('d', [n, 1]);
-    pars = [sym('L'), sym('R_L'), sym('VD'), sym("C_" + ld), sym("V_" + src), sym('R_load'), sym('I_load')];
+    pars = [sym('L'), sym('R_L'), sym('VD'), sym("C_" + ld), sym("V_" + src), sym('R_load'), sym('I_load'), ...
+            sym('R_ESR')];
     f_avg = matlabFunction(X_dot, 'Vars', [{X, d}, num2cell(pars)]);
+    v_avg = matlabFunction(Vb, 'Vars', [{X, d}, num2cell(pars)]);
     V_src = source_voltage(p);
 
     ac = ac_source_values(p);
@@ -1195,15 +1226,21 @@ function plant = casadi_plant(mode, p, circuits, u0)
     I_load = 0;
     if zip_on
         g0 = Function('g0', {xp(1:n + 1), u}, {f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, ...
-                      load_capacitance(p), V_src, p.R_load, 0)});
+                      load_capacitance(p), V_src, p.R_load, 0, p.ESR)});
         rf0 = rootfinder('rf0', 'newton', struct('x', xp(1:n + 1), 'p', u, 'g', g0(xp(1:n + 1), u)));
         x_res = steady_state(rf0, u0(:), n, V_src, mode, []);
         % the model without the resistor (an infinite R_load gives Inf/Inf in the generated code)
-        X_dot_i = interleavedConverterModel(n, 0, model_conv, p.switch_mode, false);
+        [X_dot_i, Vb_i] = interleavedConverterModel(n, 0, model_conv, p.switch_mode, false, true);
+        [X_dot_i, Vb_i] = deal(subs(X_dot_i, sym('T'), p.T), subs(Vb_i, sym('T'), p.T));
         pars_i = pars(pars ~= sym('R_load'));
         f_i = matlabFunction(X_dot_i, 'Vars', [{X, d}, num2cell(pars_i)]);
-        f_avg = @(x_, u_, L_, R_L_, VD_, C_, V_, R_, I_) f_i(x_, u_, L_, R_L_, VD_, C_, V_, I_);
-        I_load = zip_current(V_load, zip_load_values(p, x_res(n + 1)));
+        v_i = matlabFunction(Vb_i, 'Vars', [{X, d}, num2cell(pars_i)]);
+        f_avg = @(x_, u_, L_, R_L_, VD_, C_, V_, R_, I_, E_) f_i(x_, u_, L_, R_L_, VD_, C_, V_, I_, E_);
+        v_avg = @(x_, u_, L_, R_L_, VD_, C_, V_, R_, I_, E_) v_i(x_, u_, L_, R_L_, VD_, C_, V_, I_, E_);
+        zp = zip_load_values(p, x_res(n + 1));
+        I_load_of = @(V) zip_current(V, zp);
+    else
+        I_load_of = @(V) I_load;
     end
 
     % Source: constant, or 3-phase source + rectifier (states V_src and, with inductance, I_g)
@@ -1242,12 +1279,24 @@ function plant = casadi_plant(mode, p, circuits, u0)
             ode_src = [ode_src; if_else((I_g > 0) | (rhs > 0), rhs/(2*ac.L), 0)];
         end
     end
-    ode_p = [f_avg(xp(1:n + 1), u, p.L, p.R_L, p.VD, load_capacitance(p), V_s, R_load, I_load); ode_src];
+    % The capacitor's ESR: xp(n + 1) is v_C, V_bus the bus voltage (interleavedConverterModel). A ZIP
+    % load's current depends on V_bus, itself on that current: two fixed-point passes (weight ESR*dI/dV)
+    C_l = load_capacitance(p);
+    at = @(fn, I) fn(xp(1:n + 1), u, p.L, p.R_L, p.VD, C_l, V_s, R_load, I, p.ESR);
+    I_l = I_load_of(V_load);
+    if zip_on
+        for it = 1:2
+            I_l = I_load_of(at(v_avg, I_l));
+        end
+    end
+    V_bus = at(v_avg, I_l);
+    ode_p = [at(f_avg, I_l); ode_src];
 
     xs = SX.sym('xs', m);
     x = [xp; xs];
     wf = 2*pi*p.f_sensor;
-    ode = [ode_p; wf*(xp - xs)];
+    meas_p = [xp(1:n); V_bus; xp(n + 2:end)];     % the sensors see the bus voltage
+    ode = [ode_p; wf*(meas_p - xs)];
 
     plant.f = Function('f', {x, u}, {ode}, {'x', 'u'}, {'x_dot'});
     plant.F = integrator('F', 'cvodes', struct('x', x, 'p', u, 'ode', ode), 0, p.T_ctrl);
@@ -1261,6 +1310,7 @@ function plant = casadi_plant(mode, p, circuits, u0)
         end
     end
     plant.x0 = @(u0) steady_state(rf, u0(:), n, V_src, mode, extra);
+    plant.v_bus = Function('v_bus', {xp, u}, {V_bus});   % the load-side bus voltage (ESR)
     plant.n = n;
     plant.source_side = src;  plant.load_side = ld;  plant.V_src = V_src;
     plant.src_state = gen;

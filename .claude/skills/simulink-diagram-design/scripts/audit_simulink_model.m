@@ -381,7 +381,8 @@ for mp = simIn.ModelParameters
     if strcmp(mp.Name, 'StartTime'), stopTime = char(string(mp.Value)); end
 end
 simIn = simIn.setModelParameter('StopTime', stopTime, 'AlgebraicLoopMsg', 'error', ...
-    'ArtificialAlgebraicLoopMsg', 'error');
+    'ArtificialAlgebraicLoopMsg', 'error', ...
+    'OutputOption', 'RefineOutputTimes');   % extra output times would fall outside the zero-length run
 msg = "";
 try
     out = sim(simIn);

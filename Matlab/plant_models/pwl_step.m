@@ -18,7 +18,7 @@ function [s, Y] = pwl_step(s, t, D_bot, D_top, pwl_p)
 %   current's sign conducts, and a current that reaches zero inside it stays there until the next
 %   turn-on or until the high diode is forward-biased (V_LV > V_HV + VD, checked at each event and
 %   sample: the onset is late by at most T_sensor). Bus voltages: the source one is s.V_src (pwl_state: leg.V_src; the block sets it from
-%   its input every call), the load one the state (resistor
+%   its input every call), the load one v_C (the state) + ESR*i_C (dcm_bus; s.V_bus at the last sample) (resistor
 %   leg.R_load, plus the current s.I_load: pwl_state: leg.I_load0; the block sets it every call with
 %   leg.current_load). Validated against Simscape in the DCM study (Matlab/dcm/docs).
 
@@ -76,6 +76,8 @@ function s = advance(s, t1, d, leg)
         end
         s.z = z1;
         s.t = t_next;
+        [Kv, kv] = dcm_bus(leg.IC(st), leg);           % bus voltage at the event (the diode test)
+        s.V_bus = Kv*s.z(1:n + 1) + kv*s.I_load;
         for k = 1:n                                     % periods starting now
             if abs(s.t - s.next_start(k)) < tol
                 [t0, gate, ng] = dcm_gates(leg, d(k));
@@ -97,12 +99,16 @@ end
 function [y, s] = meas(s, leg)
     n = leg.n_phases;
     IL = s.z(1:n);
-    V_load = s.z(n + 1);
     on_hv = zeros(n, 1);
+    ic = zeros(n, 1);
     for k = 1:n
         [c, s] = conduction(s, k, leg);
         on_hv(k) = leg.on_hv(c);
+        ic(k) = leg.IC(c);
     end
+    [Kv, kv] = dcm_bus(ic, leg);
+    V_load = Kv*s.z(1:n + 1) + kv*s.I_load;     % bus voltage (ESR)
+    s.V_bus = V_load;
     I_load = V_load/leg.R_load + s.I_load;
     if leg.src_lv
         V_LV = s.V_src;  V_HV = V_load;  I_LV = -sum(IL);  I_HV = I_load;
@@ -124,8 +130,7 @@ function g = gate_of(s, k, tt)
 end
 
 function [c, s] = conduction(s, k, leg)
-    n = leg.n_phases;
-    V_load = s.z(n + 1);
+    V_load = s.V_bus;                                   % the bus voltage at the last event / sample
     if leg.src_lv, V_LV = s.V_src; V_HV = V_load; else, V_LV = V_load; V_HV = s.V_src; end
     g = gate_of(s, k, s.t + 1e-12*leg.T);
     i = s.z(k);
@@ -155,18 +160,23 @@ function [c, s] = conduction(s, k, leg)
 end
 
 function A = interval_matrix(st, V_src, I_load, leg)
+    % z = [i_1..i_n; v_C; 1]; the inductors see the bus voltage V_load = Kv*[i; v_C] + kv*I_load
+    % (dcm_bus: the capacitor's ESR), the capacitor gets i_C = (V_load - v_C)/ESR
     n = leg.n_phases;
     A = zeros(n + 2);
     iv = n + 1;
+    ic = leg.IC(st);
+    [Kv, kv] = dcm_bus(ic, leg);
+    g = 1/(1 + leg.ESR/leg.R_load);
     for k = 1:n
         r = leg.VL(st(k), :);
         A(k, k) = r(1)/leg.L;
-        A(k, iv) = r(2)/leg.L;
-        A(k, n + 2) = (r(3)*V_src + r(4)*leg.VD)/leg.L;
-        A(iv, k) = leg.IC(st(k))/leg.C;
+        A(k, 1:iv) = A(k, 1:iv) + r(2)/leg.L*Kv;
+        A(k, n + 2) = (r(3)*V_src + r(4)*leg.VD + r(2)*kv*I_load)/leg.L;
+        A(iv, k) = g*ic(k)/leg.C;
     end
-    A(iv, iv) = -1/(leg.R_load*leg.C);
-    A(iv, n + 2) = -I_load/leg.C;           % current load (0 with the resistor alone)
+    A(iv, iv) = -g/(leg.R_load*leg.C);
+    A(iv, n + 2) = -g*I_load/leg.C;         % current load (0 with the resistor alone)
 end
 
 function tau = crossing_time(A, z0, zk_end, h, k)

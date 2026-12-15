@@ -243,9 +243,66 @@ User's idea: order-0 GSSAM + the ripple as triangles in C(t). Details and table:
   from order 9, the Simscape - SPS floor. Order studies recompared on their saved runs (results/order_*_20261214_1432*, figures
   regenerated); the DCM and Triangle pages' tables converted from the saved % (exact: % x Simscape's final p-p / 100).
 
+**Correction (2026-12-14 evening, after #4's fix):** the shared 1-1.5 uV was Simscape's sparse log, not its solver. With the
+T/120 grid in the windows and each plant read at its own instants (results/plants_20261214_184903), the step V ripple error,
+buck 1 Ohm: SPS 0.013 uV, PWL 0.001 uV, GSSAM / GSSAM_expint 12 0.26 uV, GSSAM_DCM 0.22 uV, Triangle 1.26 uV (Bidir. HV 1 Ohm
+the same); boost 1 Ohm: SPS 0.05, PWL 0.006, Triangle 25, GSSAM_expint 54, GSSAM_DCM 62 uV (of 3.8 mV). The earlier check "on
+Simscape's own solver instants the same numbers" compared on the same sparse points, so it could not see it. The -930 uV
+curvature term is still there, the same for every model; what is left is the models' own error.
+
 #13 no longer reproduces: order 3, ode45 against the exact step, V ripple error final window buck 1 Ohm 7.45 / 7.46 %, boost
 1 Ohm 13.65 / 13.61 %, IL 2.17 / 2.17 %; ode45 at RelTol 1e-6 and 1e-8 equal to 4 digits (2.4 / 2.8 s against 0.44 s). The
 2026-12-02 gap (10.1 against 7.7 %) came from the metric of then (operator and windows changed since).
+
+### #4 (2026-12-14, user asked)
+
+The final-window V_LV ripple floor of the GSSAM in the buck (1.04-1.09 % from order 12 to 45, 0.6 uV of 57 uV) is the
+reference's sampling, not the model (buck 1 Ohm, GSSAM_expint order 12; figure
+`Matlab/plant_models/results/ripple_step_20261214/ripple_floor_buck_R1.png`):
+- Not truncation: order 45 0.595 uV against 0.625 uV; the error's spectrum peaks at 60 kHz (3 f_sw, the ripple itself), the
+  GSSAM ripple 1.73 % larger than Simscape's there (phase 0.16 deg); Sigma i_L agrees to 0.02 %.
+- The parameters agree: C_LV 12 mF in both, ESR [0 0] in Simscape, SPS a pure C.
+- Simscape logs V_LV at its solver steps: 166 samples in 2 periods, up to 1.67 us apart; linear interpolation between them
+  cuts the peaks of the parabolic ripple. The GSSAM resampled at Simscape's instants: 60 kHz amplitude -1.67 % (now +0.04 %
+  from Simscape), ripple error 1.09 % -> 0.33 % (0.19 uV), about the initial window's floor. SPS (238 samples) agrees with
+  Simscape for the same reason.
+- Fixed (user, 2026-12-14: both): Simscape / SPS log on a T/120 grid besides their solver steps (`p.sw_log_spp`,
+  `OutputOption` AdditionalOutputTimes: same solver steps, execution unchanged; Refine 2 was 10x slower), inside the
+  comparison windows only (`gssam_windows(...).log`: over the whole 0.71 s generator run the grid was 1.7 M points and
+  MATLAB was killed out of memory, 3.5 GB; the plant and DCM studies' references, run before, keep the whole-run grid:
+  same ripple numbers, the DC means from a few more points), and
+  `compare_models` reads both sides' ripple at the plant's own logged instants, each instant weighted by the time it stands
+  for (`common_instant_error`). Reading the plant at Simscape's instants instead was tried first: with the ESR the bus
+  voltage jumps at the edges, and GSSAM_expint (402 points / period, denser than Simscape's 171) was read inside its own
+  interpolated edges (boost V ripple error 3.8 % -> 0.03 % with the plant's instants). Every V ripple number moves.
+  #53 (PWL's T/30 samples) is the same mechanism on the plant's side.
+
+### Capacitor ESR 21 mOhm (2026-12-14, user measured)
+**Set back to 0 in the models (user, same day): `capacitor.ESR` = 0, `capacitor.ESR_nominal` = 21 mOhm kept.** With it the
+Simscape boost generator run (0.71 s, before: 2.67 M solver points, 754 s) went > 20x slower (20 ms not done in 6 min) and
+MATLAB was killed out of memory twice: the LV bus, fed by the diode bridge, then jumps 21 mOhm x the phase current (~0.5 V)
+at every PWM edge. The plant code below stays (with ESR = 0 it is the old model: `gssam_esr` returns A, B unchanged,
+`gssam_bus` v_C); the side circuits' C_src back to r = 1e-6. The plant and DCM studies were rerun with the ESR at
+15:51-16:46 (results plants_20261214_155140, dcm_20261214_162125: not used, superseded by the rerun with ESR = 0).
+
+21 mOhm per bus (the 12 mF bank of each bus, LV and HV: `capacitor.sldd`, `p.ESR`), in every plant (user). With it the bus
+voltage ripple is mostly ESR x ripple current: buck 1 Ohm V_LV 57 uV -> 7.0 mV p-p, boost 1 Ohm V_HV 3.8 mV -> 0.48 V.
+- Simscape: `half_bridge_3ph` mask ESR; SPS: `half_bridge_3ph_sps` new mask parameter ESR (RC branches); the side
+  circuits' C_src (GSSAM / Sampled inputs) r = ESR (was 1e-6).
+- Averaged plants: the last state stays v_C; the bus voltage V = g (v_C + ESR (sum_i ic_i z_i - I_load)), g = 1/(1 +
+  ESR/R_load) (`gssam_esr`, `gssam_bus`, `dcm_bus`). The inductors then see products of two phases' switching functions:
+  taken exactly (`esr_products`: Fourier coefficients of the overlap pulse), not as the product of the two truncated series,
+  which loses the product's mean (boost 1 Ohm: 6 mV of mean V_HV error at order 12, 44 mV in the Triangle / order 0).
+- References: `interleavedConverterModel(..., ESR_on=true)` derives the same from the time-domain circuit (V solved with
+  R_ESR, u_i^2 = u_i, u_i u_j = overlap pulse; placeholders during the projection), `build_symbolic_gssam` writes
+  `gssam_ss(..., R_ESR)` (folder `*_esr`); `test_gssam_matrices` checks against them with the 21 mOhm (user: remake the
+  references with the right value, not ESR = 0). CasADi uses the order-0 model with the ESR.
+- Approximations: GSSAM_DCM's output uses the CCM pulse for ic; its DCM predictor V_load uses the v_C mean; the Triangle in
+  DCM takes the phases as on / off over d / 1 - d for the ESR products and leaves the V-dependent part of i_in out of the bus
+  algebra; the GSSAM coupling (circuits) uses I_load averaged over the last step; the CasADi generator's source-side ESR is
+  left out; the Controller's models (control_task, observers) keep a pure C.
+- First checks, buck / boost 1 Ohm step (final window, against the new Simscape): PWL V ripple 6e-6 % / 7e-5 %;
+  GSSAM_expint order 12 2.1 % / 0.03 % (buck: the summed triangles keep harmonics 3, 6, 9, 12 only; Triangle 0.14 %).
 
 ## Telemetry rate budget (estimate, 2026-12-10)
 Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
@@ -575,6 +632,8 @@ compare_models fix (the run started with the interpolating version); timings unt
   model without intervals); not investigated.
 - Triangle with the resistor load: boost V ripple error at the end 3.8 % (PWL 3.8 %, GSSAM 12 2.1 %); with the measured
   load current (earlier run) it was 0.10 %. Cause not checked.
+  Resolved by #4 (2026-12-14 evening): it was the comparison's interpolation; read at each plant's instants the boost's is
+  Triangle 0.021 %, PWL 0.0006 %, GSSAM_expint 12 2.1 % (plants_20261214_184903).
 
 ## Untested changes
 

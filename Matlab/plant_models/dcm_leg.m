@@ -5,7 +5,8 @@ function leg = dcm_leg(p)
 %   of its conduction states, over the physical phase current i = IL (from LV to the switch node),
 %   the load-side bus voltage V_load, the source voltage V_src and the diode drop VD:
 %       L di/dt   = leg.VL(s, :) * [i; V_load; V_src; VD]
-%       C dV_load/dt gets leg.IC(s) * i from the phase (plus -V_load/R_load, once)
+%       C dv_C/dt gets leg.IC(s) * i from the phase (plus -V_load/R_load, once); the bus voltage
+%       V_load = v_C + leg.ESR * i_C (dcm_bus), v_C the capacitor's own voltage (the state)
 %   s = leg.LOW_POS, LOW_NEG, HIGH_POS, HIGH_NEG, IDLE:
 %     LOW_*   switch node on the low device: the low IGBT (i > 0) or the low diode (i < 0)
 %     HIGH_*  switch node on the high device: the high diode (i > 0) or the high IGBT (i < 0)
@@ -51,6 +52,7 @@ function leg = dcm_leg(p)
     leg.IC = IC;
     leg.on_hv = b(:);
     leg.C = load_capacitance(p);
+    leg.ESR = p.ESR;                        % in series with C: V_load = v_C + ESR*i_C (dcm_bus)
     leg.T = p.T;
     leg.L = p.L;
     leg.R_load = p.R_load;

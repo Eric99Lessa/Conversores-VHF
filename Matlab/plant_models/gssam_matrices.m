@@ -5,7 +5,8 @@ function [A, B] = gssam_matrices(d, order, p)
 %       x_dot = A*x + B*[V_src; VD; I_load]
 %   with x the Fourier coefficients [DC, cos(w t), sin(w t), ..., cos(N w t),
 %   sin(N w t)] of each inductor current, as i_dir*IL (IL from LV to the switch node), and then
-%   of the load-side bus voltage (N = order). One half-bridge leg model for every case, described
+%   of the load-side capacitor's own voltage v_C (N = order); with p.ESR the bus voltage is
+%   v_C + ESR*i_C (gssam_esr, gssam_bus), without it v_C. One half-bridge leg model for every case, described
 %   by gssam_leg(p): the source side (V_src = V_LV and state V_HV, or the reverse), the current
 %   direction i_dir (which diode conducts) and the IGBT that u drives (u_low).
 %   Uses p.n_phases, p.L, p.R_L, p.R_load, p.T and, from p of converter_params, gssam_leg(p) and
@@ -49,6 +50,8 @@ function [A, B] = gssam_matrices(d, order, p)
         leg = p;
         C = p.C;
     end
+    esr = 0;                                       % the load-side capacitor's ESR (gssam_esr)
+    if isfield(p, 'ESR'), esr = p.ESR; end
     n = n_eq*nh;
     w = 2*pi/p.T;
     m = (-N:N).';                  % harmonic index of each complex coefficient
@@ -137,6 +140,14 @@ function [A, B] = gssam_matrices(d, order, p)
 
     if max(abs(imag([A(:); B(:)]))) > 1e-9*max(1, max(abs([A(:); B(:)])))
         error("gssam_matrices:complex", "Real-basis matrices have an imaginary part.");
+    end
+    A = real(A);  B = real(B);
+    if esr > 0                                     % the bus block is v_C (gssam_esr, esr_products)
+        t_on = ((0:nph - 1).'*p.T/nph + t_delay);   % per phase: u = 1 on [t_i, t_i + d T), 0 after
+        Pr = esr_products([t_on, t_on + d(:)*p.T], [d(:), 1 - d(:)]*p.T, ...
+                          repmat([VL(2, 2), VL(1, 2)], nph, 1), repmat([IC(2), IC(1)], nph, 1), ...
+                          2*ones(nph, 1), N, p.T);
+        [A, B] = gssam_esr(A, B, nph, nh, C, p.R_load, esr, Pr, p.L);
     end
     A = real(A);
     B = real(B);

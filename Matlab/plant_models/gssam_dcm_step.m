@@ -84,6 +84,16 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
             end
             in = (1:8) <= ivq.n(k);
             pk = [ivq.n(k), ivq.s(k, :).*in, ivq.t0(k, :).*in, ivq.dt(k, :).*in];
+            st.esr_t0(k, :) = ivq.t0(k, :);             % phase k's intervals for the ESR coupling
+            st.esr_dt(k, :) = ivq.dt(k, :).*in;
+            for i = 1:8
+                if in(i)
+                    st.esr_cv(k, i) = leg.VL(ivq.s(k, i), 2);
+                    st.esr_cc(k, i) = leg.IC(ivq.s(k, i));
+                else
+                    st.esr_cv(k, i) = 0;  st.esr_cc(k, i) = 0;
+                end
+            end
             o = (k - 1)*25;
             if j == 0 || ~isequal(st.key(o + (1:25)), pk)
                 st.key(o + (1:25)) = pk;
@@ -94,6 +104,12 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
                 st.A(rV, r) = leg.i_dir*AVi;
                 st.B(r, 1:2) = leg.i_dir*Bi;
             end
+        end
+        if leg.ESR > 0                                  % the capacitor's ESR (gssam_esr, esr_products)
+            Pr = esr_products(st.esr_t0, st.esr_dt, st.esr_cv, st.esr_cc, st.ivs.n, N, T);
+            [st.Ae, st.Be] = gssam_esr(st.A, st.B, nph, nh, leg.C, leg.R_load, leg.ESR, Pr, leg.L);
+        else
+            st.Ae = st.A;  st.Be = st.B;
         end
 
         st.n_steps = st.n_steps + 1;
@@ -114,8 +130,8 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
             end
             if seen                                     % second time: build and cache its propagator
                 M = zeros(n + 3);
-                M(1:n, 1:n) = st.A*Ts;
-                M(1:n, n + 1:n + 3) = st.B*Ts;
+                M(1:n, 1:n) = st.Ae*Ts;
+                M(1:n, n + 1:n + 3) = st.Be*Ts;
                 E = expm(M);
                 c = st.next;
                 st.keys(c, :) = st.key;
@@ -129,7 +145,7 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
                 st.seen(i, :) = st.key;
                 st.n_seen = max(st.n_seen, i);
                 st.seen_next = mod(i, size(st.seen, 1)) + 1;
-                st.nrm = norm(st.A, 1)*Ts;
+                st.nrm = norm(st.Ae, 1)*Ts;
                 st.n_taylor = st.n_taylor + 1;
             end
         end
@@ -138,7 +154,7 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
     if st.c > 0
         x_next = st.Phi(:, :, st.c)*x + st.G(:, :, st.c)*u;
     else
-        x_next = expmv_taylor(st.A, st.B*u, x, Ts, st.nrm);
+        x_next = expmv_taylor(st.Ae, st.Be*u, x, Ts, st.nrm);
     end
 end
 
@@ -216,6 +232,12 @@ function st = gssam_dcm_state(gssam_p)
     st.c = 0;                           % cache slot in use (0: Taylor with A, B below)
     st.A = zeros(n, n);
     st.B = zeros(n, 3);
+    st.Ae = zeros(n, n);                % A, B with the capacitor's ESR (gssam_esr): the ones stepped
+    st.Be = zeros(n, 3);
+    st.esr_t0 = zeros(nph, 8);          % every phase's intervals (absolute start, length) and their
+    st.esr_dt = zeros(nph, 8);          %   coefficients of V in the inductor (VL(:, 2)) and of the
+    st.esr_cv = zeros(nph, 8);          %   current in the bus capacitor (IC): esr_products
+    st.esr_cc = zeros(nph, 8);
     st.nrm = 0;                         % ||A Ts||_1
     st.n_steps = 0;                     % sets of intervals
     st.n_built = 0;                     % ... whose propagator was built and cached (expm)

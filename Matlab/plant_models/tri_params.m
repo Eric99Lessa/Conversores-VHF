@@ -11,7 +11,7 @@ function tp = tri_params(p, t_delay)
     lg = gssam_leg(p);
     leg = tri_leg(p);
     tp.n_phases = p.n_phases;
-    tp.T = p.T;  tp.L = p.L;  tp.C = load_capacitance(p);
+    tp.T = p.T;  tp.L = p.L;  tp.C = load_capacitance(p);  tp.ESR = p.ESR;
     tp.pL = leg.pL;  tp.qL = leg.qL;  tp.pC = leg.pC;  tp.qC = leg.qC;
     tp.t0 = (0:p.n_phases - 1).'*p.T/p.n_phases + t_delay;   % pulse start of each phase in its period
     tp.h = p.T/p.n_phases;                         % one phase latches its duty every h

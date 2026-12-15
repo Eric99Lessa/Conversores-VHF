@@ -175,6 +175,13 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 ## Simscape here
 
+- Bus capacitor ESR (`capacitor.ESR`, 0 in use; `capacitor.ESR_nominal` 21 mOhm): `half_bridge_3ph` mask ESR =
+  `capacitor.ESR*[1 1]`, the SPS instance's mask parameter `ESR` (RC branches); the side circuits' `C_src` keep r = 1e-6.
+  The averaged plants add it in code (`gssam_esr`, `gssam_bus`): the GSSAM outputs and the coupling block read `d` and
+  the load current (the previous GSSAM step's average) for it.
+- Simscape / SPS also log on a T/`p.sw_log_spp` grid (`OutputOption` AdditionalOutputTimes, set by
+  `simulate_converter`): the ripple comparison reads Simscape between those points.
+
 - Simscape plant: `ode23t` (the model's own solver), Simscape network on the global solver (local
   solver off). Don't change without saying so: it changes the results compared in the GSSAM study.
   `simulate_converter` sets the solver of the GSSAM runs (ode45, or fixed-step discrete with step `h`).

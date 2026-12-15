@@ -58,6 +58,9 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   studies call it directly, no own caches. `Refresh=true` after changing the Simscape / SPS variants inside the
   top model, `simulate_converter` or the Controller's open-loop path (not in the key).
 - Bus quantities by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`bus_sides`).
+- Bus capacitor ESR: `p.ESR` = `capacitor.ESR` = 0 in the models (user, 2026-12-14: with the datasheet's 21 mΩ the Simscape
+  generator runs were > 20x slower); `capacitor.ESR_nominal` = 21 mΩ kept. Every plant supports p.ESR > 0 (`gssam_esr`,
+  `esr_products`; `test_gssam_matrices` checks them at the nominal value).
 - Duty `p.d0` = the switched IGBT's: low IGBT in Boost and Bidirectional (d_top = 1 - d; the firmware's
   complementary duty_cmd is d_top, `control_task` converts), high IGBT in Buck. Tests are profiles:
   `p.duty_profile` (`duty_profiles`), `ctrl.IL_ref_profile` (`controller_settings(..., IL_ref=, t_ref=)`).

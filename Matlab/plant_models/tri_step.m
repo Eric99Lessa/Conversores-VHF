@@ -53,7 +53,7 @@ function [s, Y] = tri_step(s, t, D_bot, D_top, V_src, I_load, tp)
             [z_new, ~] = tri_ripple(tp, t, dk, mode, kappa, shk, x, u);
             x(k) = x(k) + z_old(k) - z_new(k);
             [~, v_new] = tri_ripple(tp, t, dk, mode, kappa, shk, x, u);
-            x(n + 1) = x(n + 1) + v_old - v_new;
+            x(n + 1) = x(n + 1) + (v_old - v_new)/(1 + tp.ESR/tp.R_load);   % v_C's ripple: g*v_r
         end
         s.x = x;  s.d = dk;  s.sh = shk;  s.mode = mode;  s.g(k) = gk;  s.kappa = kappa;
         s.t_latch = s.t_latch + tp.h;
@@ -64,9 +64,16 @@ function [s, Y] = tri_step(s, t, D_bot, D_top, V_src, I_load, tp)
         s = propagator(s, tp, tp.T_sensor);
     end
 
-    [z_r, v_r] = tri_ripple(tp, t, s.d, s.mode, s.kappa, s.sh, s.x, u);
+    % bus voltage with the capacitor's ESR: mean v_C + ESR*i_C (i_C = C dv_C/dt of the averaged model), the
+    % ripple shapes from that mean, the ripple g*(g*v_r + ESR*i_r) (v_r: the capacitor's, i_r its current's)
+    [A, B] = tri_matrices(tp, s.d, s.mode, s.g);
+    dx = A*s.x + B*u;
+    xb = s.x;
+    xb(n + 1) = s.x(n + 1) + tp.ESR*tp.C*dx(n + 1);
+    [z_r, v_r, i_r] = tri_ripple(tp, t, s.d, s.mode, s.kappa, s.sh, xb, u);
+    gb = 1/(1 + tp.ESR/tp.R_load);
     IL = tp.i_dir*(s.x(1:n) + z_r);
-    V_load = s.x(n + 1) + v_r;
+    V_load = xb(n + 1) + gb*(gb*v_r + tp.ESR*i_r);
     I_out = V_load/tp.R_load + u(3);
     if tp.src_lv
         Y = [IL; V_src; V_load; -sum(IL); I_out];
