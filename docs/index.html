@@ -503,19 +503,19 @@
         <tr><td><code>"SPS"</code></td><td><span lang="en">the same switching model with Specialized Power Systems blocks</span>
           <span lang="pt-BR">o mesmo modelo chaveado com blocos do Specialized Power Systems</span></td></tr>
         <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td><span lang="en">generalized state-space averaged model
-          (harmonics up to an order, ode45 or exact step T/3); the default, order per converter (21 boost, 39 buck, 33 bidirectional)</span><span lang="pt-BR">modelo médio
-          generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); o padrão, ordem por conversor (21 boost, 39 buck, 33 bidirecional)</span></td></tr>
+          (harmonics up to an order, ode45 or exact step T/3); order per converter (GSSAM_expint 21 boost, 39 buck, 33 bidirectional)</span><span lang="pt-BR">modelo médio
+          generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); ordem por conversor (GSSAM_expint 21 boost, 39 buck, 33 bidirecional)</span></td></tr>
         <tr><td><code>"PWL"</code></td><td><span lang="en">exact event-driven switched model: piecewise-linear circuit, zero-current (DCM)
-          and dead-time intervals, matrix exponentials between the events; Simscape's waveform at 1.2-1.7 times the default GSSAM's run time</span><span lang="pt-BR">modelo
+          and dead-time intervals, matrix exponentials between the events; Simscape's waveform, 45 times faster than Simscape: the default plant (since 2026-12-16)</span><span lang="pt-BR">modelo
           chaveado exato por eventos: circuito linear por partes, intervalos de corrente nula (DCM) e de tempo morto, exponenciais
-          de matriz entre os eventos; a forma de onda do Simscape em 1,2-1,7 vez o tempo de execução do GSSAM padrão</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
+          de matriz entre os eventos; a forma de onda do Simscape, 45 vezes mais rápido que o Simscape: a planta padrão (desde 16/12/2026)</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
         <tr><td><code>"GSSAM_DCM"</code></td><td><span lang="en">the GSSAM with one indicator function per conduction interval:
-          DCM and dead time, A rebuilt from the state every T/3 (1.4-12 times the default GSSAM's run time)</span><span lang="pt-BR">o GSSAM com uma função indicadora por
-          intervalo de condução: DCM e tempo morto, A reconstruída a partir do estado a cada T/3 (1,4-12 vezes o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
+          DCM and dead time, A rebuilt from the state every T/3 (5-62 s per 0.1 s, 20 times PWL's run time)</span><span lang="pt-BR">o GSSAM com uma função indicadora por
+          intervalo de condução: DCM e tempo morto, A reconstruída a partir do estado a cada T/3 (5-62 s por 0,1 s, 20 vezes o tempo de execução do PWL)</span> (<a href="../Matlab/plant_models/docs/dcm.html">DCM</a>)</td></tr>
         <tr><td><code>"Triangle"</code></td><td><span lang="en">the averaged model (4 states) with the period's piecewise-linear shapes in the
-          output map: CCM, DCM and dead time per edge, the fastest Simulink plant (0.8 times the default GSSAM's run time)</span><span lang="pt-BR">o modelo médio
+          output map: CCM, DCM and dead time per edge, the fastest Simulink plant (about PWL's run time, ~0.1 A error)</span><span lang="pt-BR">o modelo médio
           (4 estados) com as formas lineares por partes do período no mapa de saída: CCM, DCM e tempo morto por borda, a planta Simulink mais rápida
-          (0,8 vez o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/plant_models/docs/triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a>)</td></tr>
+          (cerca do tempo de execução do PWL, erro de ~0,1 A)</span> (<a href="../Matlab/plant_models/docs/triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a>)</td></tr>
         <tr><td><code>"CasADi"</code></td><td><span lang="en">the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink;
           the devices' drops, the dead time and IGBT delays as a duty correction (as the GSSAM)</span>
           <span lang="pt-BR">o controlador do firmware em um laço MATLAB sobre o modelo médio (CVODES), sem Simulink; as quedas dos

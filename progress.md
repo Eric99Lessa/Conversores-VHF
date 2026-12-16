@@ -842,3 +842,10 @@ appended at the end, oldest first.
   simulate_converter help, findings.
 - 2026-12-16: Plant study GSSAM (ode45) rows rerun at 6 / 12 / 15 (one run each, on battery) and merged; replotted; plants page
   tables and text updated: median 9.5 s (was 96 s), IL ripple 0.82 %, DC errors unchanged.
+- 2026-12-16: Plants page restructured around the three studies (user): overview table (question, plants in, conclusion, plants
+  out), study 1 results + "what it rules out", study 2 (orders of the three spectral plants, variac check), study 3 (source study
+  moved from dcm.html#pwl-sources, with its summary and idle figures), Choice (plant per use) and the open #79 (PWL faster and more
+  accurate than GSSAM_expint: default?). dcm.html keeps the method of the AC sources and links to the results.
+- 2026-12-16: PWL is the default plant (user, #79): simulate_converter Plant default "PWL" (boost 5 ms check: plant PWL, 0.04 s);
+  CLAUDE.md, skill, READMEs, project page, plants page (Choice callout), memory. Scripts pinning GSSAM_expint unchanged;
+  loaded_start now on PWL (findings, Untested changes).

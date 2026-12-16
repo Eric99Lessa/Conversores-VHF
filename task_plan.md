@@ -287,6 +287,9 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
   every T/3 in the ripple figure of #5, as linear interpolation between T/30 samples would give: likely, not checked.
   2026-12-14 evening, after #4: PWL's part was the comparison (now 1e-5 % IL, 0.001 % V, median). Left: GSSAM_DCM's
   0.32 % IL in CCM against GSSAM_expint's 0.26 % at the same order (V 1.2 % against 2.1 %)
+- [x] #79 (done 2026-12-16, user: PWL is the default plant of simulate_converter; scripts that pin GSSAM_expint keep it until their studies are rerun) Default plant: PWL is now faster than GSSAM_expint at its chosen orders (median 0.71 s against 1.2 s per 0.1 s) and more
+  accurate in every case (DCM included). Whether PWL should replace GSSAM_expint as the default is the user's decision (2026-12-16,
+  plants page *Choice*).
 - [ ] #78 GSSAM_DCM load-side V ripple error 30 % (boost) / 26 % (Bidirectional, source LV) at every order, against
   GSSAM_expint's 1.1 % and its own 1.1 % in the buck (order studies 2026-12-16, results/order_*_dcm_20261216_*). Guess, not
   checked: the 21 mOhm load-side ESR (in use since 2026-12-15) is missing from GSSAM_DCM's output voltage; in the boost the

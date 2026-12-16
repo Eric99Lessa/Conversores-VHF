@@ -1,7 +1,8 @@
 function res = simulate_converter(p, options)
 %SIMULATE_CONVERTER Simulate the converter, any plant: every converter simulation goes through here.
-%   res = SIMULATE_CONVERTER(p) runs the GSSAM of order gssam_order with the exact step (plant
-%   "GSSAM_expint", the fastest); Plant= chooses the Plant variant (workspace string plant):
+%   res = SIMULATE_CONVERTER(p) runs the exact switched model (plant "PWL", the default since 2026-12-16:
+%   faster than GSSAM_expint at its orders and accurate in DCM, plants page *Choice*, user); Plant=
+%   chooses the Plant variant (workspace string plant):
 %     "Simscape"      switching model, Simscape Electrical, on half_bridge_3ph (IGBT + antiparallel
 %                     diode legs): the hardware. Solver: the model's own (ode23t)
 %     "SPS"           the same power stage with Specialized Power Systems blocks (half_bridge_3ph_sps)
@@ -183,7 +184,7 @@ function res = simulate_converter(p, options)
 
     arguments
         p (1,1) struct
-        options.Plant (1,1) string = "GSSAM_expint"   % one of plant_names (checked below)
+        options.Plant (1,1) string = "PWL"   % one of plant_names (checked below); GSSAM_expint until 2026-12-16
         options.DCMPredictor (1,1) string {mustBeMember(options.DCMPredictor, ["ccm", "edge"])} = "edge"
         options.Order (1,1) double = NaN   % NaN: gssam_order (36 on 2026-12-15, 12 before, #3)
         options.Controller struct = struct([])

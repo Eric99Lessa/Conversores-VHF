@@ -33,7 +33,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
    p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
-   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order by default gssam_order(plant, p.converter), since 2026-12-16) | "GSSAM_DCM"
+   % other plants: Plant="SPS" | "PWL" (the default since 2026-12-16) | "Triangle" | "GSSAM" | "GSSAM_expint" (Order by default gssam_order(plant, p.converter), since 2026-12-16) | "GSSAM_DCM"
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```

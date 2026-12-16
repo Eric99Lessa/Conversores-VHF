@@ -701,6 +701,9 @@ compare_models fix (the run started with the interpolating version); timings unt
 
 ## Untested changes
 
+- 2026-12-16: PWL as `simulate_converter`'s default plant (#79). `converter_control/tools/loaded_start.m` calls it without
+  `Plant=`, so the AC-source loaded start (SourceOperatingPoint) now runs on PWL, not GSSAM_expint: not run. Check: one
+  `loaded_start` on the variac and the generator, compare its start voltage with the GSSAM_expint one (`Plant="GSSAM_expint"`).
 - plant_models reorganization (2026-12-14): superseded the same day by Phase 15 (the scripts replaced by
   `run_plant_study` / `run_order_study`, both run: *plant_models flattened*).
 - 2026-12-14 #62 Triangle dead time: tested 2026-12-14 (#62 section, untested-changes run). Still not run: the

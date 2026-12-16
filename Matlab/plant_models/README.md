@@ -64,7 +64,7 @@ The CasADi plant has no Simulink model: `simulate_converter`'s `casadi_run` inte
 2. Its functions here; a section in this README and its page in `docs/` (`../../docs/README.md`), linked from `docs/index.html`.
 3. `run_plant_study` runs it on every case with no change (options: `plant_runs`).
 
-## GSSAM (`GSSAM`, `GSSAM_expint`: the default plant)
+## GSSAM (`GSSAM`, `GSSAM_expint`; the default plant is PWL since 2026-12-16)
 
 Derives the GSSAM of the interleaved converter for several harmonic
 (approximation) orders and compares it with a switching Simscape simulation,

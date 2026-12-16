@@ -22,18 +22,18 @@
   <div class="wrap">
     <h1><span lang="en">Plant models: every plant, every case</span><span lang="pt-BR">Modelos da planta: toda planta, todo caso</span></h1>
     <p lang="en"><code>simulate_converter</code> runs the converter on eight plants, from the Simscape switching circuit to a 4-state averaged
-      model. This page compares them all on the same cases, accuracy against Simscape and run time, with one script,
-      <code>plant_models/run_plant_study.m</code>; each model's derivation and its own study are on its page (below). A plant added to
-      <code>simulink/plant_names.m</code> enters the study with no change to it.</p>
+      model. Three studies, one after the other, narrow them down to the plants worth using: <b>1</b> every plant against Simscape on the step
+      cases (accuracy and run time), <b>2</b> the order of the spectral plants, <b>3</b> the best plants with the generator, the variac and a ZIP
+      load. Each study ends with what it rules out; the choice is at the end. Each model's derivation is on its own page (below).</p>
     <p lang="pt-BR">O <code>simulate_converter</code> roda o conversor em oito plantas, do circuito chaveado do Simscape a um modelo médio de 4
-      estados. Esta página compara todas nos mesmos casos, precisão contra o Simscape e tempo de execução, com um script,
-      <code>plant_models/run_plant_study.m</code>; a dedução de cada modelo e o seu próprio estudo estão na sua página (abaixo). Uma planta
-      adicionada ao <code>simulink/plant_names.m</code> entra no estudo sem mudança nele.</p>
+      estados. Três estudos, um depois do outro, reduzem essas plantas às que valem a pena usar: <b>1</b> toda planta contra o Simscape nos casos
+      de degrau (precisão e tempo), <b>2</b> a ordem das plantas espectrais, <b>3</b> as melhores plantas com o gerador, o variac e uma carga ZIP.
+      Cada estudo termina com o que ele descarta; a escolha está no final. A dedução de cada modelo está na sua própria página (abaixo).</p>
     <div class="stats">
-      <div><b>7 × 9</b><span lang="en">plants × cases against Simscape, 63 runs, none failed</span><span lang="pt-BR">plantas × casos contra o Simscape, 63 simulações, nenhuma falhou</span></div>
-      <div><b>0.21 s</b><span lang="en">Triangle, median per 0.1 s: the fastest Simulink plant, 96× Simscape (PWL 0.40 s, GSSAM_expint 0.48 s)</span><span lang="pt-BR">Triangular, mediana por 0,1 s: a planta Simulink mais rápida, 96× o Simscape (PWL 0,40 s, GSSAM_expint 0,48 s)</span></div>
-      <div><b>≤ 0.7 mA</b><span lang="en">PWL: period-mean current error after the step, every case (Triangle ≤ 27 mA, GSSAM_DCM ≤ 1.06 A)</span><span lang="pt-BR">PWL: erro da corrente média após o degrau, todo caso (Triangular ≤ 27 mA, GSSAM_DCM ≤ 1,06 A)</span></div>
-      <div><b>4.7 A</b><span lang="en">GSSAM_expint's worst DC error (boost 5 Ω in DCM): no zero-current intervals by design</span><span lang="pt-BR">pior erro CC do GSSAM_expint (boost 5 Ω em DCM): sem intervalos de corrente zero por projeto</span></div>
+      <div><b>8 → 2</b><span lang="en">plants → the ones the source study keeps: PWL (accurate) and the Triangle (fastest)</span><span lang="pt-BR">plantas → as que o estudo de fontes mantém: PWL (precisa) e Triangular (mais rápida)</span></div>
+      <div><b>≤ 1 mA</b><span lang="en">PWL: period-mean current error after the step, every case, 45× faster than Simscape</span><span lang="pt-BR">PWL: erro da corrente média após o degrau, todo caso, 45× mais rápida que o Simscape</span></div>
+      <div><b>5–25 mA</b><span lang="en">PWL with the DC source, the generator, the variac and the ZIP load (Triangle 44–116 mA)</span><span lang="pt-BR">PWL com a fonte CC, o gerador, o variac e a carga ZIP (Triangular 44–116 mA)</span></div>
+      <div><b>4.0 A</b><span lang="en">GSSAM_expint's worst DC error (boost 5 Ω in DCM): no zero-current intervals, at any order</span><span lang="pt-BR">pior erro CC do GSSAM_expint (boost 5 Ω em DCM): sem intervalos de corrente zero, em qualquer ordem</span></div>
     </div>
   </div>
 </header>
@@ -43,14 +43,18 @@
 <nav class="toc">
   <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
   <a href="#pages"><span lang="en">Model pages</span><span lang="pt-BR">Páginas dos modelos</span></a>
+  <a href="#studies"><span lang="en">The three studies</span><span lang="pt-BR">Os três estudos</span></a>
   <a href="#plants"><span lang="en">1 · Plants</span><span lang="pt-BR">1 · Plantas</span></a>
   <a href="#cases"><span lang="en">2 · Cases</span><span lang="pt-BR">2 · Casos</span></a>
   <a href="#method"><span lang="en">3 · Method</span><span lang="pt-BR">3 · Método</span></a>
-  <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
+  <a href="#results"><span lang="en">4 · Study 1: step cases</span><span lang="pt-BR">4 · Estudo 1: degraus</span></a>
   <a href="#res-summary" class="sub"><span lang="en">Summary</span><span lang="pt-BR">Resumo</span></a>
   <a href="#res-cases" class="sub"><span lang="en">Per case</span><span lang="pt-BR">Por caso</span></a>
   <a href="#res-figs" class="sub"><span lang="en">Figures</span><span lang="pt-BR">Figuras</span></a>
-  <a href="#reading"><span lang="en">Reading it</span><span lang="pt-BR">Leitura</span></a>
+  <a href="#reading" class="sub"><span lang="en">What it rules out</span><span lang="pt-BR">O que ele descarta</span></a>
+  <a href="#orders"><span lang="en">5 · Study 2: orders</span><span lang="pt-BR">5 · Estudo 2: ordens</span></a>
+  <a href="#sources"><span lang="en">6 · Study 3: sources</span><span lang="pt-BR">6 · Estudo 3: fontes</span></a>
+  <a href="#choice"><span lang="en">7 · Choice</span><span lang="pt-BR">7 · Escolha</span></a>
   <a href="#history"><span lang="en">History</span><span lang="pt-BR">Histórico</span></a>
   <a href="#files"><span lang="en">Files</span><span lang="pt-BR">Arquivos</span></a>
 </nav>
@@ -60,12 +64,36 @@
 <section id="pages">
   <h2><span lang="en">Model pages</span><span lang="pt-BR">Páginas dos modelos</span></h2>
   <div class="grid g2">
-    <a class="cardlink" href="gssam.html"><div class="card"><b>GSSAM</b><br><span lang="en">Harmonic averaged model (generalized state-space averaging): derivation, the exact step every T/3, the order study (<code>run_order_study</code>). The default plant, GSSAM_expint order 12.</span><span lang="pt-BR">Modelo médio harmônico (média generalizada em espaço de estados): dedução, o passo exato a cada T/3, o estudo de ordem (<code>run_order_study</code>). A planta padrão, GSSAM_expint ordem 12.</span></div></a>
+    <a class="cardlink" href="gssam.html"><div class="card"><b>GSSAM</b><br><span lang="en">Harmonic averaged model (generalized state-space averaging): derivation, the exact step every T/3, the order study (<code>run_order_study</code>). GSSAM_expint at its order per converter.</span><span lang="pt-BR">Modelo médio harmônico (média generalizada em espaço de estados): dedução, o passo exato a cada T/3, o estudo de ordem (<code>run_order_study</code>). GSSAM_expint na sua ordem por conversor.</span></div></a>
     <a class="cardlink" href="sossam.html"><div class="card"><b>SOSSAM</b><br><span lang="en">Second-order state-space averaging: the alternative checked against the GSSAM (<code>sossam_check</code>).</span><span lang="pt-BR">Média em espaço de estados de segunda ordem: a alternativa verificada contra o GSSAM (<code>sossam_check</code>).</span></div></a>
     <a class="cardlink" href="dcm.html"><div class="card"><b>DCM</b><br><span lang="en">Discontinuous conduction: the exact switched model (PWL) and the harmonic model with conduction intervals (GSSAM_DCM), its predictors; the AC sources and the ZIP load.</span><span lang="pt-BR">Condução descontínua: o modelo chaveado exato (PWL) e o modelo harmônico com intervalos de condução (GSSAM_DCM), os seus preditores; as fontes CA e a carga ZIP.</span></div></a>
     <a class="cardlink" href="triangle.html"><div class="card"><b><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></b><br><span lang="en">Averaged states plus the period's piecewise-linear shapes: CCM, DCM and dead time in a 4-state plant.</span><span lang="pt-BR">Estados médios mais as formas lineares por partes do período: CCM, DCM e tempo morto numa planta de 4 estados.</span></div></a>
   </div>
 </section>
+<section id="studies">
+  <h2><span lang="en">The three studies</span><span lang="pt-BR">Os três estudos</span></h2>
+  <p class="lead" lang="en">Each study answers one question and passes fewer plants to the next. Simscape is the reference in all three.</p>
+  <p class="lead" lang="pt-BR">Cada estudo responde uma pergunta e passa menos plantas para o seguinte. O Simscape é a referência nos três.</p>
+  <div class="card"><table>
+    <tr><th><span lang="en">Study</span><span lang="pt-BR">Estudo</span></th><th><span lang="en">Question</span><span lang="pt-BR">Pergunta</span></th><th><span lang="en">Plants in</span><span lang="pt-BR">Plantas que entram</span></th><th><span lang="en">Conclusion</span><span lang="pt-BR">Conclusão</span></th><th><span lang="en">Plants out</span><span lang="pt-BR">Plantas que saem</span></th></tr>
+    <tr><td><a href="#results">1 · <span lang="en">Step cases</span><span lang="pt-BR">Degraus</span></a></td>
+      <td><span lang="en">Does each plant match the switching circuit, and at what cost? 9 cases, CCM and DCM, DC source</span><span lang="pt-BR">Cada planta reproduz o circuito chaveado, e a que custo? 9 casos, CCM e DCM, fonte CC</span></td>
+      <td><span lang="en">all 7 against Simscape</span><span lang="pt-BR">as 7 contra o Simscape</span></td>
+      <td><span lang="en">Only PWL, the Triangle and GSSAM_DCM model the zero-current intervals (≤ 0.1 A over the run); the CCM-only plants miss by up to 4 A</span><span lang="pt-BR">Só PWL, Triangular e GSSAM_DCM modelam os intervalos de corrente zero (≤ 0,1 A na simulação); as plantas só CCM erram até 4 A</span></td>
+      <td><span lang="en">SPS (a second reference, 3× faster than Simscape only), CasADi (no ripple, CCM only); GSSAM_expint and ode45 for DCM</span><span lang="pt-BR">SPS (uma segunda referência, só 3× mais rápida que o Simscape), CasADi (sem ondulação, só CCM); GSSAM_expint e ode45 em DCM</span></td></tr>
+    <tr><td><a href="#orders">2 · <span lang="en">Orders</span><span lang="pt-BR">Ordens</span></a></td>
+      <td><span lang="en">Which harmonic order is worth its cost for each spectral plant?</span><span lang="pt-BR">Qual ordem harmônica vale o seu custo em cada planta espectral?</span></td>
+      <td>GSSAM_expint, GSSAM_DCM, GSSAM ode45</td>
+      <td><span lang="en">The order only trims the ripple; the averages are the same at every order. One order per converter and plant (<code>gssam_order</code>)</span><span lang="pt-BR">A ordem só refina a ondulação; as médias são as mesmas em toda ordem. Uma ordem por conversor e planta (<code>gssam_order</code>)</span></td>
+      <td><span lang="en">GSSAM ode45 (the same model as GSSAM_expint, 8× slower at a lower order); GSSAM_DCM (20× PWL's time, V ripple off by 30 %, #78)</span><span lang="pt-BR">GSSAM ode45 (o mesmo modelo do GSSAM_expint, 8× mais lento numa ordem menor); GSSAM_DCM (20× o tempo do PWL, ondulação de V errada em 30 %, #78)</span></td></tr>
+    <tr><td><a href="#sources">3 · <span lang="en">Sources</span><span lang="pt-BR">Fontes</span></a></td>
+      <td><span lang="en">Do the best DCM-capable plants hold with the generator, the variac and a ZIP load?</span><span lang="pt-BR">As melhores plantas com DCM se mantêm com o gerador, o variac e uma carga ZIP?</span></td>
+      <td>PWL, <span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></td>
+      <td><span lang="en">Yes: PWL within 5–25 mA, the Triangle 44–116 mA, both 8–30× faster than Simscape</span><span lang="pt-BR">Sim: PWL a 5–25 mA, Triangular a 44–116 mA, as duas 8–30× mais rápidas que o Simscape</span></td>
+      <td>–</td></tr>
+  </table></div>
+</section>
+
 <section id="plants">
   <h2><span class="step">1</span><span lang="en">The plants</span><span lang="pt-BR">As plantas</span></h2>
   <p class="lead" lang="en">The <code>Plant=</code> options of <code>simulate_converter</code>, in the order of <code>plant_names</code>. Every one but
@@ -77,10 +105,10 @@
         <th>DCM</th><th><span lang="en">Dead time</span><span lang="pt-BR">Tempo morto</span></th><th><span lang="en">Page</span><span lang="pt-BR">Página</span></th></tr>
     <tr><td><code>Simscape</code></td><td><span lang="en">switching circuit, Simscape Electrical devices, ode23t (the reference)</span><span lang="pt-BR">circuito chaveado, dispositivos do Simscape Electrical, ode23t (a referência)</span></td><td class="num">–</td><td>✓</td><td>✓</td><td>–</td></tr>
     <tr><td><code>SPS</code></td><td><span lang="en">the same circuit in Specialized Power Systems</span><span lang="pt-BR">o mesmo circuito no Specialized Power Systems</span></td><td class="num">–</td><td>✓</td><td>✓</td><td>–</td></tr>
-    <tr><td><code>PWL</code></td><td><span lang="en">exact switched model: matrix exponentials between gate edges and zero crossings</span><span lang="pt-BR">modelo chaveado exato: exponenciais de matriz entre bordas de gate e passagens por zero</span></td><td class="num">4</td><td>✓</td><td>✓</td><td><a href="dcm.html">DCM</a></td></tr>
+    <tr><td><code>PWL</code></td><td><span lang="en">exact switched model: matrix exponentials between gate edges and zero crossings (the default plant)</span><span lang="pt-BR">modelo chaveado exato: exponenciais de matriz entre bordas de gate e passagens por zero (a planta padrão)</span></td><td class="num">4</td><td>✓</td><td>✓</td><td><a href="dcm.html">DCM</a></td></tr>
     <tr><td><code>Triangle</code></td><td><span lang="en">averaged states + the period's piecewise-linear shapes in the output map</span><span lang="pt-BR">estados médios + as formas lineares por partes do período no mapa de saída</span></td><td class="num">4</td><td>✓</td><td>✓</td><td><a href="triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a></td></tr>
     <tr><td><code>GSSAM</code></td><td><span lang="en">harmonic averaged model, ode45; order per converter by default (<code>gssam_order</code>: boost 6, buck 12, bidirectional 15, since 2026-12-16)</span><span lang="pt-BR">modelo médio harmônico, ode45; ordem por conversor por padrão (<code>gssam_order</code>: boost 6, buck 12, bidirecional 15, desde 16/12/2026)</span></td><td class="num">172–316</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td><a href="gssam.html">GSSAM</a></td></tr>
-    <tr><td><code>GSSAM_expint</code></td><td><span lang="en">the same, exact step every T/3 (the default plant)</span><span lang="pt-BR">o mesmo, passo exato a cada T/3 (a planta padrão)</span></td><td class="num">172–316</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td><a href="gssam.html">GSSAM</a></td></tr>
+    <tr><td><code>GSSAM_expint</code></td><td><span lang="en">the same, exact step every T/3</span><span lang="pt-BR">o mesmo, passo exato a cada T/3</span></td><td class="num">172–316</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td><a href="gssam.html">GSSAM</a></td></tr>
     <tr><td><code>GSSAM_DCM</code></td><td><span lang="en">harmonic model with conduction intervals ("edge" predictor), order by converter: boost 21, buck 21, bidirectional 33</span><span lang="pt-BR">modelo harmônico com intervalos de condução (preditor "edge"), ordem por conversor: boost 21, buck 21, bidirecional 33</span></td><td class="num">172–268</td><td>✓</td><td>✓</td><td><a href="dcm.html">DCM</a></td></tr>
     <tr><td><code>CasADi</code></td><td><span lang="en">averaged model (order 0), CVODES once per control period, no Simulink; outputs per control period (1 ms), no ripple; the devices' drops (diode, IGBT threshold, on-resistances) since 2026-12-15, the dead time and IGBT delays as the GSSAM's duty correction since 2026-12-15 (#75)</span><span lang="pt-BR">modelo médio (ordem 0), CVODES uma vez por período de controle, sem Simulink; saídas por período de controle (1 ms), sem ondulação; as quedas dos dispositivos (diodo, limiar do IGBT, resistências) desde 15/12/2026, o tempo morto e os atrasos dos IGBTs como a correção da razão do GSSAM desde 15/12/2026 (#75)</span></td><td class="num">4</td><td>–</td><td><span lang="en">duty (CCM)</span><span lang="pt-BR">razão (CCM)</span></td><td>–</td></tr>
   </table></div>
@@ -99,10 +127,10 @@
   <h2><span class="step">2</span><span lang="en">The cases</span><span lang="pt-BR">Os casos</span></h2>
   <p class="lead" lang="en">The group "step" of <code>plant_models/model_cases.m</code>, the one list of cases every study shares. 80 µH test inductor,
     DC source, resistor load, open loop, duty step at 20 ms (applied at the next 1 kHz control update), 0.1 s. The group "source" (generator,
-    variac, ZIP load) runs on the <a href="dcm.html#pwl-sources">DCM page</a>.</p>
+    variac, ZIP load) is <a href="#sources">study 3</a>.</p>
   <p class="lead" lang="pt-BR">O grupo "step" do <code>plant_models/model_cases.m</code>, a lista de casos que todo estudo divide. Indutor de teste de
     80 µH, fonte CC, carga resistiva, malha aberta, degrau de razão cíclica em 20 ms (aplicado na próxima atualização do controle de 1 kHz), 0,1 s.
-    O grupo "source" (gerador, variac, carga ZIP) roda na <a href="dcm.html#pwl-sources">página do DCM</a>.</p>
+    O grupo "source" (gerador, variac, carga ZIP) é o <a href="#sources">estudo 3</a>.</p>
   <div class="card"><table>
     <tr><th><span lang="en">Case</span><span lang="pt-BR">Caso</span></th><th><span lang="en">Converter</span><span lang="pt-BR">Conversor</span></th><th><span lang="en">Source</span><span lang="pt-BR">Fonte</span></th><th class="num">R<sub>load</sub></th><th class="num">d</th><th><span lang="en">Conduction</span><span lang="pt-BR">Condução</span></th></tr>
     <tr><td><code>boost_R1_step</code></td><td>Boost</td><td>LV</td><td class="num">1 Ω</td><td class="num">0.383 → 0.617</td><td>CCM</td></tr>
@@ -168,7 +196,7 @@
 </section>
 
 <section id="results">
-  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/plants_20261215_185922</span></h2>
+  <h2><span class="step">4</span><span lang="en">Study 1: every plant on the step cases</span><span lang="pt-BR">Estudo 1: toda planta nos casos de degrau</span> <span class="tag">results/plants_20261215_185922</span></h2>
   <h3 id="res-summary"><span lang="en">Summary over the cases</span><span lang="pt-BR">Resumo dos casos</span></h3>
   <div class="card"><table>
     <tr><th>Plant</th><th class="num"><span lang="en">Execution, median</span><span lang="pt-BR">Execução, mediana</span> [s]</th><th class="num"><span lang="en">range</span><span lang="pt-BR">faixa</span> [s]</th><th class="num">× Simscape</th><th class="num"><span lang="en">DC err</span><span lang="pt-BR">Erro CC</span> I<sub>L</sub> <span lang="en">median</span><span lang="pt-BR">mediana</span> <span style="text-transform:none">[mA]</span></th><th class="num"><span lang="en">worst</span><span lang="pt-BR">pior</span> <span style="text-transform:none">[mA]</span></th><th class="num"><span lang="en">after the step, worst</span><span lang="pt-BR">após o degrau, pior</span> <span style="text-transform:none">[mA]</span></th><th class="num"><span lang="en">Ripple</span><span lang="pt-BR">Ondul.</span> I<sub>L</sub> [%]</th><th class="num"><span lang="en">Ripple</span><span lang="pt-BR">Ondul.</span> V [%]</th></tr>
@@ -265,10 +293,7 @@
     <figure><img src="img/plants_bidir_lv_R1_step_idle.png" alt="bidir_lv_R1_step idle"><figcaption><span lang="en">Zero-current fraction of each period per phase (PWL).</span><span lang="pt-BR">Fração de corrente zero de cada período por fase (PWL).</span></figcaption></figure>
   </div></div>
   </div>
-</section>
-
-<section id="reading">
-  <h2><span lang="en">Reading it</span><span lang="pt-BR">Leitura</span></h2>
+  <h3 id="reading"><span lang="en">What study 1 rules out</span><span lang="pt-BR">O que o estudo 1 descarta</span></h3>
   <div class="card"><ol lang="en">
     <li><b>Speed</b> (on battery, 0.6–1.7 GHz; 0.1 s simulated). CasADi is the cheapest (0.17–0.22 s), but its outputs are one sample per
       control period (1 ms) and it has no ripple. Among the Simulink plants the Triangle (0.49–0.71 s) and PWL (0.63–0.87 s) are the fastest,
@@ -282,8 +307,10 @@
       ripple error is 0.04–0.22 % for GSSAM_expint and GSSAM_DCM in CCM (17 % for GSSAM_expint in DCM), 0.29–0.39 % for the Triangle (2.2 % in
       the Bidirectional source HV 5 Ω). Load-side voltage, median: SPS 0.03 %, Triangle 0.13 %, GSSAM_expint 0.5 %, GSSAM_DCM 5.6 % (30 % in
       the boost: #78).</li>
-    <li><b>Which plant.</b> PWL is the most accurate model plant, at the Triangle's cost; the Triangle is the fastest. The default plant stays
-      GSSAM_expint; with DCM, PWL and the Triangle are the ones the source study checks (<a href="dcm.html#pwl-sources">DCM page</a>).</li>
+    <li><b>What is left.</b> SPS is a second reference, not a model (only 3× faster than Simscape). CasADi has no ripple and, with
+      GSSAM_expint and GSSAM ode45, no zero-current intervals: fine in CCM, wrong by up to 4 A in DCM. Only PWL, the Triangle and GSSAM_DCM
+      follow Simscape in every case; GSSAM_DCM is the slowest of them (median 15 s, 20× PWL). The spectral plants' cost depends on their
+      order: study 2.</li>
   </ol><ol lang="pt-BR">
     <li><b>Velocidade</b> (na bateria, 0,6–1,7 GHz; 0,1 s simulado). A CasADi é a mais barata (0,17–0,22 s), mas as suas saídas são uma
       amostra por período de controle (1 ms) e ela não tem ondulação. Entre as plantas Simulink a Triangular (0,49–0,71 s) e o PWL (0,63–0,87 s)
@@ -298,9 +325,141 @@
       de ondulação da corrente é 0,04–0,22 % para GSSAM_expint e GSSAM_DCM em CCM (17 % para o GSSAM_expint em DCM), 0,29–0,39 % para a
       Triangular (2,2 % no Bidirecional fonte HV 5 Ω). Tensão do lado da carga, mediana: SPS 0,03 %, Triangular 0,13 %, GSSAM_expint 0,5 %,
       GSSAM_DCM 5,6 % (30 % no boost: #78).</li>
-    <li><b>Qual planta.</b> O PWL é a planta-modelo mais precisa, ao custo da Triangular; a Triangular é a mais rápida. A planta padrão
-      continua o GSSAM_expint; com DCM, PWL e Triangular são as que o estudo de fontes verifica (<a href="dcm.html#pwl-sources">página do DCM</a>).</li>
+    <li><b>O que sobra.</b> O SPS é uma segunda referência, não um modelo (só 3× mais rápido que o Simscape). A CasADi não tem ondulação
+      e, com o GSSAM_expint e o GSSAM ode45, não tem intervalos de corrente zero: bem em CCM, errada em até 4 A em DCM. Só PWL, Triangular e
+      GSSAM_DCM seguem o Simscape em todo caso; o GSSAM_DCM é a mais lenta delas (mediana 15 s, 20× o PWL). O custo das plantas espectrais
+      depende da sua ordem: estudo 2.</li>
   </ol></div>
+</section>
+
+<section id="orders">
+  <h2><span class="step">5</span><span lang="en">Study 2: the order of the spectral plants</span><span lang="pt-BR">Estudo 2: a ordem das plantas espectrais</span> <span class="tag">results/order_*_20261216_*</span></h2>
+  <p class="lead" lang="en"><code>run_order_study</code> runs one plant at orders 0, 1, 3 … 45 on the four 1 Ω step cases (measured load current as
+    the input) and keeps, per case, the highest order whose step still gains 0.05 %-points of ripple error per Gflop. GSSAM_DCM and GSSAM ode45
+    also stop at the first order slower than half the Simscape run (<code>MaxTimeRatio=0.5</code>, user). One order per converter, the
+    Bidirectional's the higher of its source on LV and on HV (<code>gssam_order</code>). Derivation and figures: <a href="gssam.html#order">GSSAM
+    page</a>, <a href="dcm.html#order">DCM page</a>.</p>
+  <p class="lead" lang="pt-BR">O <code>run_order_study</code> roda uma planta nas ordens 0, 1, 3 … 45 nos quatro casos de degrau de 1 Ω (corrente de
+    carga medida como entrada) e mantém, por caso, a maior ordem cujo passo ainda ganha 0,05 pontos percentuais de erro de ondulação por Gflop. O
+    GSSAM_DCM e o GSSAM ode45 também param na primeira ordem mais lenta que metade da simulação do Simscape (<code>MaxTimeRatio=0.5</code>,
+    usuário). Uma ordem por conversor, a do Bidirecional a maior entre fonte no LV e no HV (<code>gssam_order</code>). Dedução e figuras:
+    <a href="gssam.html#order">página do GSSAM</a>, <a href="dcm.html#order">página do DCM</a>.</p>
+  <div class="card"><table>
+    <tr><th>Plant</th><th><span lang="en">Rule</span><span lang="pt-BR">Regra</span></th><th class="num">Boost</th><th class="num">Buck</th><th class="num"><span lang="en">Bidir. HV / LV</span><span lang="pt-BR">Bidir. HV / LV</span></th><th class="num"><span lang="en">Default</span><span lang="pt-BR">Padrão</span></th><th class="num"><span lang="en">I<sub>L</sub> ripple error</span><span lang="pt-BR">Erro de ondulação de I<sub>L</sub></span> [%]</th><th class="num"><span lang="en">Run, 0.1 s</span><span lang="pt-BR">Simulação, 0,1 s</span> [s]</th></tr>
+    <tr><td><code>GSSAM_expint</code></td><td><span lang="en">gain</span><span lang="pt-BR">ganho</span></td><td class="num">21</td><td class="num">39</td><td class="num">33 / 21</td><td class="num">21 / 39 / 33</td><td class="num"><span lang="en">0.05–0.17</span><span lang="pt-BR">0,05–0,17</span></td><td class="num"><span lang="en">0.7–1.4</span><span lang="pt-BR">0,7–1,4</span></td></tr>
+    <tr><td><code>GSSAM_DCM</code></td><td><span lang="en">gain, ½ Simscape</span><span lang="pt-BR">ganho, ½ Simscape</span></td><td class="num">21</td><td class="num">21</td><td class="num">33 / 27</td><td class="num">21 / 21 / 33</td><td class="num"><span lang="en">0.07–0.13</span><span lang="pt-BR">0,07–0,13</span></td><td class="num"><span lang="en">4.8–14</span><span lang="pt-BR">4,8–14</span></td></tr>
+    <tr><td><code>GSSAM</code> (ode45)</td><td><span lang="en">½ Simscape (the gain rule never stopped first)</span><span lang="pt-BR">½ Simscape (a regra do ganho nunca parou antes)</span></td><td class="num">6</td><td class="num">12</td><td class="num">15 / 9</td><td class="num">6 / 12 / 15</td><td class="num"><span lang="en">0.21–0.82</span><span lang="pt-BR">0,21–0,82</span></td><td class="num"><span lang="en">9.6–17</span><span lang="pt-BR">9,6–17</span></td></tr>
+  </table>
+  <p class="muted" style="margin:10px 0 0"><span lang="en">Ripple error and run time at the default order in the order study's cases. Variac check of the defaults
+    (boost, order 21, 0.71 s): GSSAM_DCM within 69 mA of Simscape; GSSAM_expint 1.64 A, the same as at order 36: its error there is the
+    zero-current intervals, not the order.</span><span lang="pt-BR">Erro de ondulação e tempo na ordem padrão nos casos do estudo de ordem.
+    Verificação dos padrões com o variac (boost, ordem 21, 0,71 s): GSSAM_DCM a 69 mA do Simscape; GSSAM_expint 1,64 A, o mesmo que na ordem 36:
+    o seu erro ali são os intervalos de corrente zero, não a ordem.</span></p></div>
+  <div class="callout ok"><b><span lang="en">What study 2 rules out</span><span lang="pt-BR">O que o estudo 2 descarta</span></b>
+    <span lang="en">The order trims the ripple only: every DC error of study 1 is the same at every order. <b>GSSAM ode45</b> is the same model as
+      GSSAM_expint but 8× slower at a lower order (median 9.5 s against 1.2 s): out. <b>GSSAM_DCM</b> needs 21–33 to reach PWL's ripple error,
+      which costs 5–62 s per 0.1 s (20× PWL), and its load-side voltage ripple is off by 30 % in the boost at every order (#78): out until #78
+      is fixed. GSSAM_expint stays for CCM runs. For DCM, PWL and the Triangle go to study 3.</span>
+    <span lang="pt-BR">A ordem só refina a ondulação: todo erro CC do estudo 1 é o mesmo em toda ordem. O <b>GSSAM ode45</b> é o mesmo modelo do
+      GSSAM_expint, mas 8× mais lento numa ordem menor (mediana 9,5 s contra 1,2 s): sai. O <b>GSSAM_DCM</b> precisa de 21–33 para chegar ao erro
+      de ondulação do PWL, o que custa 5–62 s por 0,1 s (20× o PWL), e a ondulação da tensão do lado da carga erra 30 % no boost em toda ordem
+      (#78): sai até o #78 ser corrigido. O GSSAM_expint fica para simulações em CCM. Para DCM, PWL e Triangular vão ao estudo 3.</span></div>
+</section>
+
+<section id="sources">
+  <h2><span class="step">6</span><span lang="en">Study 3: sources and loads</span><span lang="pt-BR">Estudo 3: fontes e cargas</span> <span class="tag">results/sources_20261216_094432</span></h2>
+  <p class="lead" lang="en">The group "source" of <code>model_cases</code> (<code>run_plant_study(Name="sources", Cases="source")</code>): boost, open
+    loop, 5 Ω (the ZIP load's power at the start), source at 43.9 V (DC) or its no-load voltage, the duty staircase of <code>test_profiles.sldd</code>
+    (0.3 → 0.7 → 0.3 in steps of 0.1, 20 ms ramps, 50 ms holds, first level 150 ms), 0.71 s. Errors against Simscape (<code>compare_models</code>):
+    RMS of the period means over the run. How the DCM plants take an AC source or a ZIP load: <a href="dcm.html#pwl-sources">DCM page</a>.</p>
+  <p class="lead" lang="pt-BR">O grupo "source" do <code>model_cases</code> (<code>run_plant_study(Name="sources", Cases="source")</code>): boost,
+    malha aberta, 5 Ω (a potência da carga ZIP no início), fonte em 43,9 V (CC) ou a sua tensão a vazio, a escada de razão cíclica do
+    <code>test_profiles.sldd</code> (0,3 → 0,7 → 0,3 em passos de 0,1, rampas de 20 ms, patamares de 50 ms, primeiro nível 150 ms), 0,71 s. Erros
+    contra o Simscape (<code>compare_models</code>): RMS das médias por período na simulação toda. Como as plantas DCM recebem uma fonte CA ou
+    uma carga ZIP: <a href="dcm.html#pwl-sources">página do DCM</a>.</p>
+  <p lang="en"><b>2026-12-16 run</b> (user: the source study checks the best DCM-capable plants, PWL and Triangle; 21 mΩ ESR on the load bus, datasheet
+    devices and switching delays; one run each, off the charger): boost with the DC source, the generator, the variac and the ZIP load.</p>
+  <p lang="pt-BR"><b>Rodada de 16/12/2026</b> (usuário: o estudo de fontes verifica as melhores plantas com DCM, PWL e Triangular; ESR de 21 mΩ no
+    barramento da carga, dispositivos e atrasos de chaveamento do datasheet; uma rodada cada, fora do carregador): boost com a fonte CC, o gerador,
+    o variac e a carga ZIP.</p>
+  <div class="card">
+  <table lang="en">
+    <tr><th rowspan="2">case</th><th colspan="2">I<sub>L</sub> mean, run (mA)</th><th colspan="2">V<sub>src</sub> mean (mV)</th><th colspan="2">V<sub>load</sub> mean (mV)</th><th colspan="3">execution (s)</th></tr>
+    <tr><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">Simscape</th></tr>
+    <tr><td>Boost, DC source</td><td class="num">5.2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6.1</td><td class="num">0.25</td><td class="num">68</td><td class="num">4.9</td><td class="num">3.4</td><td class="num">146</td></tr>
+    <tr><td>Boost, generator</td><td class="num">4.7</td><td class="num">44</td><td class="num">0.96</td><td class="num">16</td><td class="num">1.3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
+    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6.7</td><td class="num">15</td><td class="num">3.3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
+    <tr><td>Boost, DC source, ZIP load</td><td class="num">5.2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6.1</td><td class="num">0.37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
+  </table>
+  <table lang="pt-BR">
+    <tr><th rowspan="2">caso</th><th colspan="2">I<sub>L</sub> média, simulação (mA)</th><th colspan="2">V<sub>src</sub> média (mV)</th><th colspan="2">V<sub>carga</sub> média (mV)</th><th colspan="3">execução (s)</th></tr>
+    <tr><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">Simscape</th></tr>
+    <tr><td>Boost, fonte CC</td><td class="num">5,2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6,1</td><td class="num">0,25</td><td class="num">68</td><td class="num">4,9</td><td class="num">3,4</td><td class="num">146</td></tr>
+    <tr><td>Boost, gerador</td><td class="num">4,7</td><td class="num">44</td><td class="num">0,96</td><td class="num">16</td><td class="num">1,3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
+    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6,7</td><td class="num">15</td><td class="num">3,3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
+    <tr><td>Boost, fonte CC, carga ZIP</td><td class="num">5,2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6,1</td><td class="num">0,37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
+  </table>
+  </div>
+  <p lang="en"><b>PWL</b> stays within 5 mA of Simscape (of a ~50 A peak) through the whole staircase with the DC source, the generator and the
+    ZIP load, and within 25 mA with the variac (225 mA before #49's per-sample source bus). <b>The Triangle</b> is within 44–116 mA, about
+    10–20× PWL's error, at a slightly lower cost. Both run 8–30× faster than Simscape. With an AC source most of their time is the side
+    circuit's variable-step Simscape (~65–85 s for 0.71 s). The previous run (2026-12-14, before the ESR, the datasheet devices and #49; also GSSAM_DCM, GSSAM_expint, the buck and the
+    Bidirectional with the generator): <code>results/sources_20261214_210933</code>.</p>
+  <p lang="pt-BR"><b>O PWL</b> fica a 5 mA do Simscape (num pico de ~50 A) pela escada inteira com a fonte CC, o gerador e a carga ZIP, e a 25 mA com
+    o variac (225 mA antes do barramento de fonte por amostra do #49). <b>O Triangular</b> fica a 44–116 mA, cerca de 10–20× o erro do PWL, a um
+    custo um pouco menor. Os dois rodam 8–30× mais rápido que o Simscape. Com uma fonte CA a maior parte do tempo é o Simscape de passo variável
+    do circuito lateral (~65–85 s para 0,71 s). A rodada anterior (14/12/2026, antes da ESR, dos dispositivos do datasheet e do #49; com o GSSAM_DCM, o
+    GSSAM_expint, o buck e o Bidirecional com o gerador): <code>results/sources_20261214_210933</code>.</p>
+  <figure style="margin:14px 0"><img src="img/sources_summary.png" alt="Run time and DC error per plant and source case"><figcaption><span lang="en">Left: execution for 0.71 s per plant and case. Right: DC error of phase 1's current against Simscape, RMS over the run (log scales).</span><span lang="pt-BR">Esquerda: execução para 0,71 s por planta e caso. Direita: erro CC da corrente da fase 1 contra o Simscape, RMS na simulação toda (escalas log).</span></figcaption></figure>
+  <div class="card">
+<div class="tabs"><button class="on" data-pane="s-boost_dc"><span lang="en">Boost, DC</span><span lang="pt-BR">Boost, CC</span></button><button data-pane="s-boost_gen"><span lang="en">Boost, generator</span><span lang="pt-BR">Boost, gerador</span></button><button data-pane="s-boost_variac"><span lang="en">Boost, variac</span><span lang="pt-BR">Boost, variac</span></button><button data-pane="s-boost_zip"><span lang="en">Boost, ZIP</span><span lang="pt-BR">Boost, ZIP</span></button></div>
+<div class="pane on" id="s-boost_dc"><div class="grid figs">
+    <figure><img src="img/sources_boost_dc_avg.png" alt="boost_dc avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_dc_wave.png" alt="boost_dc wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_dc_idle.png" alt="boost_dc idle"><figcaption><span lang="en">Zero-current fraction of each period per phase (PWL).</span><span lang="pt-BR">Fração de corrente zero de cada período por fase (PWL).</span></figcaption></figure>
+  </div></div>
+<div class="pane" id="s-boost_gen"><div class="grid figs">
+    <figure><img src="img/sources_boost_gen_avg.png" alt="boost_gen avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_gen_wave.png" alt="boost_gen wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_gen_idle.png" alt="boost_gen idle"><figcaption><span lang="en">Zero-current fraction of each period per phase (PWL).</span><span lang="pt-BR">Fração de corrente zero de cada período por fase (PWL).</span></figcaption></figure>
+  </div></div>
+<div class="pane" id="s-boost_variac"><div class="grid figs">
+    <figure><img src="img/sources_boost_variac_avg.png" alt="boost_variac avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_variac_wave.png" alt="boost_variac wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_variac_idle.png" alt="boost_variac idle"><figcaption><span lang="en">Zero-current fraction of each period per phase (PWL).</span><span lang="pt-BR">Fração de corrente zero de cada período por fase (PWL).</span></figcaption></figure>
+  </div></div>
+<div class="pane" id="s-boost_zip"><div class="grid figs">
+    <figure><img src="img/sources_boost_zip_avg.png" alt="boost_zip avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_zip_wave.png" alt="boost_zip wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
+    <figure><img src="img/sources_boost_zip_idle.png" alt="boost_zip idle"><figcaption><span lang="en">Zero-current fraction of each period per phase (PWL).</span><span lang="pt-BR">Fração de corrente zero de cada período por fase (PWL).</span></figcaption></figure>
+  </div></div>
+  </div>
+  <div class="callout ok"><b><span lang="en">What study 3 shows</span><span lang="pt-BR">O que o estudo 3 mostra</span></b>
+    <span lang="en">Neither plant degrades with a real source or load: PWL stays at its step-case level (5 mA) except the variac (25 mA, its 360 Hz
+      ripple through the per-sample source bus), the Triangle at 44–116 mA. With an AC source most of their time is the side circuit's Simscape
+      (~65–85 s of 0.71 s).</span>
+    <span lang="pt-BR">Nenhuma das duas piora com uma fonte ou carga real: o PWL fica no nível dos casos de degrau (5 mA) exceto o variac (25 mA, a
+      sua ondulação de 360 Hz pelo barramento de fonte por amostra), a Triangular a 44–116 mA. Com uma fonte CA a maior parte do tempo é o Simscape
+      do circuito lateral (~65–85 s de 0,71 s).</span></div>
+</section>
+
+<section id="choice">
+  <h2><span class="step">7</span><span lang="en">Choice</span><span lang="pt-BR">Escolha</span></h2>
+  <div class="card"><table>
+    <tr><th><span lang="en">Use</span><span lang="pt-BR">Uso</span></th><th>Plant</th><th><span lang="en">Why</span><span lang="pt-BR">Por quê</span></th></tr>
+    <tr><td><span lang="en">Reference</span><span lang="pt-BR">Referência</span></td><td><code>Simscape</code></td><td><span lang="en">the switching circuit with the datasheet devices; SPS agrees within 12 mA (median)</span><span lang="pt-BR">o circuito chaveado com os dispositivos do datasheet; o SPS concorda a 12 mA (mediana)</span></td></tr>
+    <tr><td><span lang="en">Accurate, any conduction, any source (the default)</span><span lang="pt-BR">Precisa, qualquer condução, qualquer fonte (a padrão)</span></td><td><code>PWL</code></td><td><span lang="en">≤ 1 mA after the step, 5–25 mA with the real sources, 45× faster than Simscape</span><span lang="pt-BR">≤ 1 mA após o degrau, 5–25 mA com as fontes reais, 45× mais rápida que o Simscape</span></td></tr>
+    <tr><td><span lang="en">Fastest with ripple and DCM</span><span lang="pt-BR">Mais rápida com ondulação e DCM</span></td><td><code>Triangle</code></td><td><span lang="en">62× Simscape; ~0.1 A error, worst at light load (#68)</span><span lang="pt-BR">62× o Simscape; erro de ~0,1 A, pior em carga leve (#68)</span></td></tr>
+    <tr><td><span lang="en">CCM, harmonic detail</span><span lang="pt-BR">CCM, detalhe harmônico</span></td><td><code>GSSAM_expint</code></td><td><span lang="en">exact in CCM at its order; 4 A off in DCM</span><span lang="pt-BR">exata em CCM na sua ordem; 4 A errada em DCM</span></td></tr>
+    <tr><td><span lang="en">Optimal control, one sample per control period</span><span lang="pt-BR">Controle ótimo, uma amostra por período de controle</span></td><td><code>CasADi</code></td><td><span lang="en">160× Simscape, no ripple, CCM only</span><span lang="pt-BR">160× o Simscape, sem ondulação, só CCM</span></td></tr>
+  </table></div>
+  <div class="callout ok"><b><span lang="en">Default plant: PWL</span><span lang="pt-BR">Planta padrão: PWL</span></b>
+    <span lang="en">Since 2026-12-16 (user, #79) <code>simulate_converter</code> runs PWL when no <code>Plant=</code> is given: it is faster than
+      GSSAM_expint at its chosen orders (median 0.71 s against 1.2 s per 0.1 s) and more accurate in every case, DCM included. GSSAM_DCM
+      returns if #78 is fixed.</span>
+    <span lang="pt-BR">Desde 16/12/2026 (usuário, #79) o <code>simulate_converter</code> roda o PWL quando nenhum <code>Plant=</code> é dado: ele
+      é mais rápido que o GSSAM_expint nas ordens escolhidas (mediana 0,71 s contra 1,2 s por 0,1 s) e mais preciso em todo caso, DCM incluído.
+      O GSSAM_DCM volta se o #78 for corrigido.</span></div>
 </section>
 
 <section id="history">

@@ -26,9 +26,9 @@ bidirectional; 1-5 Ω; duty step), 0.1 s each
 |---|---|---|---|
 | Simscape | switching circuit (reference) | 32 s | – |
 | SPS | same circuit, Specialized Power Systems | 11 s | 12 / 103 mA |
-| PWL | exact switched model (matrix exponentials between edges) | 0.71 s | 9 / 35 mA |
+| PWL | exact switched model (matrix exponentials between edges; the default plant) | 0.71 s | 9 / 35 mA |
 | Triangle | averaged states + period ripple shapes, DCM | 0.68 s | 15 / 104 mA |
-| GSSAM_expint | harmonic averaged model, exact step every T/3 (default; order 21 / 39 / 33 boost / buck / bidirectional) | 1.2 s | 0.43 / 4.0 A |
+| GSSAM_expint | harmonic averaged model, exact step every T/3 (order 21 / 39 / 33 boost / buck / bidirectional) | 1.2 s | 0.43 / 4.0 A |
 | GSSAM_DCM | harmonic model with conduction intervals (order 21 / 21 / 33) | 15 s | 18 / 92 mA |
 | CasADi | averaged, no ripple | 0.20 s | 0.38 / 3.9 A |
 

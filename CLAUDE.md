@@ -43,7 +43,7 @@ Chrome): `docs/README.md`.
 ## Converter conventions (decided; don't revisit without new data)
 Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - One test model, `Matlab/simulink/interleaved_3ph_converter.slx`; every simulation goes through
-  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (default) |
+  `simulink/simulate_converter.m` (`Plant=` "Simscape" | "SPS" | "PWL" (default since 2026-12-16) | "Triangle" | "GSSAM" | "GSSAM_expint" |
   "GSSAM_DCM" | "CasADi"). PWL / GSSAM_DCM (`Matlab/plant_models/`, one flat folder for every plant): DCM and dead time, every source / load circuit and LoadCurrent, as the GSSAM.
   Triangle: averaged model + the ripple of the period shapes, CCM / DCM, dead time per edge.
 - Dead time in every Simulink plant (user, 2026-12-15): Simscape, SPS, PWL, Triangle, GSSAM_DCM per edge; GSSAM /

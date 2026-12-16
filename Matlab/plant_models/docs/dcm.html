@@ -1174,58 +1174,8 @@
     <code>test_profiles.sldd</code> (0,3 → 0,7 → 0,3 em passos de 0,1, rampas de 20 ms, patamares de 50 ms, primeiro nível 150 ms), 0,71 s. Erros
     contra o Simscape (<code>compare_models</code>): RMS das médias por período na simulação toda, a corrente da fase 1 e o barramento do lado da
     fonte; o Triangular e o GSSAM_expint rodam também. Execução: uma rodada cada (sem rodadas de tempo).</p>
-  <p lang="en"><b>2026-12-16 run</b> (user: the source study checks the best DCM-capable plants, PWL and Triangle; 21 mΩ ESR on the load bus, datasheet
-    devices and switching delays; one run each, off the charger): boost with the DC source, the generator, the variac and the ZIP load.</p>
-  <p lang="pt-BR"><b>Rodada de 16/12/2026</b> (usuário: o estudo de fontes verifica as melhores plantas com DCM, PWL e Triangular; ESR de 21 mΩ no
-    barramento da carga, dispositivos e atrasos de chaveamento do datasheet; uma rodada cada, fora do carregador): boost com a fonte CC, o gerador,
-    o variac e a carga ZIP.</p>
-  <div class="card">
-  <table lang="en">
-    <tr><th rowspan="2">case</th><th colspan="2">I<sub>L</sub> mean, run (mA)</th><th colspan="2">V<sub>src</sub> mean (mV)</th><th colspan="2">V<sub>load</sub> mean (mV)</th><th colspan="3">execution (s)</th></tr>
-    <tr><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">Simscape</th></tr>
-    <tr><td>Boost, DC source</td><td class="num">5.2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6.1</td><td class="num">0.25</td><td class="num">68</td><td class="num">4.9</td><td class="num">3.4</td><td class="num">146</td></tr>
-    <tr><td>Boost, generator</td><td class="num">4.7</td><td class="num">44</td><td class="num">0.96</td><td class="num">16</td><td class="num">1.3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
-    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6.7</td><td class="num">15</td><td class="num">3.3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
-    <tr><td>Boost, DC source, ZIP load</td><td class="num">5.2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6.1</td><td class="num">0.37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
-  </table>
-  <table lang="pt-BR">
-    <tr><th rowspan="2">caso</th><th colspan="2">I<sub>L</sub> média, simulação (mA)</th><th colspan="2">V<sub>src</sub> média (mV)</th><th colspan="2">V<sub>carga</sub> média (mV)</th><th colspan="3">execução (s)</th></tr>
-    <tr><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">Simscape</th></tr>
-    <tr><td>Boost, fonte CC</td><td class="num">5,2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6,1</td><td class="num">0,25</td><td class="num">68</td><td class="num">4,9</td><td class="num">3,4</td><td class="num">146</td></tr>
-    <tr><td>Boost, gerador</td><td class="num">4,7</td><td class="num">44</td><td class="num">0,96</td><td class="num">16</td><td class="num">1,3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
-    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6,7</td><td class="num">15</td><td class="num">3,3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
-    <tr><td>Boost, fonte CC, carga ZIP</td><td class="num">5,2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6,1</td><td class="num">0,37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
-  </table>
-  </div>
-  <p lang="en"><b>PWL</b> stays within 5 mA of Simscape (of a ~50 A peak) through the whole staircase with the DC source, the generator and the
-    ZIP load, and within 25 mA with the variac (225 mA before #49's per-sample source bus). <b>The Triangle</b> is within 44–116 mA, about
-    10–20× PWL's error, at a slightly lower cost. Both run 8–30× faster than Simscape. With an AC source most of their time is the side
-    circuit's variable-step Simscape (~65–85 s for 0.71 s). The previous run (2026-12-14, before the ESR, the datasheet devices and #49; also
-    GSSAM_DCM, GSSAM_expint, the buck and the Bidirectional with the generator): results/sources_20261214_210933.</p>
-  <p lang="pt-BR"><b>O PWL</b> fica a 5 mA do Simscape (num pico de ~50 A) pela escada inteira com a fonte CC, o gerador e a carga ZIP, e a 25 mA com
-    o variac (225 mA antes do barramento de fonte por amostra do #49). <b>O Triangular</b> fica a 44–116 mA, cerca de 10–20× o erro do PWL, a um
-    custo um pouco menor. Os dois rodam 8–30× mais rápido que o Simscape. Com uma fonte CA a maior parte do tempo é o Simscape de passo variável
-    do circuito lateral (~65–85 s para 0,71 s). A rodada anterior (14/12/2026, antes da ESR, dos dispositivos do datasheet e do #49; com o
-    GSSAM_DCM, o GSSAM_expint, o buck e o Bidirecional com o gerador): results/sources_20261214_210933.</p>
-  <div class="card">
-<div class="tabs"><button class="on" data-pane="s-boost_dc"><span lang="en">Boost, DC</span><span lang="pt-BR">Boost, CC</span></button><button data-pane="s-boost_gen"><span lang="en">Boost, generator</span><span lang="pt-BR">Boost, gerador</span></button><button data-pane="s-boost_variac"><span lang="en">Boost, variac</span><span lang="pt-BR">Boost, variac</span></button><button data-pane="s-boost_zip"><span lang="en">Boost, ZIP</span><span lang="pt-BR">Boost, ZIP</span></button></div>
-<div class="pane on" id="s-boost_dc"><div class="grid figs">
-    <figure><img src="img/sources_boost_dc_avg.png" alt="boost_dc avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_boost_dc_wave.png" alt="boost_dc wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
-<div class="pane" id="s-boost_gen"><div class="grid figs">
-    <figure><img src="img/sources_boost_gen_avg.png" alt="boost_gen avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_boost_gen_wave.png" alt="boost_gen wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
-<div class="pane" id="s-boost_variac"><div class="grid figs">
-    <figure><img src="img/sources_boost_variac_avg.png" alt="boost_variac avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_boost_variac_wave.png" alt="boost_variac wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
-<div class="pane" id="s-boost_zip"><div class="grid figs">
-    <figure><img src="img/sources_boost_zip_avg.png" alt="boost_zip avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_boost_zip_wave.png" alt="boost_zip wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
-  </div>
+  <p lang="en"><b>Results</b>: the source study (study 3) is on the <a href="index.html#sources">plant models page</a>.</p>
+  <p lang="pt-BR"><b>Resultados</b>: o estudo de fontes (estudo 3) está na <a href="index.html#sources">página dos modelos da planta</a>.</p>
 </section>
 
 <section id="conclusions">
