@@ -6,13 +6,11 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
 %   one indicator function per conduction interval of each phase (dcm_phase_matrices: idle
 %   intervals drop out, dead-time intervals on the diode of the current's sign), so it depends on
 %   the state:
-%     - every h = gssam_p.h (T/3) one phase starts its period (pulse start t + t_gate_delay): it
+%     - every h = gssam_p.T_phase (T/3) one phase starts its period (pulse start t + t_gate_delay): it
 %       latches its gate duty d(k) (the GSSAM's per-phase latched duty: D_bot, or D_top in the buck,
 %       with the Controller's dead-time compensation) and gets its intervals from dcm_intervals with
-%       the predictor gssam_p.dcm_predictor (1 "ccm", 2 "edge", 3 "average"; edge: from the
-%       waveform's current at the pulse start; average: from the phase's mean current, Sun et al.)
-%     - with gssam_p.dcm_substeps > 1, every phase is predicted again dcm_substeps times per h
-%       (the "average" predictor needs it, see Matlab/dcm/LEARNINGS.md)
+%       the predictor gssam_p.dcm_predictor (1 "ccm", 2 "edge": from the waveform's current at the
+%       pulse start)
 %   Only the blocks of a phase whose intervals changed are rebuilt. The step itself, by cost:
 %     - a set of intervals seen before (among the last cached): x+ = Phi x + G u, Phi and G
 %       from one expm of the Van Loan matrix, built the second time the set is seen (as
@@ -31,16 +29,15 @@ function x_next = gssam_dcm_step(t, d, u, x, gssam_p)
     nph = leg.n_phases;
     nh = 2*N + 1;
     n = (nph + 1)*nh;
-    T = leg.T;  h = gssam_p.h;  Ts = gssam_p.T_sensor;
+    T = leg.T;  h = gssam_p.T_phase;  Ts = gssam_p.T_sensor;
     ns = round(h/Ts);                                   % samples per step h
-    sub = ns/gssam_p.dcm_substeps;                      % samples between predictions
     persistent st                                       % here: a copy per sample would cost more than the step
     if isempty(st)
         st = gssam_dcm_state(gssam_p);
     end
 
     j = round(t/Ts);
-    if mod(j, sub) == 0                                 % new intervals (every h, or dcm_substeps per h)
+    if mod(j, ns) == 0                                  % new intervals: every h
         xp = x;
         xp(1:nph*nh) = leg.i_dir*x(1:nph*nh);           % physical currents
         changed = false(nph, 1);
@@ -194,8 +191,6 @@ function ivs = predict(ivs, k, ts, dk, u, xp, gssam_p)
         for m = 1:N
             i0 = i0 + cos(m*w*ts)*xp((k - 1)*nh + 2*m) + sin(m*w*ts)*xp((k - 1)*nh + 2*m + 1);
         end
-    elseif gssam_p.dcm_predictor == 3                   % average: mean current (DC coefficient)
-        i0 = xp((k - 1)*nh + 1);
     end
     iv = dcm_intervals(leg, dk, gssam_p.dcm_predictor, i0, V_load, u(1));
     ivs.t0(k, :) = iv.t0.';

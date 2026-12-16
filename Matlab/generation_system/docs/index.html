@@ -48,6 +48,7 @@
   <a href="#overlap"><span lang="en">2 · Commutation overlap</span><span lang="pt-BR">2 · Sobreposição na comutação</span></a>
   <a href="#dynamics"><span lang="en">3 · Dynamics and ripple</span><span lang="pt-BR">3 · Dinâmica e ondulação</span></a>
   <a href="#peak"><span lang="en">4 · Peak charging</span><span lang="pt-BR">4 · Carga de pico</span></a>
+  <a href="#kf"><span lang="en">5 · In the Kalman filter</span><span lang="pt-BR">5 · No filtro de Kalman</span></a>
   <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
   <a href="#generator" class="sub"><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></a>
   <a href="#power" class="sub"><span lang="en">Power capability</span><span lang="pt-BR">Capacidade de potência</span></a>
@@ -355,6 +356,105 @@
         <li lang="en">resistive: the mean pulse current through \(2R_{on}\) at a constant bus voltage (the CasADi plant until 2026-12-07).</li>
         <li lang="pt-BR">resistivo: a corrente média dos pulsos através de \(2R_{on}\) com tensão do barramento constante (a planta CasADi até 07/12/2026).</li>
       </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== KALMAN -->
+<section id="kf">
+  <h2><span class="step">5</span><span lang="en">The source in the Controller's Kalman filter</span><span lang="pt-BR">A fonte no filtro de Kalman do Controller</span> <span class="tag"><span lang="en">simulation only</span><span lang="pt-BR">só na simulação</span></span></h2>
+  <p class="lead" lang="en">With a generator or a variac on LV the Controller's default observer (the model Kalman filter,
+    <code>ModelKalmanSource="Auto"</code>) replaces the random walk of \(V_{LV}\) by the source models of steps 2 and 4. It is an extended
+    Kalman filter: one predict and one update per control period \(T_s\) = 1 ms (<code>control_task.m</code>, <code>mkf_update</code>;
+    not in the firmware). The converter rows are derived on the <a href="../../observers/docs/index.html#mkf">observers page</a>.</p>
+  <p class="lead" lang="pt-BR">Com gerador ou variac em LV o observador padrão do Controller (o filtro de Kalman do modelo,
+    <code>ModelKalmanSource="Auto"</code>) troca o passeio aleatório de \(V_{LV}\) pelos modelos de fonte dos passos 2 e 4. É um filtro
+    de Kalman estendido: uma predição e uma atualização por período de controle \(T_s\) = 1 ms (<code>control_task.m</code>,
+    <code>mkf_update</code>; não está no firmware). As linhas do conversor são deduzidas na <a href="../../observers/docs/index.html#mkf">página dos observadores</a>.</p>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>States.</b> The \(n = 3\) phase currents (control direction, \(\sigma = \pm1\)), the two bus voltages, the outputs of
+          the \(n + 2\) sensor RC filters, and the source's own states:</p>
+        <p lang="pt-BR"><b>Estados.</b> As \(n = 3\) correntes de fase (sentido de controle, \(\sigma = \pm1\)), as duas tensões de
+          barramento, as saídas dos \(n + 2\) filtros RC dos sensores e os estados próprios da fonte:</p>
+        <div class="eq">\[ x = \big[\,I_{L,1..3};\ V_{LV};\ V_{HV};\ \tilde z_{1..5};\ x_{src}\,\big] \]
+          \[ x_{src} = \begin{cases} [\,i_g;\ V_0\,] & \text{generator (12 states)} \\ A & \text{variac (11 states)} \end{cases} \]</div>
+        <p lang="en">\(i_g\): the bridge's DC current; \(V_0\): its no-load voltage (it follows the engine speed); \(A\): the variac's line
+          peak (it follows the variac position).</p>
+        <p lang="pt-BR">\(i_g\): a corrente CC da ponte; \(V_0\): a sua tensão em vazio (segue a rotação do motor); \(A\): o pico de
+          linha do variac (segue a posição do variac).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Generator model</b> (continuous conduction, step 2): the overlap resistance grows with the speed, so with
+          \(V_0\); \(V_0\) itself is a random walk:</p>
+        <p lang="pt-BR"><b>Modelo do gerador</b> (condução contínua, passo 2): a resistência de sobreposição cresce com a rotação,
+          logo com \(V_0\); o próprio \(V_0\) é um passeio aleatório:</p>
+        <div class="eq">\[ L_{eq}\,i_g' = V_0 - R_{eq}(V_0)\,i_g - V_{LV},\qquad V_0' = w_{V_0} \]
+          \[ C_{LV} V_{LV}' = i_g - \sigma \sum_i I_{L,i} \]
+          \[ L_{eq} = 2L_s,\qquad k_R = \frac{L_s\,2\pi p}{60\sqrt6\,K_e} \]
+          \[ R_{eq}(V_0) = 2R_s + 2R_{on} + k_R\,(V_0 + 2V_f) \]</div>
+        <p lang="en">Why \(R_{eq}\) depends on \(V_0\): the electrical frequency and the EMF both follow the speed \(N\) [rpm]
+          (\(p\) = 5 pole pairs, \(K_e\) = 5.4 mV/rpm phase RMS), so the overlap resistance \(3\omega L_s/\pi\) of step 2 can be written
+          with \(V_0\) instead of \(N\):</p>
+        <p lang="pt-BR">Por que \(R_{eq}\) depende de \(V_0\): a frequência elétrica e a FEM seguem a rotação \(N\) [rpm]
+          (\(p\) = 5 pares de polos, \(K_e\) = 5,4 mV/rpm RMS de fase), então a resistência de sobreposição \(3\omega L_s/\pi\) do
+          passo 2 pode ser escrita com \(V_0\) no lugar de \(N\):</p>
+        <div class="eq">\[ f = \frac{p\,N}{60} = \frac{N}{12}\ \text{Hz},\qquad \omega = 2\pi f \quad (3000\ \text{rpm} \to 250\ \text{Hz}) \]
+          \[ V_0 + 2V_f = \frac{3\sqrt6}{\pi} K_e N \;\Rightarrow\; N = \frac{\pi\,(V_0 + 2V_f)}{3\sqrt6\,K_e} \]
+          \[ \frac{3\omega L_s}{\pi} = \frac{3 L_s}{\pi}\,\frac{2\pi p N}{60} = k_R\,(V_0 + 2V_f) \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Variac model</b> (peak charging, step 4, its \(L_s\) left out): the bridge's mean current \(I_g\) is the inverse of
+          the mean-voltage curve, \(\varphi\) the table of <code>rectifier_peak_ideal</code>; \(A\) is a random walk:</p>
+        <p lang="pt-BR"><b>Modelo do variac</b> (carga de pico, passo 4, sem o seu \(L_s\)): a corrente média da ponte \(I_g\) é a
+          inversa da curva da tensão média, \(\varphi\) a tabela do <code>rectifier_peak_ideal</code>; \(A\) é um passeio aleatório:</p>
+        <div class="eq">\[ C_{LV} V_{LV}' = I_g(V_{LV}, A) - \sigma \sum_i I_{L,i},\qquad A' = w_A \]
+          \[ V_{LV} + 2V_f + R\,I_g = A\,\varphi\!\left(\frac{I_g}{C_{LV}\,\omega A}\right),\quad R = 2R_{on} + 2R_s \]</div>
+      </div>
+    </div>
+    <div class="card derive" style="counter-reset: step 3">
+      <div class="st">
+        <p lang="en"><b>Predict</b> (with the duty written in the last period). Linearize the model at the last estimate
+          \(\hat x_{k-1}\), \(x' \approx A_c x + b_c\):</p>
+        <p lang="pt-BR"><b>Predição</b> (com a razão escrita no último período). Linearizar o modelo na última estimativa
+          \(\hat x_{k-1}\), \(x' \approx A_c x + b_c\):</p>
+        <div class="eq">\[ \text{gen.:}\ \ L_{eq}\,i_g' \approx -\hat R_{eq}\,i_g + (1 - k_R \hat i_g)\,V_0 - V_{LV} + k_R\,\hat i_g \hat V_0 \]
+          \[ \text{variac:}\ \ I_g \approx \hat I_g + \frac{\partial I_g}{\partial V_{LV}}(V_{LV} - \hat V_{LV}) + \frac{\partial I_g}{\partial A}(A - \hat A) \]</div>
+        <p lang="en">(the variac's slopes are the implicit derivatives of the curve). Discretize exactly and propagate:</p>
+        <p lang="pt-BR">(as inclinações do variac são as derivadas implícitas da curva). Discretizar exatamente e propagar:</p>
+        <div class="eq">\[ \begin{bmatrix}\Phi & \Gamma \\ 0 & 1\end{bmatrix} = \exp\!\left(\begin{bmatrix}A_c & b_c \\ 0 & 0\end{bmatrix} T_s\right) \]
+          \[ \hat x_{k|k-1} = \Phi\,\hat x_{k-1} + \Gamma,\qquad P_{k|k-1} = \Phi P_{k-1} \Phi^\top + Q \]</div>
+        <p lang="en">\(Q\) = diag of the std per update: 0.05 A per current, 0.01 V per bus voltage, 0 for the sensor states, and
+          <code>ModelKalmanSourceQ</code>: 0.2 A for \(i_g\), 0.02 V for \(V_0\) or \(A\).</p>
+        <p lang="pt-BR">\(Q\) = diag dos desvios por atualização: 0,05 A por corrente, 0,01 V por tensão de barramento, 0 para os
+          estados dos sensores, e <code>ModelKalmanSourceQ</code>: 0,2 A para \(i_g\), 0,02 V para \(V_0\) ou \(A\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Update</b> with the ADC reading \(z_k = [\sigma I_{m,1..3};\ V_{LV};\ V_{HV}]\) (mean of <code>adc_samples</code>).
+          The ADC sees the sensor filters' outputs, so \(H\) picks \(\tilde z\); the source states are never measured:</p>
+        <p lang="pt-BR"><b>Atualização</b> com a leitura do ADC \(z_k = [\sigma I_{m,1..3};\ V_{LV};\ V_{HV}]\) (média de
+          <code>adc_samples</code>). O ADC vê as saídas dos filtros dos sensores, então \(H\) pega \(\tilde z\); os estados da fonte nunca
+          são medidos:</p>
+        <div class="eq">\[ H = \big[\,0_{5\times5}\ \ I_5\ \ 0\,\big] \]
+          \[ K = P_{k|k-1} H^\top \big(H P_{k|k-1} H^\top + R\big)^{-1} \]
+          \[ \hat x_k = \hat x_{k|k-1} + K\,(z_k - H\hat x_{k|k-1}),\qquad P_k = (I - KH)\,P_{k|k-1} \]</div>
+        <p lang="en">\(R = \operatorname{diag}(r^2)\), \(r = \max(10^{-3}, \sigma_{ADC}/\sqrt{N_{samples}})\) per channel. With the variac the
+          360 Hz ripple the curve predicts, \(pp = A\,\psi\), counts as measurement noise:
+          \(r_{LV}^2 \mathrel{+}= pp^2/12\), \(r_I^2 \mathrel{+}= \big(pp/\sqrt{12}/(6\omega L)\big)^2\).</p>
+        <p lang="pt-BR">\(R = \operatorname{diag}(r^2)\), \(r = \max(10^{-3}, \sigma_{ADC}/\sqrt{N_{samples}})\) por canal. Com o variac a
+          ondulação de 360 Hz que a curva prevê, \(pp = A\,\psi\), conta como ruído de medida:
+          \(r_{LV}^2 \mathrel{+}= pp^2/12\), \(r_I^2 \mathrel{+}= \big(pp/\sqrt{12}/(6\omega L)\big)^2\).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Start</b> (first period): \(\hat x\) = the first reading, \(\hat i_g\) = the legs' current, \(\hat V_0\) from
+          \(V_{LV} = V_0 - R_{eq}(V_0)\,i_g\), \(\hat A\) by fixed-point iteration on the curve; \(P_0\) = diag(\(r^2\), 1 for the source
+          states). Not modelled: the bridge's \(i_g \ge 0\) (pulse conduction at light load) and the generator past \(I_{sc}/2\).</p>
+        <p lang="pt-BR"><b>Partida</b> (primeiro período): \(\hat x\) = a primeira leitura, \(\hat i_g\) = a corrente dos braços,
+          \(\hat V_0\) por \(V_{LV} = V_0 - R_{eq}(V_0)\,i_g\), \(\hat A\) por iteração de ponto fixo sobre a curva; \(P_0\) = diag(\(r^2\),
+          1 para os estados da fonte). Não modelado: o \(i_g \ge 0\) da ponte (condução em pulsos com carga leve) e o gerador além de
+          \(I_{sc}/2\).</p>
+      </div>
     </div>
   </div>
 </section>
@@ -771,11 +871,11 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
       <span lang="pt-BR">Os valores do gerador vêm do relatório de ensaios de 2023, \(L_s\) com ±17 % (e caindo com a corrente); o
         número de pares de polos é inferido; a impedância (zero) do variac não foi medida. Todo termo dos modelos depende de \(L_s\):
         o regime, a queda de tensão, a ondulação e a potência máxima.</span></div>
-    <div class="callout"><b><span lang="en">Possible use in the controller</span><span lang="pt-BR">Uso possível no controlador</span></b>
-      <span lang="en">For the model-based Kalman filter: \(V_{LV} = V_0 - R_{eq} I_{LV}\) for the generator in place of a random walk,
-        and \(6f\) ripple states for the variac (not decided).</span>
-      <span lang="pt-BR">Para o filtro de Kalman baseado no modelo: \(V_{LV} = V_0 - R_{eq} I_{LV}\) para o gerador no lugar de um
-        passeio aleatório, e estados de ondulação em \(6f\) para o variac (não decidido).</span></div>
+    <div class="callout"><b><span lang="en">Use in the controller</span><span lang="pt-BR">Uso no controlador</span></b>
+      <span lang="en">Both source models are in the Controller's Kalman filter (<a href="#kf">step 5</a>, simulation only); the firmware
+        has no model Kalman filter (its observer is one Kalman filter per signal).</span>
+      <span lang="pt-BR">Os dois modelos de fonte estão no filtro de Kalman do Controller (<a href="#kf">passo 5</a>, só na simulação);
+        o firmware não tem o filtro de Kalman do modelo (o seu observador é um filtro de Kalman por sinal).</span></div>
   </div>
 </section>
 

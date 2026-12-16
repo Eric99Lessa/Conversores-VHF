@@ -84,6 +84,14 @@
           lidos do braço das plantas DCM (<code>tri_leg</code> no <code>tri_params</code>: os dois estados de condução CCM do <code>dcm_leg</code>, os mesmos números do
           GSSAM de ordem 0), então uma descrição cobre Boost, Buck e Bidirecional:</p>
         <div class="eq">\[ L\,\dot z_k = (p_L + u_k q_L)\, w_k,\qquad C\,\dot V_{load} = \sum_k (p_C + u_k q_C)\, z_k - I_{load} - \frac{V_{load}}{R_{load}} \]</div>
+        <p lang="en">With complementary gates the current can run against the power flow (\(z_k < 0\)): then the other device of each
+          switch position conducts (low diode for the low IGBT, high IGBT for the high diode) and the drops change sign. A phase whose mean
+          is negative at its latch uses those rows, \(p_{L,r}, q_{L,r}\) (mode 3; since 2026-12-15, #68: with the forward rows the
+          Bidirectional source LV 5 Ω step down was 283 mA off, now 33 mA).</p>
+        <p lang="pt-BR">Com gates complementares a corrente pode correr contra o fluxo de potência (\(z_k < 0\)): então conduz o outro
+          dispositivo de cada posição da chave (o diodo de baixo no lugar do IGBT de baixo, o IGBT de cima no lugar do diodo de cima) e as
+          quedas mudam de sinal. Uma fase cuja média é negativa na sua troca de razão usa essas linhas, \(p_{L,r}, q_{L,r}\) (modo 3; desde
+          15/12/2026, #68: com as linhas diretas o Bidirecional fonte LV 5 Ω com degrau para baixo errava 283 mA, agora 33 mA).</p>
       </div>
       <div class="st">
         <p lang="en"><b>Put the shape in the output.</b> Each phase current is its mean plus an amplitude times a unit shape \(\phi_k\) fixed by
@@ -501,10 +509,11 @@
   <div class="card">
     <ul lang="en">
       <li><b>DCM and dead time</b>: the Triangle follows what GSSAM_expint cannot: after the step 4–27 mA against 0.30–7.8 A in the DCM and
-        zero-crossing cases; over the run within 1.5× of the PWL except the Bidirectional source LV 5 Ω (176 mA against 36 mA, #68).</li>
+        zero-crossing cases; over the run within 1.5× of the PWL except the Bidirectional source LV 5 Ω (176 mA against 36 mA): fixed 2026-12-15 (#68, the
+        reverse-current rows below; 283 → 33 mA with the new devices, PWL 9 mA).</li>
       <li><b>Current ripple</b>: 0.24–0.28 % at the end (0.73 % in the Bidirectional source HV 5 Ω) against GSSAM 12's 0.26 % in CCM; PWL,
         exact between its samples, 1e-5 %. The Triangle's is the curvature its straight segments leave out.</li>
-      <li><b>Bus voltage ripple</b>: 0.02–0.55 % at the end (PWL 0.0003–0.044 %), except the Bidirectional source HV 5 Ω (42 %), #68. After the
+      <li><b>Bus voltage ripple</b>: 0.02–0.55 % at the end (PWL 0.0003–0.044 %), except the Bidirectional source HV 5 Ω (42 %, of a ripple of ~10 µV: Simscape 0.01 mV, Triangle 0.02 mV). After the
         step 1.3–1.7 µV in the buck and the Bidirectional source HV, 25–82 µV in the boost and the Bidirectional source LV (PWL ≤ 0.09 µV). The
         boost's 3.8 % of the earlier run (PWL and Triangle alike) was the comparison's interpolation, gone with #4.</li>
       <li><b>Source-side bus</b>: the Triangle's period mean sits 4.5 mV from Simscape's in every case, with an ideal DC source (PWL 1e-12 V);
@@ -512,10 +521,11 @@
     </ul>
     <ul lang="pt-BR">
       <li><b>DCM e tempo morto</b>: o Triangular segue o que o GSSAM_expint não consegue: depois do degrau 4–27 mA contra 0,30–7,8 A nos casos
-        DCM e de cruzamento por zero; na simulação toda até 1,5× o PWL, exceto o Bidirecional fonte LV 5 Ω (176 mA contra 36 mA, #68).</li>
+        DCM e de cruzamento por zero; na simulação toda até 1,5× o PWL, exceto o Bidirecional fonte LV 5 Ω (176 mA contra 36 mA): corrigido em 15/12/2026 (#68, as
+        linhas de corrente reversa abaixo; 283 → 33 mA com os novos dispositivos, PWL 9 mA).</li>
       <li><b>Ondulação da corrente</b>: 0,24–0,28 % no final (0,73 % no Bidirecional fonte HV 5 Ω) contra 0,26 % do GSSAM 12 em CCM; o PWL,
         exato entre as suas amostras, 1e-5 %. A do Triangular é a curvatura que os seus segmentos retos deixam de fora.</li>
-      <li><b>Ondulação da tensão do barramento</b>: 0,02–0,55 % no final (PWL 0,0003–0,044 %), exceto o Bidirecional fonte HV 5 Ω (42 %), #68.
+      <li><b>Ondulação da tensão do barramento</b>: 0,02–0,55 % no final (PWL 0,0003–0,044 %), exceto o Bidirecional fonte HV 5 Ω (42 %, de uma ondulação de ~10 µV: Simscape 0,01 mV, Triangular 0,02 mV).
         Depois do degrau 1,3–1,7 µV no buck e no Bidirecional fonte HV, 25–82 µV no boost e no Bidirecional fonte LV (PWL ≤ 0,09 µV). Os 3,8 %
         do boost na rodada anterior (PWL e Triangular iguais) eram a interpolação da comparação, que sumiu com o #4.</li>
       <li><b>Barramento do lado da fonte</b>: a média por período do Triangular fica a 4,5 mV da do Simscape em todo caso, com uma fonte CC ideal

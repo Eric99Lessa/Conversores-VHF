@@ -52,7 +52,7 @@ will rewrite it later (#20).
 
 ### Phase 3: GSSAM order choice and residuals
 
-- [x] #3 Default order 36 (user, 2026-12-15: the time difference is small; 12 before). Threshold of `gssam_order_gain` not needed; 2026-12-14 evening rerun (after #4): suggested boost 36,
+- [x] #3 Default order per converter since 2026-12-16 (`gssam_order`: GSSAM_expint 21 / 39 / 33, GSSAM_DCM 21 / 21 / 33, GSSAM ode45 6 / 12 / 15 for boost / buck / bidirectional; user; findings *Order studies 2026-12-16*). Before: default order 36 (user, 2026-12-15: the time difference is small; 12 before). Threshold of `gssam_order_gain` not needed; 2026-12-14 evening rerun (after #4): suggested boost 36,
   buck 24, Bidir. HV 27, Bidir. LV 36 (V 36 / 18 / 27 / 36, IL 24); order 12 V ripple 2.1 / 0.44 / 0.45 / 2.1 %
 - [x] #4 Buck / Bidirectional (source HV) V_LV ripple floor: the reference's sampling (2026-12-14, findings *#4*). Simscape
   logs at its solver steps (166 in 2 periods, up to 1.67 us apart): straight lines between them cut the 60 kHz ripple's peaks
@@ -60,7 +60,8 @@ will rewrite it later (#20).
   sides' ripple at the plant's own instants, time-weighted (findings *#4*). Every V ripple number moves (with the ESR below)
 - [x] #70 Capacitor ESR 21 mOhm (user measured, 2026-12-14): supported in every plant and in the symbolic references,
   but 0 in use (user: the Simscape generator runs > 20x slower with it); `capacitor.ESR_nominal` keeps 21 mOhm (findings
-  *Capacitor ESR*). Reruns with ESR = 0, the denser log and the new ripple comparison: plants_20261214_184903,
+  *Capacitor ESR*). 2026-12-15 (user): 21 mOhm in use on every bus except one fed by a rectifier (`ESR_bus`), ode23t kept;
+  the local fixed-step solver (option 5) was tested and dropped (findings *ESR option 5*). Reruns with ESR = 0, the denser log and the new ripple comparison: plants_20261214_184903,
   dcm_20261214_191801, sources_20261214_210933, order_*_20261214_22* (the battery ran out at 20:00; resumed 21:09).
   Plants, DCM, Triangle and GSSAM pages updated (2026-12-14). One-step delay of I_load into the
   GSSAM coupling block (Unit Delay "I_load of the previous step", breaks the generator / variac loop; no effect at ESR = 0): kept (user, 2026-12-15).
@@ -173,7 +174,7 @@ will rewrite it later (#20).
 - [x] DC and variac at the generator's loaded LV voltage in the control test (user 2026-12-09: V_op 32.5 V, d0 0.309, variac 0.115)
 - [x] Control page data: full rerun at the shared 32.5 V point, AC sources from their pre-run state (results/..._20261209_185307; page and artifact updated)
 - [ ] Model-free F linear with the variac runs away at the switch (duty 0.31 -> 0.77, peak ~72 A, 730-820 % overshoot; findings.md)
-- [ ] Diode-bridge zero-crossing chatter (ode23t, pwl diodes): intermittent stop; fix (e.g. adaptive zero crossing) needs the user's OK (solver change)
+- [x] Diode-bridge zero-crossing chatter (ode23t, pwl diodes): intermittent stop; fixed by #77 (adaptive zero crossing on Simscape runs with an AC source, user 2026-12-15)
 - [ ] Model-free at 1 kHz: window of 50 periods too slow (50 ms); rerun with 6-10 periods
 - [x] Average model of the rectified AC source checked against the switching circuit (user, 2026-12-07): generation_system/scripts/rectifier_average_model.m, models/rectifier_test.slx (findings)
 - [x] CasADi plant: variac (no source L) with the ideal-source peak-charging curve (user, 2026-12-07)
@@ -272,19 +273,38 @@ Folder `Matlab/dcm/`, nothing outside it changed except docs/index links and the
 - [x] #30 Exact model pre-step error 21-25 mA: the start transient (#11) in the 5-20 ms window; 15-20 ms 2.2 / 0.11 mA (2026-12-14)
 - [x] #31 DCM plants with the generator, the variac, the ZIP load and LoadCurrent (2026-12-13, run_dcm_sources); AC source on HV
   still without a Simscape reference (buck generator chatters at 4.9 us)
-- [ ] #51 GSSAM_DCM with the ZIP load: 0.18-0.29 A hold error on the falling duties (PWL 1 mA); suspect the "edge" predictor near zero current
+- [ ] #51 GSSAM_DCM with the ZIP load: 0.18-0.29 A hold error on the falling duties (PWL 1 mA); suspect the "edge" predictor near zero current.
+  Rerun 2026-12-15 (new devices, dead time, boost_zip 0.71 s): mean error per falling segment -16 / -9 / -6 mA, RMS 68-74 mA (a slow
+  ±0.05 A swing around Simscape's mean); rising and high duties 0.1-1.1 mA mean; whole run 43 mA RMS (PWL 2.8 mA). Narrowed, not closed.
+  2026-12-15 evening (order 36, #76 in; scratch check51b / zoom51): the error is not a hold error but the instant of a DCM -> CCM
+  jump inside each constant-duty hold of the falling half (d 0.6 / 0.5 / 0.4 / 0.3, at ~0.50, 0.56, 0.615, 0.67 s): the current
+  rises from the DCM boundary to CCM by itself (ZIP load, constant duty) and GSSAM_DCM starts that rise 0.3-0.5 ms before Simscape
+  (same shape, no lag elsewhere); 0.4-0.5 A RMS over those 5-10 ms, mean per hold -40..+9 mA, whole run 0.12 A RMS, max 1.1 A
+  (PWL 8.5 mA, max 25 mA). The #76 input change makes no difference here (0.1211 vs 0.1217 A). Left: GSSAM_DCM's slight DCM bias
+  that moves the jump (edge predictor at the boundary, or the order)
 - [x] #52 gssam/benchmark_plants with PWL and GSSAM_DCM (2026-12-13, results/benchmarks/20261213_231643)
 - [ ] #53 PWL / GSSAM_DCM final ripple error 0.37-0.39 % IL, 1.6 % V_LV vs GSSAM 0.26 / 0.64 % in the benchmark: not checked (T/30 sampling of the comparison?). 2026-12-14: PWL's V ripple error before the step is 3 uV spikes at
   every T/3 in the ripple figure of #5, as linear interpolation between T/30 samples would give: likely, not checked.
   2026-12-14 evening, after #4: PWL's part was the comparison (now 1e-5 % IL, 0.001 % V, median). Left: GSSAM_DCM's
   0.32 % IL in CCM against GSSAM_expint's 0.26 % at the same order (V 1.2 % against 2.1 %)
+- [ ] #78 GSSAM_DCM load-side V ripple error 30 % (boost) / 26 % (Bidirectional, source LV) at every order, against
+  GSSAM_expint's 1.1 % and its own 1.1 % in the buck (order studies 2026-12-16, results/order_*_dcm_20261216_*). Guess, not
+  checked: the 21 mOhm load-side ESR (in use since 2026-12-15) is missing from GSSAM_DCM's output voltage; in the boost the
+  capacitor current is the pulsed diode current, so the ESR dominates the ripple. Then redo its order study (user, 2026-12-16).
 - [x] #50 Shared Simscape / SPS run cache in simulate_converter (run_cache; 2026-12-13, user)
-- [ ] #49 PWL with the variac: period-mean IL error 105 -> 426 mA growing with the duty (generator 3-5 mA); suspect the
-  V_src held over T/3: check with V_src passed every T/30
+- [x] #49 PWL with the variac (2026-12-15): the Source bus averaged V_src over T/3 and held it one step: PWL, Triangle and
+  GSSAM_DCM lagged Simscape by 19 us (fit on the saved run). PWL / Triangle now average over one sample (gssam_p.h = T_sensor
+  for the sampled plants): boost variac d = 0.7, 40 ms, IL error 0.40 -> 0.05 A RMS (PWL), 0.40 -> 0.08 A (Triangle), lag
+  18.8 -> 1.6 us (the T_sensor delay); generator unchanged (24 mA). GSSAM_DCM keeps its T/3 step (same lag, 0.25 A): open,
+  #76
 - [x] 12.8 Speed-up (2026-12-11): both plants compiled, GSSAM_DCM per-phase rebuild + Taylor / cached propagators; PWL
   1.2-1.7x GSSAM_expint, GSSAM_DCM 12 edge 1.4-12x (results/benchmark_20261211_001928)
-- [ ] #65 GSSAM_DCM "edge" with DCMSubsteps > 1 diverges (buck 3 Ω: 1.9-9 A RMS from PWL): refuse it or predict only at the pulse start
-- [ ] #32 "average" predictor in the Bidirectional HV 5 Ohm still 12 s per 0.1 s (was 30-50x "edge"; now 2.6x): closed form or "edge" only
+- [x] #65 GSSAM_DCM "edge" with DCMSubsteps > 1 diverges: refused by simulate_converter (2026-12-15)
+- [x] #76 GSSAM_DCM with an AC source: its inputs (V_src) were the T/3 averages one step behind, 19 us late (0.25 A RMS with the
+  variac, as PWL before #49). Solved 2026-12-15: its inputs averaged over the last sample, as PWL / Triangle (gssam_p.h =
+  T_sensor; its phase starts every gssam_p.T_phase in gssam_dcm_step). 40 ms against Simscape: variac 0.313 -> 0.043 A RMS
+  (PWL 0.033 A), generator 15 -> 13 mA (PWL 4.7 mA). Scratch check76
+- [x] #32 (dropped 2026-12-16, user: the "average" predictor and DCMSubsteps removed) "average" predictor in the Bidirectional HV 5 Ohm still 12 s per 0.1 s (was 30-50x "edge"; now 2.6x): closed form or "edge" only
 - **Status:** study done 2026-12-10 (results/20261209_233748; through the plants PWL / GSSAM_DCM: results/20261210_185227); sped up and rerun 2026-12-11 (results/20261211_000813, order 12 only; order choice a later study); #28-#32 open (#28, #29 await the user)
 
 ### Phase 13: Bench telemetry at 1 kHz (user, 2026-12-10; implemented, not run on the ESP32s)
@@ -373,11 +393,27 @@ Order-0 GSSAM + ripple from the PWM-period shapes in C(t, d) (`Matlab/triangle/`
   (`p.dead_time_comp = false`, as on the bench: the integrator absorbs the dead time, the duty rises by t_dead_eff/T,
   2.8 %) and on only in plant comparisons (`model_cases`: run_plant_study, run_order_study). The control and observer
   studies' Bidirectional results on the pages were made with it on: they change on their next rerun
-- [ ] #75 CasADi plant: no dead time and no IGBT delays (its VI and switch resistances: done, #73)
-- [ ] #66 FeedbackLinearizationDiscrete on the Bidirectional (source HV): constant 0.46 A offset at 3 A (GSSAM_expint, 2026-12-14); Buck 3.8 A, poorly damped (#47)
-- [ ] #67 The Simscape plant ignores LoadCurrent without an error (V_LV stays at the resistor-less start): refuse it there, as the side circuits do
-- [ ] #68 Triangle at light load, Bidirectional (plant benchmark 20261214_092716): source LV 5 Ω step down, DC error 176 mA
-  (PWL 36 mA); source HV 5 Ω, load-side V ripple error 41 % (PWL 2.5 %). Both dead-time cases (#62 / #63); cause not checked
+- [x] #75 CasADi plant: dead time and IGBT delays as the GSSAM's duty correction (igbt_timing gssam_ext) and the
+  compensation block's duties (2026-12-15). Final IL against Simscape, R1 step cases: boost -10 mA, Bidirectional source LV
+  -9 mA (compensation on and off: 20.19 / 17.95 A), source HV +3 / 0 mA
+- [x] #66 FeedbackLinearizationDiscrete on the Bidirectional (source HV): constant 0.46 A offset at 3 A (GSSAM_expint, 2026-12-14).
+  Gone after #73 (device drops in the Controller), 2026-12-15: 1 Ohm, ref 3 A at 20 ms, ts 30 ms / zeta 0.707, last 10 ms
+  2.90-2.97 A per phase without observer, 3.045 A with it (continuous FL: 3.15-3.29 / 3.045 A). The Buck's damping stays #47
+- [x] #67 LoadCurrent with Simscape / SPS: refused by simulate_converter (2026-12-15)
+- [x] #77 Simscape with an AC source stops on the rectifier's zero-crossing chatter since the rectifier Vf 0.79 V (#24):
+  boost_variac at t = 0.6 ns, boost_gen too; Vf 0.85 and 0.965 run, 0.90 stops at 2 ms (erratic: the open chatter item of
+  Phase 9). Blocks every AC-source reference rerun. Solver settings tested (2026-12-15, user asked; findings *#77*): only
+  adaptive zero-crossing location (`ZeroCrossAlgorithm` Adaptive, default threshold) works: both AC cases run at 0.79 V
+  (10 ms in 34 s), and at 0.85 V it gives the plain settings' results to the digit (variac 12.3263 A, generator 10.4481 A)
+  at +15 % time. Applied (user, 2026-12-15): simulate_converter sets it on Simscape runs with a Generator or Variac
+  source (DC runs unchanged); boost_variac / boost_gen run at 0.79 V (10 ms in 33-34 s)
+- [x] #68 Triangle at light load, Bidirectional (2026-12-15). Source LV 5 Ω step down: the current reverses (-11 A) in the
+  transient, and the Triangle's averaged rows kept the power-flow devices' drops (low IGBT +VI, high diode +VD) where the low
+  diode and the high IGBT conduct: ~2.1 V on the wrong side of L (with the dead time the walk folded it into d_eff, and so
+  into the bus charge: +0.2 V on V_HV). Fix: mode 3 (complementary, mean current against the flow) with the reverse rows
+  (tri_leg pLr / qLr; tri_matrices, tri_ripple, tri_dead_time). 0.1 s against Simscape (new devices): 283 -> 33 mA RMS
+  (PWL 9 mA); the other eight step cases unchanged to the digit. Source HV 5 Ω "42 %" V ripple: of a ~10 uV ripple
+  (Simscape 0.01 mV, Triangle 0.02 mV): left as is
 - [x] #61 compare_filters' reference T/2 late: fixed 2026-12-14 (user). The references (value, derivative, the variac's 360 Hz
   average) come from the saved waveform, centred on tk (`period_references`); the study rerun on the 2026-12-08 simulations
   (results/filters_20261214_105039); observers page, scorecard and figures updated

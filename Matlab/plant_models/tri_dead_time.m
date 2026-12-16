@@ -1,4 +1,4 @@
-function [d, sh] = tri_dead_time(tp, d, z_start, x, u)
+function [d, sh] = tri_dead_time(tp, d, z_start, x, u, mode)
 %TRI_DEAD_TIME Effective duty and pulse shift of one phase for its next period (complementary gates).
 %   [d, sh] = TRI_DEAD_TIME(tp, d, z_start, x, u): d the low IGBT's commanded duty (D_bot, with the
 %   Controller's compensation in it), z_start = i_dir*IL at the pulse start (the rebuilt current at
@@ -14,7 +14,8 @@ function [d, sh] = tri_dead_time(tp, d, z_start, x, u)
 %   A current reaching zero continues through the other device with a gate, and idles without one (until
 %   the next gate). The period's mean inductor voltage <v_L> maps onto the averaged leg's own linear
 %   v_L(u) = a + b u (tp.pL, tp.qL at zero current; its R z0 term stays in the rows): d_eff = (<v> - a)/b,
-%   the duty that keeps the volt-seconds of the averaged rows. sh: the time the first dead interval spends before the low-like
+%   the duty that keeps the volt-seconds of the averaged rows (mode 3: tp.pLr, tp.qLr, the rows of a current against the
+%   power flow; with the power-flow rows the drops' sign error went into d_eff and from there into the bus charge, #68). sh: the time the first dead interval spends before the low-like
 %   state, weighted by (1 - u) of its segments (0 when it starts on the low diode).
 %   Limits: one sign far from zero at both edges: d -/+ t_dead/T (and the diode drops) for IL > 0 / < 0, a
 %   triangle crossing zero far from the edges: d. Near zero the idle makes it continuous and self-limiting
@@ -35,11 +36,15 @@ function [d, sh] = tri_dead_time(tp, d, z_start, x, u)
     end
     VD = u(2);
     w0 = [0; x(2); u(1); u(2)];
-    a = tp.i_dir*(tp.pL*w0);                       % averaged leg: v_L(u) = a + b u (IL terms)
-    b = tp.i_dir*(tp.qL*w0);
+    pL = tp.pL;  qL = tp.qL;
+    if mode == 3                                   % the phase's rows (tri_mode): current against the power flow
+        pL = tp.pLr;  qL = tp.qLr;
+    end
+    a = tp.i_dir*(pL*w0);                          % averaged leg: v_L(u) = a + b u (IL terms)
+    b = tp.i_dir*(qL*w0);
     VI = tp.vi_ratio*VD;                           % IGBT threshold
     v = [V_lv - VI, V_lv + VD, V_lv - V_hv - VD, V_lv - V_hv + VI];   % low IGBT, low diode, high diode, high IGBT
-    R = max(-tp.pL(1), 0);                         % the phase's series resistance (R_L + device)
+    R = max(-pL(1), 0);                            % the phase's series resistance (R_L + device)
 
     t_iv = [td, D*T - td, td, (1 - D)*T - td];     % none, low, none, high
     g_iv = [0, 1, 0, 2];

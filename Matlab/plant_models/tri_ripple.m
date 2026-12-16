@@ -32,7 +32,11 @@ function [z_r, v_r, i_r] = tri_ripple(tp, t, d, mode, kappa, sh, x, u)
             i_r = i_r + i_pk*F;
         else
             w = [z0; V; u(1); u(2)];
-            delta = dk*(1 - dk)*T*(tp.qL*w)/L;
+            qk = tp.qL;
+            if mode(k) == 3
+                qk = tp.qLr;                       % current against the power flow (#68)
+            end
+            delta = dk*(1 - dk)*T*(qk*w)/L;
             [phi, P, G] = tri_shapes(s, dk, T);
             z_r(k) = delta*phi;
             v_r = v_r + tp.qC*z0*dk*(1 - dk)*T*phi + delta*(tp.pC*P + tp.qC*G);

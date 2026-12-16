@@ -14,7 +14,7 @@ function s = tri_state(tp, d0)
     for k = 1:n                                    % from the CCM waveform at each pulse start
         [z_r, ~] = tri_ripple(tp, tp.t0(k), d0, ones(n, 1), ones(n, 1), zeros(n, 1), x, u);
         [mode(k), g(k), kappa(k)] = tri_mode(tp, d0(k), x(k) + z_r(k), x(k), x(n + 1), u(1));
-        [d(k), sh(k)] = tri_dead_time(tp, d0(k), x(k) + z_r(k), x([k, n + 1]), u);
+        [d(k), sh(k)] = tri_dead_time(tp, d0(k), x(k) + z_r(k), x([k, n + 1]), u, mode(k));
     end
     s = struct('t', 0, 'x', x, 'u', u, 'd', d, 'sh', sh, 'mode', mode, 'g', g, 'kappa', kappa, 't_latch', 0, 'k_latch', 1, ...
                'dt', tp.T_sensor, 'Phi', eye(n + 1), 'Gam', zeros(n + 1, 3));

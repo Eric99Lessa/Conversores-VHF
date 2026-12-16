@@ -10,6 +10,7 @@ function [A, B] = tri_matrices(tp, d, mode, g)
 %             = d qL w0 - L g z + pL(1) z + qL(1) c_on v_on,  w0 = [0, V_load, V_src, VD],  v_on = (pL + qL) w0
 %     capacitor: <(pC + u qC) z> = pC z + qC c_on v_on  (c_on v_on T: the exact on-interval charge)
 %   (qL w0 = v_on + v_off: the switch-node step; R_on - R_off = -qL(1)). Linear in x for held g: exact step.
+%   Mode 3 (complementary, mean current against the power flow): CCM with tp.pLr, tp.qLr (#68).
 
     n = tp.n_phases;  L = tp.L;  C = tp.C;
     pL = tp.pL;  qL = tp.qL;
@@ -30,9 +31,13 @@ function [A, B] = tri_matrices(tp, d, mode, g)
             A(n + 1, n + 1) = A(n + 1, n + 1) + c*(pL(2) + qL(2));
             B(n + 1, 1:2) = B(n + 1, 1:2) + c*(pL(3:4) + qL(3:4));
         else
-            A(k, k) = (pL(1) + dk*qL(1))/L;
-            A(k, n + 1) = (pL(2) + dk*qL(2))/L;
-            B(k, 1:2) = (pL(3:4) + dk*qL(3:4))/L;
+            pk = pL;  qk = qL;
+            if mode(k) == 3                        % current against the power flow (#68)
+                pk = tp.pLr;  qk = tp.qLr;
+            end
+            A(k, k) = (pk(1) + dk*qk(1))/L;
+            A(k, n + 1) = (pk(2) + dk*qk(2))/L;
+            B(k, 1:2) = (pk(3:4) + dk*qk(3:4))/L;
             A(n + 1, k) = (tp.pC + dk*tp.qC)/C;
         end
     end

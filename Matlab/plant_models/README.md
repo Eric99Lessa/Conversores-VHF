@@ -15,7 +15,8 @@ plants PWL and GSSAM_DCM), `triangle.html` (Triangle). Images in `docs/img/`.
 | Script | What it does |
 |---|---|
 | `run_plant_study.m` | Every plant (or chosen runs, `Runs=`: e.g. GSSAM_DCM's predictors as variants of one plant) on every case of `model_cases` (or `Cases=`), open loop, against Simscape: `compare_models` per run, execution time (`Timing=` extra runs), figures `<Name>_summary.png`, `<Name>_<case>_avg.png` (period means), `_wave.png` (waveforms in the step and final windows), `_idle.png` (PWL's zero-current time). `results/<Name>_<stamp>/`; `Docs=true` copies the figures to `docs/img/`; `Folder=`, `Replot=true` redraws a saved run. |
-| `run_order_study.m` | The spectral plants' order: one case (`Case=`), one plant (`Plant=` GSSAM_expint, GSSAM, GSSAM_DCM), its orders against Simscape (`compare_models`), the operation count and the order choice (gain per Gflop, `GainMin=`). The load current measured in Simscape as the input by default (`Load="current"`). Each order saved to `results/runs/` and reused (`saved_runs`). Figures `order_<case>_<figure>.png`. |
+| `run_order_study.m` | The spectral plants' order: one case (`Case=`), one plant (`Plant=` GSSAM_expint, GSSAM, GSSAM_DCM), its orders against Simscape (`compare_models`), the operation count and the order choice (gain per Gflop, `GainMin=`). The load current measured in Simscape as the input by default (`Load="current"`). Each order saved to `results/runs/` and reused (`saved_runs`). Figures `order_<case>[_dcm|_ode45]_<figure>.png` (the plant in the name unless GSSAM_expint). `MaxTimeRatio=` stops at the first order slower than that fraction of the Simscape run (GSSAM_DCM: 0.5). |
+| `gssam_order.m` | The spectral plants' default order per converter (`simulate_converter`'s `Order` default), from the order studies of 2026-12-16: GSSAM_expint Boost 21, Buck 39, Bidirectional 33; GSSAM_DCM 21, 21, 33; GSSAM (ode45) 6, 12, 15. |
 
 Both draw every image with the standard plot functions (`../common/plot/`: `new_figure`, `plot_signals`,
 `save_figure`): Simscape black, each plant its fixed colour (its position in `plant_names`), other series
@@ -104,8 +105,8 @@ intervals) and the dead time. Both take every source and load circuit (generator
   model and the Source bus's I_load (the load-side circuit's average over each T/3, or `I_load_ts`) is a
   current drawn from the load-side bus. Starts where Simscape does (the GSSAM's CCM waveforms at t = 0).
 - `Plant="GSSAM_DCM"`: the GSSAM variant with State update / DCM step: `gssam_dcm_step`, every
-  `T_sensor`, steps the harmonic state; every h (or `DCMSubsteps` times per h) it predicts the
-  intervals (`DCMPredictor` = "edge" | "average" | "ccm") and rebuilds the blocks of the phase that
+  `T_sensor`, steps the harmonic state; every h it predicts the
+  intervals (`DCMPredictor` = "edge" | "ccm"; "average" and `DCMSubsteps` removed 2026-12-16) and rebuilds the blocks of the phase that
   changed. A set of intervals seen for the first time is stepped by the Taylor series of e^{A Ts}
   on the state vector; one seen again gets its propagator (one `expm`) cached, so a periodic
   steady state costs one matrix-vector product per sample. `Order=0` is the averaged model. Starts
@@ -405,7 +406,8 @@ ports it to the project's GSSAM or extends it. Open work: `task_plan.md` Phase 1
   are unchanged; A depends on the state, so it is rebuilt and exponentiated every T/3 step.
 - Interval predictors: "edge" (integrate the period in closed form from the waveform's current at
   the pulse start) gives the best waveform; "average" (Sun et al.'s d2 = 2L<i>/(v_on d T) - d)
-  gives the best period means in buck and boost.
+  gave the best period means in buck and boost, but needed several predictions per step and was the
+  slowest: removed on 2026-12-16 (user). The notes below on it are kept as history.
 - **Sun's constraint is continuous**: evaluated once per period and held, it becomes a sampled
   feedback and the phases oscillate apart (buck 3 Ω: -0.89/-0.42/-0.69 A vs exact -0.82 A each).
   Re-predicting 3 times per T/3 step fixes it (`Substeps=3`; 10 and 30 give the same digits).

@@ -19,6 +19,10 @@ function metrics = run_order_study(options)
 %     Reuse=     true: an order already simulated with the same parameters is loaded from
 %                results/runs/ (saved_runs; false after changing the Simulink model)
 %     Timing=    extra runs of each order only to time it (simulate_converter TimingRuns); default 0
+%     MaxTimeRatio= stop at the first order whose run takes longer than this fraction of the Simscape
+%                run's execution time (that order is kept, no higher one is run; default Inf: every order).
+%                The GSSAM_DCM's limit is 0.5 (user, 2026-12-16): a DCM model slower than half the switching
+%                run is not worth it. Needs an uncharged-CPU session (times depend on the clock).
 %     GainMin=   threshold of order_gain [%-points of ripple error per Gflop] (default 0.05)
 %     Docs=      true: copy the figures to docs/img
 %   Results: results/order_<case>_<stamp>/ (metrics.csv, order_gain.csv, study.mat) and the figures
@@ -39,6 +43,7 @@ function metrics = run_order_study(options)
         options.Load (1,1) string {mustBeMember(options.Load, ["current", "resistor"])} = "current"
         options.Reuse (1,1) logical = true
         options.Timing (1,1) double = 0
+        options.MaxTimeRatio (1,1) double {mustBePositive} = Inf
         options.GainMin (1,1) double {mustBePositive} = 0.05
         options.Docs (1,1) logical = false
     end
@@ -94,6 +99,11 @@ function metrics = run_order_study(options)
             bdclose('all');
         end
         runs{end + 1} = r; %#ok<AGROW>
+        if r.exec_time > options.MaxTimeRatio*sw.exec_time
+            fprintf("  order %d took %.0f s > %g x Simscape's %.0f s: higher orders not run\n", o, r.exec_time, ...
+                    options.MaxTimeRatio, sw.exec_time);
+            break
+        end
     end
 
     %% 2. Compare
@@ -105,14 +115,17 @@ function metrics = run_order_study(options)
             best.V, best.IL, repmat(" - highest order tested, gains continue", 1, ~best.converged));
 
     %% 3. Save and plot
-    out = fullfile(here, "results", "order_" + c.name + "_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
+    % file names: the case, plus the plant unless the default GSSAM_expint (the pages' figure names)
+    stem = c.name + replace(lower(extractAfter(options.Plant, "GSSAM")), "_expint", "");
+    if options.Plant == "GSSAM", stem = c.name + "_ode45"; end
+    out = fullfile(here, "results", "order_" + stem + "_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
     mkdir(out);
     writetable(metrics, fullfile(out, "metrics.csv"));
     writetable(gain, fullfile(out, "order_gain.csv"));
     save(fullfile(out, "study.mat"), 'p', 'options', 'metrics', 'gain', 'best');
     img = "";
     if options.Docs, img = fullfile(here, "docs", "img"); end
-    plot_order(runs, sw, p, metrics, gain, best, c, out, img);
+    plot_order(runs, sw, p, metrics, gain, best, c, stem, out, img);
     fprintf("Results: %s\nTotal time: %.1f min\n", out, toc(t_study)/60);
 end
 
@@ -180,13 +193,13 @@ function [g, best] = order_gain(metrics, gain_min)
     best.converged = best.order < g.order(end);
 end
 
-function plot_order(runs, sw, p, metrics, g, best, c, out, img)
+function plot_order(runs, sw, p, metrics, g, best, c, stem, out, img)
 %PLOT_ORDER The study's figures (standard plot functions).
     [~, side] = bus_sides(p);
     V = "V_" + side;  Vl = "V_{" + side + "}";
     names = "order " + string(metrics.order);
     show = find(ismember(metrics.order, unique([0 1 3 6 12 max(metrics.order)])));   % waveforms: a readable subset
-    file = @(f) fullfile(out, "order_" + c.name + "_" + f + ".png");
+    file = @(f) fullfile(out, "order_" + stem + "_" + f + ".png");
     gw = gssam_windows(p);
 
     % averaged signals

@@ -7,9 +7,9 @@ function build_component_dictionaries(options)
 %     inductor_80uH.sldd     inductor.L = 80 uH, inductor.R = 0.1 Ohm (GSSAM test inductor)
 %     inductor_IT80_75.sldd  Magmattec IT 80-75: 80 uH +-10 %, R estimated from the
 %                            datasheet (estimation/estimate_inductor_IT80_75.m)
-%     capacitor.sldd         capacitor.C, capacitor.ESR: one bus bank (LV and HV alike). ESR = 0 in the
-%                            models; capacitor.ESR_nominal = 21 mOhm, the datasheet's (user, 2026-12-14),
-%                            kept for reference: with it the Simscape generator runs are > 20x slower
+%     capacitor.sldd         capacitor.C, capacitor.ESR: one bus bank (LV and HV alike). ESR = 21 mOhm,
+%                            the datasheet's (= ESR_nominal), on every bus but one fed by a rectifier
+%                            (simulate_converter ESR_bus: there it stalls Simscape's solver; user, 2026-12-15)
 %     diode.sldd             diode.Vf, diode.R_on: the inverse (CAL) diode of the IGBT module, Semikron
 %                            SKiM450GD126D (Documentação/IGBT): V_TO 1.1 V, r_T 3 mOhm (25 degC typ) plus the
 %                            module's terminal resistance R_CC'+EE' 0.9 mOhm
@@ -73,7 +73,7 @@ function build_component_dictionaries(options)
     comps = {
         "inductor_80uH",    "inductor",  with_tol(struct('L', 80e-6, 'R', 0.1))
         "inductor_IT80_75", "inductor",  estimate_inductor_IT80_75()
-        "capacitor",        "capacitor", with_tol(struct('C', 12e-3, 'ESR', 0, 'ESR_nominal', 21e-3))
+        "capacitor",        "capacitor", with_tol(struct('C', 12e-3, 'ESR', 21e-3, 'ESR_nominal', 21e-3))
         "diode",            "diode",     with_tol(struct('Vf', 1.1, 'R_on', 3e-3 + 0.9e-3))
         "igbt",             "igbt",      with_tol(struct('R_on', 1.6e-3 + 0.9e-3, 'V_CE0', 1.0, 'r_CE', 1.6e-3, ...
                                                          'R_terminal', 0.9e-3, 'Vth', 5.8, 'td_on', 250e-9, ...

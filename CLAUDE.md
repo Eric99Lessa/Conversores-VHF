@@ -48,7 +48,7 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   Triangle: averaged model + the ripple of the period shapes, CCM / DCM, dead time per edge.
 - Dead time in every Simulink plant (user, 2026-12-15): Simscape, SPS, PWL, Triangle, GSSAM_DCM per edge; GSSAM /
   GSSAM_expint as a duty correction of u (CCM, sign by the power flow: `igbt_timing` gssam_ext), so their T/3 instants
-  stay the only events. CasADi has none. The compensation is the block *Dead-time compensation* between the
+  stay the only events. CasADi: as the GSSAM (duty correction, #75). The compensation is the block *Dead-time compensation* between the
   Controller and the Plant (`dead_time_compensation.m`, `p.dead_time_comp`): off by default, as on the bench (the
   integrator absorbs the dead time); on only in plant comparisons (`model_cases`) (user, 2026-12-15).
   Adding it there changes every GSSAM result and study: ask first (user, 2026-12-10).
@@ -61,9 +61,10 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   studies call it directly, no own caches. `Refresh=true` after changing the Simscape / SPS variants inside the
   top model, `simulate_converter` or the Controller's open-loop path (not in the key).
 - Bus quantities by side, never in/out: `V_LV`, `V_HV`, `C_LV`, `C_HV` (`bus_sides`).
-- Bus capacitor ESR: `p.ESR` = `capacitor.ESR` = 0 in the models (user, 2026-12-14: with the datasheet's 21 mΩ the Simscape
-  generator runs were > 20x slower); `capacitor.ESR_nominal` = 21 mΩ kept. Every plant supports p.ESR > 0 (`gssam_esr`,
-  `esr_products`; `test_gssam_matrices` checks them at the nominal value).
+- Bus capacitor ESR: `p.ESR` = `capacitor.ESR` = 21 mΩ (datasheet) on every bus except one fed by a rectifier (Generator,
+  Variac): there 0, because it stalls Simscape's solver (user, 2026-12-15; `simulate_converter` `ESR_bus` = [LV HV] for the
+  Simscape / SPS power stage; the averaged plants' ESR is on the load side, never a rectifier). Fixed-step local solvers
+  were tested and not adopted (findings *ESR option 5*). Every plant supports p.ESR > 0 (`gssam_esr`, `esr_products`).
 - Duty `p.d0` = the switched IGBT's: low IGBT in Boost and Bidirectional (d_top = 1 - d; the firmware's
   complementary duty_cmd is d_top, `control_task` converts), high IGBT in Buck. Tests are profiles:
   `p.duty_profile` (`duty_profiles`), `ctrl.IL_ref_profile` (`controller_settings(..., IL_ref=, t_ref=)`).

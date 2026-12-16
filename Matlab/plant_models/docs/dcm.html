@@ -59,6 +59,7 @@
   <a href="#predict"><span lang="en">5 · Predicting the intervals</span><span lang="pt-BR">5 · Prevendo os intervalos</span></a>
   <a href="#averaged"><span lang="en">6 · Averaged DCM model</span><span lang="pt-BR">6 · Modelo médio do DCM</span></a>
   <a href="#plants"><span lang="en">7 · Plants in the model</span><span lang="pt-BR">7 · Plantas no modelo</span></a>
+  <a href="#order"><span lang="en">Order of GSSAM_DCM</span><span lang="pt-BR">Ordem do GSSAM_DCM</span></a>
   <a href="#results"><span lang="en">Results</span><span lang="pt-BR">Resultados</span></a>
   <a href="#cost" class="sub"><span lang="en">Cost</span><span lang="pt-BR">Custo</span></a>
   <a href="#pwl-sources" class="sub"><span lang="en">AC sources, ZIP load</span><span lang="pt-BR">Fontes CA, carga ZIP</span></a>
@@ -504,6 +505,10 @@
           intervalo é IDLE. Isso dá \(d_2\) no buck e no boost e os diodos do tempo morto no Bidirecional.</p>
       </div>
       <div class="st">
+        <div class="callout warn"><span lang="en">Removed from the code on 2026-12-16 (user): it needed several predictions per step and was
+          the slowest. Kept here, and in the Results below, as the study that led to "edge".</span><span lang="pt-BR">Removido do código em
+          16/12/2026 (usuário): precisava de várias previsões por passo e era o mais lento. Mantido aqui, e nos Resultados abaixo, como o estudo
+          que levou ao "edge".</span></div>
         <p lang="en"><b>"average"</b>: from the phase's mean current only. Buck and boost: the duty-ratio constraint of the full-order model
           [<a href="#ref2">2</a>, <a href="#ref3">3</a>]: a triangle of peak \(v_{on}dT/L\) whose mean is \(\langle i\rangle\):</p>
         <p lang="pt-BR"><b>"average"</b>: só pela corrente média da fase. Buck e boost: a restrição de razão cíclica do modelo de ordem completa
@@ -594,8 +599,48 @@
     <a href="triangle.html">modelo triangular</a> médio (<code>Plant="Triangle"</code>), que divide o seu barramento da fonte.</p>
 </section>
 
+<section id="order">
+  <h2><span lang="en">Order of GSSAM_DCM</span><span lang="pt-BR">Ordem do GSSAM_DCM</span> <span class="tag">results/order_*_dcm_20261216_*</span></h2>
+  <p class="lead" lang="en"><code>run_order_study(Plant="GSSAM_DCM", Options={"DCMPredictor","edge"}, MaxTimeRatio=0.5)</code> on the four DC step
+    cases of the GSSAM's order study (orders 1, 3 … 45; "edge" needs order ≥ 1), with the 21 mΩ bus ESR and the datasheet devices. A DCM
+    model slower than half the switching run is not worth it (user, 2026-12-16): the study stops at the first order whose run passes half
+    the Simscape run. Suggested order: the same gain rule as the GSSAM's (≥ 0.05 %-points of ripple error per Gflop). Default, by converter
+    (<code>gssam_order</code>): <b>boost 21, buck 21, bidirectional 33</b> (the higher of the source on LV and on HV).</p>
+  <p class="lead" lang="pt-BR"><code>run_order_study(Plant="GSSAM_DCM", Options={"DCMPredictor","edge"}, MaxTimeRatio=0.5)</code> nos quatro
+    casos de degrau CC do estudo de ordem do GSSAM (ordens 1, 3 … 45; o "edge" precisa de ordem ≥ 1), com a ESR de 21 mΩ no barramento e os
+    dispositivos do datasheet. Um modelo DCM mais lento que metade da simulação chaveada não compensa (usuário, 16/12/2026): o estudo para na
+    primeira ordem cuja simulação passa da metade da do Simscape. Ordem sugerida: a mesma regra de ganho do GSSAM (≥ 0,05 ponto de erro de
+    ondulação por Gflop). Padrão, por conversor (<code>gssam_order</code>): <b>boost 21, buck 21, bidirecional 33</b> (a maior entre fonte no LV e no HV).</p>
+  <table>
+    <tr><th></th><th class="num"><span lang="en">Simscape</span><span lang="pt-BR">Simscape</span></th><th class="num"><span lang="en">Stopped at</span><span lang="pt-BR">Parou em</span></th><th class="num"><span lang="en">Suggested</span><span lang="pt-BR">Sugerida</span></th><th class="num">I<sub>L</sub> <span lang="en">ripple err. at it</span><span lang="pt-BR">erro ond. nela</span></th><th class="num"><span lang="en">Run at it</span><span lang="pt-BR">Simulação nela</span></th></tr>
+    <tr><td>Boost</td><td class="num">18 s</td><td class="num">30 (9.4 s)</td><td class="num">21</td><td class="num">0.13 %</td><td class="num">4.8 s</td></tr>
+    <tr><td>Buck</td><td class="num">18 s</td><td class="num">30 (9.9 s)</td><td class="num">21</td><td class="num">0.13 %</td><td class="num">5.1 s</td></tr>
+    <tr><td><span lang="en">Bidirectional, source on HV</span><span lang="pt-BR">Bidirecional, fonte no HV</span></td><td class="num">27 s</td><td class="num">33 (13.8 s)</td><td class="num">33</td><td class="num">0.08 %</td><td class="num">13.8 s</td></tr>
+    <tr><td><span lang="en">Bidirectional, source on LV</span><span lang="pt-BR">Bidirecional, fonte no LV</span></td><td class="num">28 s</td><td class="num">36</td><td class="num">27</td><td class="num">0.07 %</td><td class="num">8.3 s</td></tr>
+  </table>
+  <div class="callout warn"><b><span lang="en">Open: load-side voltage ripple (#78)</span><span lang="pt-BR">Em aberto: ondulação da tensão do lado da carga (#78)</span></b>
+    <span lang="en">GSSAM_DCM's V<sub>HV</sub> ripple error is 30 % in the boost and 26 % in the Bidirectional with the source on LV at every order
+      (GSSAM_expint 1.1 %; GSSAM_DCM's own 1.1 % in the buck). Likely the 21 mΩ ESR missing from its output voltage, not checked; its order
+      study will be redone after the fix.</span>
+    <span lang="pt-BR">O erro na ondulação de V<sub>HV</sub> do GSSAM_DCM é 30 % no boost e 26 % no Bidirecional com fonte no LV em toda ordem
+      (GSSAM_expint 1,1 %; o próprio GSSAM_DCM 1,1 % no buck). Provavelmente a ESR de 21 mΩ falta na sua tensão de saída, não verificado; o
+      estudo de ordem será refeito depois da correção.</span></div>
+  <div class="grid figs" style="margin-top:14px">
+    <figure><img src="img/order_buck_R1_step_dcm_order_choice.png" alt="GSSAM_DCM buck: choice of the order"><figcaption><span lang="en">Buck: error against operations and the gain of each step; I<sub>L</sub> gains to 21, the run passes half of Simscape's at 30.</span><span lang="pt-BR">Buck: erro contra operações e o ganho de cada aumento; I<sub>L</sub> ganha até 21, a simulação passa da metade da do Simscape em 30.</span></figcaption></figure>
+    <figure><img src="img/order_bidir_hv_R1_step_dcm_order_choice.png" alt="GSSAM_DCM Bidirectional HV: choice of the order"><figcaption><span lang="en">Bidirectional, source on HV: V<sub>LV</sub> gains to 33, where the run (13.8 s) just passes half of Simscape's (27 s).</span><span lang="pt-BR">Bidirecional, fonte no HV: V<sub>LV</sub> ganha até 33, onde a simulação (13,8 s) passa por pouco da metade da do Simscape (27 s).</span></figcaption></figure>
+  </div>
+  <p><span lang="en"><b>Variac check</b> (boost, order 21, 0.71 s profile): GSSAM_DCM stays within 69 mA of Simscape (IL DC error; ripple
+      0.11 %), against GSSAM_expint's 1.64 A, which is the same at order 36: its error there is the zero-current intervals, not the order.</span>
+    <span lang="pt-BR"><b>Verificação com o variac</b> (boost, ordem 21, perfil de 0,71 s): o GSSAM_DCM fica a 69 mA do Simscape (erro CC de IL;
+      ondulação 0,11 %), contra 1,64 A do GSSAM_expint, o mesmo na ordem 36: o seu erro ali são os intervalos de corrente zero, não a ordem.</span></p>
+</section>
+
 <section id="results">
   <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/dcm_20261214_191801</span></h2>
+  <div class="callout warn"><span lang="en">This study was not rerun after 2026-12-15 (bus ESR, datasheet devices and switching delays, per-converter
+    orders): its numbers come from the earlier runs, and its "average" rows from a predictor since removed.</span><span lang="pt-BR">Este estudo
+    não foi refeito depois de 15/12/2026 (ESR do barramento, dispositivos e atrasos de chaveamento do datasheet, ordens por conversor): os números
+    vêm das simulações anteriores, e as linhas "average" de um preditor já removido.</span></div>
   <p class="lead" lang="en">The nine cases of <code>model_cases("step")</code>, 0.1 s each, ideal 12 V DC source, resistor load ≤ 5 Ω, duty
     step at 20 ms (applied at the next 1 kHz control update): the buck in DCM before and after the step, the boost and the Bidirectional source
     on LV crossing into DCM only after a step down, the Bidirectional source on HV with near-zero currents before the step, and two CCM cases.
@@ -1105,12 +1150,13 @@
       pulso e mantida, ela vira uma realimentação amostrada e oscila: no buck em 3 Ω as três fases terminaram em −0,89, −0,42, −0,69 A e 8,15 V
       (exato: −0,82 A cada, 7,42 V). Prever todas as fases três vezes por passo de T/3 resolve (−0,83 A, 7,46 V; 10 e 30 subpassos dão os mesmos
       dígitos); a planta usa <code>DCMSubsteps=5</code>, um divisor das 10 amostras por passo. O preditor "edge" integra o período a partir da corrente com que ele começa e não precisa de subpassos.</span></div>
-  <h3 id="pwl-sources"><span lang="en">AC sources and the ZIP load</span><span lang="pt-BR">Fontes CA e a carga ZIP</span> <span class="tag">results/sources_20261214_210933</span></h3>
+  <h3 id="pwl-sources"><span lang="en">AC sources and the ZIP load</span><span lang="pt-BR">Fontes CA e a carga ZIP</span> <span class="tag">results/sources_20261216_094432</span></h3>
   <p lang="en">An AC source is not a constant: the rectifier and the bus capacitor make the source-side voltage depend on the current the
     converter draws. A ZIP load is not a resistor either. Both DCM plants keep their own step and get these from the GSSAM's side circuits, driven
-    by their own samples every \(T/30\): \(V_{src}\) and the ZIP load's current are the circuits' averages over each step \(h = T/3\), held
-    as constants over the next one (one step behind, the rule the GSSAM uses; PWL: Plant / Sampled / Source bus / Circuits, GSSAM_DCM: Inputs u /
-    Circuits). With a ZIP load or a measured load current (<code>LoadCurrent</code>) the resistor leaves the model and the current is drawn
+    by their own samples every \(T/30\): \(V_{src}\) and the ZIP load's current are the circuits' averages over each step, held
+    as constants over the next one: GSSAM_DCM over its step \(h = T/3\) (one step behind, the rule the GSSAM uses; Inputs u / Circuits), PWL and
+    Triangle over each sample \(T/30\) (Plant / Sampled / Source bus / Circuits; since 2026-12-15, #49: with \(T/3\) they lagged the variac's
+    360 Hz ripple by 19 µs, 0.40 A RMS at duty 0.7, now 0.05 A). The results below include it. With a ZIP load or a measured load current (<code>LoadCurrent</code>) the resistor leaves the model and the current is drawn
     from the load-side bus; with a resistor load the PWL keeps its exact resistor. The side circuits run in Simscape with ode23t (RelTol
     <code>p.rel_tol</code>, MaxStep \(T/30\)). Test (<code>run_plant_study(Name="sources", Cases="source")</code>, the group "source" of <code>model_cases</code>): open loop, 5 Ω (the ZIP load's power at the start), source at
     43.9 V (DC) or its no-load voltage, the duty staircase of <code>test_profiles.sldd</code> (0.3 → 0.7 → 0.3 in steps of 0.1, 20 ms ramps,
@@ -1119,75 +1165,57 @@
   <p lang="pt-BR">Uma fonte CA não é uma constante: o retificador e o capacitor do barramento fazem a tensão do lado da fonte depender da corrente
     que o conversor puxa. Uma carga ZIP também não é um resistor. As duas plantas DCM mantêm o seu próprio passo e recebem essas grandezas dos
     circuitos laterais do GSSAM, acionados pelas suas próprias amostras a cada \(T/30\): \(V_{src}\) e a corrente da carga ZIP são as médias
-    dos circuitos em cada passo \(h = T/3\), mantidas constantes no seguinte (um passo atrasadas, a regra que o GSSAM usa; PWL: Plant / Sampled /
-    Source bus / Circuits, GSSAM_DCM: Inputs u / Circuits). Com uma carga ZIP ou uma corrente de carga medida (<code>LoadCurrent</code>) o
+    dos circuitos em cada passo, mantidas constantes no seguinte: o GSSAM_DCM no seu passo \(h = T/3\) (um passo atrasadas, a regra que o GSSAM
+    usa; Inputs u / Circuits), PWL e Triangular em cada amostra \(T/30\) (Plant / Sampled / Source bus / Circuits; desde 15/12/2026, #49: com
+    \(T/3\) elas atrasavam a ondulação de 360 Hz do variac em 19 µs, 0,40 A RMS com razão 0,7, agora 0,05 A). Os resultados abaixo já a incluem. Com uma carga ZIP ou uma corrente de carga medida (<code>LoadCurrent</code>) o
     resistor sai do modelo e a corrente é puxada do barramento do lado da carga; com uma carga resistiva o PWL mantém o seu resistor exato. Os
     circuitos laterais rodam no Simscape com ode23t (RelTol <code>p.rel_tol</code>, MaxStep \(T/30\)). Teste (<code>run_plant_study(Name="sources", Cases="source")</code>, o grupo "source" do <code>model_cases</code>):
     malha aberta, 5 Ω (a potência da carga ZIP no início), fonte em 43,9 V (CC) ou a sua tensão a vazio, a escada de razão cíclica do
     <code>test_profiles.sldd</code> (0,3 → 0,7 → 0,3 em passos de 0,1, rampas de 20 ms, patamares de 50 ms, primeiro nível 150 ms), 0,71 s. Erros
     contra o Simscape (<code>compare_models</code>): RMS das médias por período na simulação toda, a corrente da fase 1 e o barramento do lado da
     fonte; o Triangular e o GSSAM_expint rodam também. Execução: uma rodada cada (sem rodadas de tempo).</p>
+  <p lang="en"><b>2026-12-16 run</b> (user: the source study checks the best DCM-capable plants, PWL and Triangle; 21 mΩ ESR on the load bus, datasheet
+    devices and switching delays; one run each, off the charger): boost with the DC source, the generator, the variac and the ZIP load.</p>
+  <p lang="pt-BR"><b>Rodada de 16/12/2026</b> (usuário: o estudo de fontes verifica as melhores plantas com DCM, PWL e Triangular; ESR de 21 mΩ no
+    barramento da carga, dispositivos e atrasos de chaveamento do datasheet; uma rodada cada, fora do carregador): boost com a fonte CC, o gerador,
+    o variac e a carga ZIP.</p>
   <div class="card">
   <table lang="en">
-    <tr><th rowspan="2">case</th><th colspan="4">I<sub>L</sub> mean, run (mA)</th><th colspan="4">V<sub>src</sub> mean, run (mV)</th><th colspan="5">execution (s)</th></tr>
-    <tr><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">Simscape</th></tr>
-    <tr><td>Boost, DC source</td><td class="num">0.85</td><td class="num">40</td><td class="num">68</td><td class="num">1141</td><td class="num">1e-08</td><td class="num">6.1</td><td class="num">2e-07</td><td class="num">2e-07</td><td class="num">7.1</td><td class="num">2.7</td><td class="num">10</td><td class="num">5.8</td><td class="num">102</td></tr>
-    <tr><td>Buck, DC source</td><td class="num">7e-04</td><td class="num">14</td><td class="num">28</td><td class="num">624</td><td class="num">1e-08</td><td class="num">6.1</td><td class="num">5e-07</td><td class="num">5e-07</td><td class="num">2.7</td><td class="num">1.4</td><td class="num">24</td><td class="num">3.2</td><td class="num">285</td></tr>
-    <tr><td>Boost, generator</td><td class="num">5.7</td><td class="num">33</td><td class="num">37</td><td class="num">205</td><td class="num">3.4</td><td class="num">13</td><td class="num">11</td><td class="num">106</td><td class="num">83</td><td class="num">82</td><td class="num">133</td><td class="num">41</td><td class="num">632</td></tr>
-    <tr><td>Bidirectional (LV), generator</td><td class="num">5.7</td><td class="num">37</td><td class="num">20</td><td class="num">204</td><td class="num">3.4</td><td class="num">16</td><td class="num">8.8</td><td class="num">105</td><td class="num">48</td><td class="num">46</td><td class="num">76</td><td class="num">24</td><td class="num">616</td></tr>
-    <tr><td>Boost, variac</td><td class="num">225</td><td class="num">240</td><td class="num">247</td><td class="num">2413</td><td class="num">53</td><td class="num">54</td><td class="num">48</td><td class="num">333</td><td class="num">37</td><td class="num">36</td><td class="num">72</td><td class="num">21</td><td class="num">872</td></tr>
-    <tr><td>Boost, DC source, ZIP load</td><td class="num">0.94</td><td class="num">42</td><td class="num">122</td><td class="num">2774</td><td class="num">2e-08</td><td class="num">6.1</td><td class="num">4e-06</td><td class="num">4e-06</td><td class="num">11</td><td class="num">9.2</td><td class="num">48</td><td class="num">13</td><td class="num">386</td></tr>
+    <tr><th rowspan="2">case</th><th colspan="2">I<sub>L</sub> mean, run (mA)</th><th colspan="2">V<sub>src</sub> mean (mV)</th><th colspan="2">V<sub>load</sub> mean (mV)</th><th colspan="3">execution (s)</th></tr>
+    <tr><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">Simscape</th></tr>
+    <tr><td>Boost, DC source</td><td class="num">5.2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6.1</td><td class="num">0.25</td><td class="num">68</td><td class="num">4.9</td><td class="num">3.4</td><td class="num">146</td></tr>
+    <tr><td>Boost, generator</td><td class="num">4.7</td><td class="num">44</td><td class="num">0.96</td><td class="num">16</td><td class="num">1.3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
+    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6.7</td><td class="num">15</td><td class="num">3.3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
+    <tr><td>Boost, DC source, ZIP load</td><td class="num">5.2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6.1</td><td class="num">0.37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
   </table>
   <table lang="pt-BR">
-    <tr><th rowspan="2">caso</th><th colspan="4">I<sub>L</sub> média, simulação (mA)</th><th colspan="4">V<sub>src</sub> média, simulação (mV)</th><th colspan="5">execução (s)</th></tr>
-    <tr><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">PWL</th><th class="num">Triangle</th><th class="num">DCM</th><th class="num">expint</th><th class="num">Simscape</th></tr>
-    <tr><td>Boost, fonte CC</td><td class="num">0,85</td><td class="num">40</td><td class="num">68</td><td class="num">1141</td><td class="num">1e-08</td><td class="num">6,1</td><td class="num">2e-07</td><td class="num">2e-07</td><td class="num">7,1</td><td class="num">2,7</td><td class="num">10</td><td class="num">5,8</td><td class="num">102</td></tr>
-    <tr><td>Buck, fonte CC</td><td class="num">7e-04</td><td class="num">14</td><td class="num">28</td><td class="num">624</td><td class="num">1e-08</td><td class="num">6,1</td><td class="num">5e-07</td><td class="num">5e-07</td><td class="num">2,7</td><td class="num">1,4</td><td class="num">24</td><td class="num">3,2</td><td class="num">285</td></tr>
-    <tr><td>Boost, gerador</td><td class="num">5,7</td><td class="num">33</td><td class="num">37</td><td class="num">205</td><td class="num">3,4</td><td class="num">13</td><td class="num">11</td><td class="num">106</td><td class="num">83</td><td class="num">82</td><td class="num">133</td><td class="num">41</td><td class="num">632</td></tr>
-    <tr><td>Bidirecional (LV), gerador</td><td class="num">5,7</td><td class="num">37</td><td class="num">20</td><td class="num">204</td><td class="num">3,4</td><td class="num">16</td><td class="num">8,8</td><td class="num">105</td><td class="num">48</td><td class="num">46</td><td class="num">76</td><td class="num">24</td><td class="num">616</td></tr>
-    <tr><td>Boost, variac</td><td class="num">225</td><td class="num">240</td><td class="num">247</td><td class="num">2413</td><td class="num">53</td><td class="num">54</td><td class="num">48</td><td class="num">333</td><td class="num">37</td><td class="num">36</td><td class="num">72</td><td class="num">21</td><td class="num">872</td></tr>
-    <tr><td>Boost, fonte CC, carga ZIP</td><td class="num">0,94</td><td class="num">42</td><td class="num">122</td><td class="num">2774</td><td class="num">2e-08</td><td class="num">6,1</td><td class="num">4e-06</td><td class="num">4e-06</td><td class="num">11</td><td class="num">9,2</td><td class="num">48</td><td class="num">13</td><td class="num">386</td></tr>
+    <tr><th rowspan="2">caso</th><th colspan="2">I<sub>L</sub> média, simulação (mA)</th><th colspan="2">V<sub>src</sub> média (mV)</th><th colspan="2">V<sub>carga</sub> média (mV)</th><th colspan="3">execução (s)</th></tr>
+    <tr><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">PWL</th><th class="num">Triangular</th><th class="num">Simscape</th></tr>
+    <tr><td>Boost, fonte CC</td><td class="num">5,2</td><td class="num">98</td><td class="num">1e-08</td><td class="num">6,1</td><td class="num">0,25</td><td class="num">68</td><td class="num">4,9</td><td class="num">3,4</td><td class="num">146</td></tr>
+    <tr><td>Boost, gerador</td><td class="num">4,7</td><td class="num">44</td><td class="num">0,96</td><td class="num">16</td><td class="num">1,3</td><td class="num">37</td><td class="num">87</td><td class="num">85</td><td class="num">703</td></tr>
+    <tr><td>Boost, variac</td><td class="num">25</td><td class="num">90</td><td class="num">6,7</td><td class="num">15</td><td class="num">3,3</td><td class="num">38</td><td class="num">69</td><td class="num">66</td><td class="num">1432</td></tr>
+    <tr><td>Boost, fonte CC, carga ZIP</td><td class="num">5,2</td><td class="num">116</td><td class="num">4e-08</td><td class="num">6,1</td><td class="num">0,37</td><td class="num">109</td><td class="num">20</td><td class="num">18</td><td class="num">494</td></tr>
   </table>
   </div>
-  <p lang="en"><b>PWL</b> stays exact with the DC source through the whole staircase (≤ 0.9 mA, of a 50 A peak) and with the ZIP load (0.9 mA:
-    its current held over \(T/3\) costs little). With the generator the error is 5.7 mA, about 0.02 % of the peak. With the variac it is
-    225 mA, and the Triangle (240 mA) and GSSAM_DCM (247 mA) have the same: the cause is in what they share, the side circuit's \(V_{src}\)
-    held over \(T/3\) (the variac has the smallest source impedance, so its bus moves most within one step), not checked yet (task_plan #49).
-    <b>The Triangle</b> is within 14–42 mA everywhere else; with an ideal DC source its source-side mean sits 6.1 mV from Simscape's (4.5 mV in
-    the step cases), not checked. <b>GSSAM_DCM</b> keeps its harmonic error: 20–68 mA with DC sources and generators, 122 mA with the ZIP
-    load (it then discharges the HV bus slowly through phases near zero current, where the "edge" predictor errs). <b>GSSAM_expint</b>, no
-    DCM: 0.2–2.8 A. <b>Cost</b> (single runs, the first case on battery, the others on the charger): with an AC source every plant takes 21–130 s for 0.71 s, the side circuit's
-    variable-step Simscape, 5–41× faster than Simscape. Left out: the buck with the generator on HV. Simscape stops at 4.9 µs (1000
-    consecutive zero crossings of High U, also with the start 10 and 20 mV higher), so there is no reference. The 2026-12-13 run (removed
-    <code>run_dcm_sources</code>, its own hold / wave metrics): results/old_dcm/dcm_sources_20261213.</p>
-  <p lang="pt-BR">O <b>PWL</b> segue exato com a fonte CC pela escada inteira (≤ 0,9 mA, num pico de 50 A) e com a carga ZIP (0,9 mA: a sua
-    corrente mantida por \(T/3\) custa pouco). Com o gerador o erro é de 5,7 mA, cerca de 0,02 % do pico. Com o variac ele é 225 mA, e o
-    Triangular (240 mA) e o GSSAM_DCM (247 mA) têm o mesmo: a causa está no que eles compartilham, o \(V_{src}\) do circuito lateral mantido
-    por \(T/3\) (o variac tem a menor impedância de fonte, então o seu barramento se move mais dentro de um passo), ainda não verificado
-    (task_plan #49). <b>O Triangular</b> fica a 14–42 mA no resto; com uma fonte CC ideal a sua média do lado da fonte fica a 6,1 mV da do
-    Simscape (4,5 mV nos casos de degrau), não verificado. <b>O GSSAM_DCM</b> mantém o seu erro harmônico: 20–68 mA com fontes CC e geradores,
-    122 mA com a carga ZIP (que então descarrega devagar o barramento HV por fases perto da corrente zero, onde o preditor "edge" erra).
-    <b>O GSSAM_expint</b>, sem DCM: 0,2–2,8 A. <b>Custo</b> (rodadas únicas, o primeiro caso na bateria, os outros no carregador): com uma fonte CA toda planta leva 21–130 s para
-    0,71 s, o Simscape de passo variável do circuito lateral, 5–41× mais rápido que o Simscape. Fora do teste: o buck com o gerador no HV. O
-    Simscape para em 4,9 µs (1000 cruzamentos por zero consecutivos do High U, também com o início 10 e 20 mV acima), então não há referência.
-    A rodada de 13/12/2026 (<code>run_dcm_sources</code>, removido, com as suas métricas de patamar / forma): results/old_dcm/dcm_sources_20261213.</p>
+  <p lang="en"><b>PWL</b> stays within 5 mA of Simscape (of a ~50 A peak) through the whole staircase with the DC source, the generator and the
+    ZIP load, and within 25 mA with the variac (225 mA before #49's per-sample source bus). <b>The Triangle</b> is within 44–116 mA, about
+    10–20× PWL's error, at a slightly lower cost. Both run 8–30× faster than Simscape. With an AC source most of their time is the side
+    circuit's variable-step Simscape (~65–85 s for 0.71 s). The previous run (2026-12-14, before the ESR, the datasheet devices and #49; also
+    GSSAM_DCM, GSSAM_expint, the buck and the Bidirectional with the generator): results/sources_20261214_210933.</p>
+  <p lang="pt-BR"><b>O PWL</b> fica a 5 mA do Simscape (num pico de ~50 A) pela escada inteira com a fonte CC, o gerador e a carga ZIP, e a 25 mA com
+    o variac (225 mA antes do barramento de fonte por amostra do #49). <b>O Triangular</b> fica a 44–116 mA, cerca de 10–20× o erro do PWL, a um
+    custo um pouco menor. Os dois rodam 8–30× mais rápido que o Simscape. Com uma fonte CA a maior parte do tempo é o Simscape de passo variável
+    do circuito lateral (~65–85 s para 0,71 s). A rodada anterior (14/12/2026, antes da ESR, dos dispositivos do datasheet e do #49; com o
+    GSSAM_DCM, o GSSAM_expint, o buck e o Bidirecional com o gerador): results/sources_20261214_210933.</p>
   <div class="card">
-<div class="tabs"><button class="on" data-pane="s-boost_dc"><span lang="en">Boost, DC</span><span lang="pt-BR">Boost, CC</span></button><button data-pane="s-buck_dc"><span lang="en">Buck, DC</span><span lang="pt-BR">Buck, CC</span></button><button data-pane="s-boost_gen"><span lang="en">Boost, generator</span><span lang="pt-BR">Boost, gerador</span></button><button data-pane="s-bidir_lv_gen"><span lang="en">Bidir. (LV), generator</span><span lang="pt-BR">Bidir. (LV), gerador</span></button><button data-pane="s-boost_variac"><span lang="en">Boost, variac</span><span lang="pt-BR">Boost, variac</span></button><button data-pane="s-boost_zip"><span lang="en">Boost, ZIP</span><span lang="pt-BR">Boost, ZIP</span></button></div>
+<div class="tabs"><button class="on" data-pane="s-boost_dc"><span lang="en">Boost, DC</span><span lang="pt-BR">Boost, CC</span></button><button data-pane="s-boost_gen"><span lang="en">Boost, generator</span><span lang="pt-BR">Boost, gerador</span></button><button data-pane="s-boost_variac"><span lang="en">Boost, variac</span><span lang="pt-BR">Boost, variac</span></button><button data-pane="s-boost_zip"><span lang="en">Boost, ZIP</span><span lang="pt-BR">Boost, ZIP</span></button></div>
 <div class="pane on" id="s-boost_dc"><div class="grid figs">
     <figure><img src="img/sources_boost_dc_avg.png" alt="boost_dc avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
     <figure><img src="img/sources_boost_dc_wave.png" alt="boost_dc wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
   </div></div>
-<div class="pane" id="s-buck_dc"><div class="grid figs">
-    <figure><img src="img/sources_buck_dc_avg.png" alt="buck_dc avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_buck_dc_wave.png" alt="buck_dc wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
 <div class="pane" id="s-boost_gen"><div class="grid figs">
     <figure><img src="img/sources_boost_gen_avg.png" alt="boost_gen avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
     <figure><img src="img/sources_boost_gen_wave.png" alt="boost_gen wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
-  </div></div>
-<div class="pane" id="s-bidir_lv_gen"><div class="grid figs">
-    <figure><img src="img/sources_bidir_lv_gen_avg.png" alt="bidir_lv_gen avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>
-    <figure><img src="img/sources_bidir_lv_gen_wave.png" alt="bidir_lv_gen wave"><figcaption><span lang="en">Waveforms after the first duty change and at the end.</span><span lang="pt-BR">Formas de onda depois da primeira mudança de razão cíclica e no final.</span></figcaption></figure>
   </div></div>
 <div class="pane" id="s-boost_variac"><div class="grid figs">
     <figure><img src="img/sources_boost_variac_avg.png" alt="boost_variac avg"><figcaption><span lang="en">Period means of phase 1's current and the buses.</span><span lang="pt-BR">Médias por período da corrente da fase 1 e dos barramentos.</span></figcaption></figure>

@@ -306,6 +306,68 @@ voltage ripple is mostly ESR x ripple current: buck 1 Ohm V_LV 57 uV -> 7.0 mV p
 - First checks, buck / boost 1 Ohm step (final window, against the new Simscape): PWL V ripple 6e-6 % / 7e-5 %;
   GSSAM_expint order 12 2.1 % / 0.03 % (buck: the summed triangles keep harmonics 3, 6, 9, 12 only; Triangle 0.14 %).
 
+### ESR 21 mOhm retried with adaptive zero crossing (2026-12-15 evening, scratch esr_test; CPU on the charger, 400 MHz)
+Simscape, 10 ms, the capacitor dictionary's ESR overridden (setVariable):
+- DC source (boost_R1_step): ESR 0 47 s, ESR 21 mOhm 46 s; total IL 7-10 ms 27.3013 -> 27.2783 A. The ESR costs nothing here.
+- AC sources: boost_gen ESR 0 201 s (runs); boost_gen and boost_variac with ESR 21 mOhm both stall at t ~ 7e-13 s until the
+  600 s limit (90 k / 600 k log points at that instant), with or without adaptive location (the plain settings stall the
+  same). So the "> 20x slower" of 2026-12-14 is a stall at the start of the AC-source runs, not a cost per PWM edge, and
+  it is not the #77 zero-crossing chatter. The runs had no stored operating point (p.src_op absent): not an op mismatch.
+Options to allow the ESR (not done; the user's choice):
+1. ESR on the buses without a rectifier only (the DC-source and load-side buses; the rectifier's bus keeps 0): works now, partial.
+2. Find the stalling block first (Simscape statistics / solver profiler on a 1e-9 s run), then fix there: likely the diode
+   bridge feeding a node that is no longer a pure capacitor (V_bus = v_C + ESR i jumps with the diode current).
+3. A small capacitor without ESR in parallel with the bank on the rectifier bus (film / snubber, e.g. 1-10 uF; real DC links
+   have one): the bus node stays a state, so the diode bridge sees a stiff node again. Physics change: small, to check.
+4. Start the AC runs from an ESR-0 operating point and switch the ESR on after a few periods (or a pre-run's op with ESR):
+   only if the stall is the consistent-initialization at t = 0.
+5. Local fixed-step solver (Simscape partitioning / backward Euler, T/100-T/200) for the network: no event iteration; changes
+   the reference solver, needs an accuracy check against the ode23t runs.
+6. ESR as an output only (V_bus = v_C + ESR i_C computed in the logging): the solver sees a pure C; the converter then misses
+   the ESR's ripple on its bus voltage (mean effect 0 in steady state). Cheapest, least faithful.
+
+Option 4 tested (2026-12-15 evening, scratch esr_op; off the charger): 2 ms with ESR 0, the Simscape operating point at
+2 ms, then 1 ms from it with ESR 0 and with 21 mOhm:
+- Variac: ESR 0 9 s, ESR 21 mOhm 9 s: from a running state the ESR costs nothing. Its stall is the start only (the
+  consistent initialization at t = 0).
+- Generator: ESR 0 13 s, ESR 21 mOhm reached only 30 us in 307 s (time limit): it gets past the start but stays ~1000x
+  slower. Its problem is not (only) the start: something in the generator circuit with the ESR (its winding L and the
+  commutation overlap of the bridge) keeps the solver at tiny steps.
+
+### ESR option 5: Simscape network on a fixed-step local solver (2026-12-15)
+
+Scratch `opt5.m`: the Simscape plant's Solver Configuration with UseLocalSolver on (setBlockParameter, model unchanged),
+10 ms open loop, off the charger. Reference: ode23t, ESR 0. IL_U diff = RMS of the phase-U current difference on a 50 ns grid,
+7-10 ms; IL = time-weighted total mean 7-10 ms.
+
+| Case | Solver | ESR | Wall | IL (A) | IL_U diff |
+|---|---|---|---|---|---|
+| boost_R1_step | ode23t | 0 | 9 s | 27.3013 | - |
+| | partitioning T/1000 | 0 | 17 s | 27.3323 | 12 mA |
+| | backward Euler T/1000 | 0 | 24 s | 27.3362 | 12 mA |
+| | partitioning T/200 | 0 | 15 s | 27.2199 | 242 mA |
+| | partitioning T/1000 | 21 mOhm | 15 s | 27.3126 | 5 mA |
+| boost_variac | ode23t | 0 | 37 s | 14.1947 | - |
+| | partitioning T/1000 | 0 | 18 s | 14.2715 | 36 mA |
+| | partitioning T/200 | 0 | 13 s | 14.0274 | 86 mA |
+| | backward Euler T/1000 | 0 | stopped 8.1 ms at 400 s | - | - |
+| | partitioning T/1000 | 21 mOhm | 18 s | 13.7742 | 763 mA (ESR effect, not checked) |
+| boost_gen | ode23t | 0 | 36 s | 10.5620 | - |
+| | partitioning T/1000 | 0 | 18 s | 10.5816 | 14 mA |
+| | partitioning T/200 | 0 | 12 s | 10.4887 | 47 mA |
+| | backward Euler T/1000 | 0 / 21 mOhm | stopped 8.2 / 7.1 ms at 400 s | - | - |
+| | partitioning T/1000 | 21 mOhm | 19 s | 10.6289 | 37 mA |
+
+Partitioning T/1000 runs every case with the ESR (ode23t stalls with AC sources) and is faster than ode23t with AC
+sources. Its waveform error vs ode23t (12-36 mA RMS, means 20-80 mA) is of the order of the averaged plants' errors, so
+as the reference it would blur those comparisons: T/2000 and a check of the variac's 0.76 A ESR effect (e.g. PWL with
+21 mOhm) are open. Not adopted.
+
+Decision (user, 2026-12-15): no ESR on a bus fed by a rectifier; 21 mOhm on every other bus (`capacitor.ESR`, `simulate_converter`
+`ESR_bus` = [LV HV] read by the Simscape / SPS power stages), ode23t kept. Check, 5 ms, total IL 3-5 ms, Simscape vs PWL:
+boost_R1_step 28 s, 27.3096 / 27.2810 A; buck_R1_step 12 s, 3.5496 / 3.5545; bidir_hv_R1_step 10 s, 3.4431 / 3.4142;
+boost_variac (ESR_bus [0 0.021]) 34 s, 11.4287 / 11.4249; boost_gen 29 s, 10.3329 / 10.3314. No stall.
+
 ## Telemetry rate budget (estimate, 2026-12-10)
 Path: control ESP32 (1 kHz loop) -SPI 2 MHz, 176-byte frame (41 floats)-> comm ESP32 -UART 115200 ASCII-> PC. Today
 10 Hz (SPI_POLL_PERIOD_MS = 100; the bench CSVs step 0.1 s). Limits, N = values per sample (today 17):
@@ -769,6 +831,10 @@ compare_models fix (the run started with the interpolating version); timings unt
 
 Changes made for cases nobody runs yet: check them the first time the case is used.
 
+- 2026-12-15, Triangle mode 3 (#68: reverse-current rows in complementary gating): tested on the nine step cases (only
+  bidir_lv_R5_down changes). Not run: the source group (AC sources, ZIP: blocked by #77), closed loop, ESR > 0 (esr_products
+  still uses the forward rows), a phase whose mean current changes sign every period (mode 1 <-> 3 at each latch, with a jump).
+
 - 2026-12-05, AC sources (Generator, Variac) on HV (`converter_params(..., HV="Generator")`): only a
   5 ms GSSAM_expint run and the loop checks (Simscape, SPS, GSSAM_expint). Not run: Simscape, SPS,
   CasADi plants; Variac on HV; closed loop. `p.rpm` / `p.variac_ratio` now from the source side's
@@ -784,7 +850,11 @@ Changes made for cases nobody runs yet: check them the first time the case is us
   with the DC source.
   Result (#49, open): against Simscape the PWL is exact with the DC source (< 0.25 mA), 3-5 mA with the generator,
   105-426 mA with the variac (growing with the duty, 1 % of the 44.6 A peak at d = 0.7). Suspect: V_src held over
-  T/3 (the variac's bus moves the most within a step). Not checked.
+  T/3 (the variac's bus moves the most within a step). Confirmed 2026-12-15: on the saved run the error of PWL, Triangle and
+  GSSAM_DCM fits a 19 us lag of Simscape's period mean (T/3 + T_sensor; 0.23 -> 0.14 A RMS after removing it). Fix: the
+  sampled plants average over T_sensor (simulate_converter, gssam_p.h); 40 ms at d = 0.7 (rectifier Vf 0.85 V in every run,
+  #77): PWL 0.396 -> 0.051 A RMS, lag 18.8 -> 1.6 us; Triangle 0.398 -> 0.078 A; V_LV 82 -> 12 mV; generator 27 -> 24 mA.
+
 - 2026-12-13, GSSAM_DCM with the side circuits / LoadCurrent and PWL with a current load (ZIP, LoadCurrent):
   tested open loop on the dcm_sources cases (Boost DC / generator / variac / ZIP, Buck DC, Bidirectional LV
   generator); LoadCurrent only in a 10 ms PWL check (2 A constant: I_load follows), the GSSAM benchmark with
@@ -805,6 +875,35 @@ Changes made for cases nobody runs yet: check them the first time the case is us
   goes to `savgol_coeffs` (degree d): Savitzky-Golay with ObserverOrder = 2 never run. Check: compare_filters
   with a "Savitzky-Golay, quadratic" row (order 2); on a parabola the value / slope at the newest sample must be
   exact.
+
+
+## #77 Rectifier chatter: solver settings (2026-12-15)
+
+Simscape boost_variac / boost_gen (open loop, 10 ms, scratch zc77b..e), rectifier at the datasheet Vf 0.79 V (stops at
+0.6 / 1.5 ns with the plain settings) and at 0.85 V (runs; the comparison). Total IL = sum of the phases, 7-10 ms.
+- Rectifier block options: charge dynamics (C 50 nF) gets past t = 0 but reaches only ~33 us in 120 s; G_off 1e-5 S still
+  stops (19 / 77 ns) and moves the variac +32 mA at 0.85 V; G_off 1e-3 S runs the generator but not the variac (stops at
+  1.9 us), variac +70 mA (the diodes block most of each cycle with peak charging, so the leak matters there).
+- MaxConsecutiveZCs 1e5 (warning): stuck at t ~ 0 for the whole 120 s; no change at 0.85 V.
+- ZeroCrossControl DisableAll: runs, but wrong (variac 3.20 A for 12.33 A, generator 2.35 A for 10.45 A: the switching
+  events are missed).
+- **ZeroCrossAlgorithm Adaptive** (default ZCThreshold): both cases run at 0.79 V (34 s per 10 ms; 20 ms in 53 s, so the cost
+  is not only the start); at 0.85 V identical to the plain settings (variac 12.3263 A / 41.4478 V, generator 10.4481 A /
+  40.0281 V) in 27-31 s (plain 27 s). ZCThreshold 1e-3 / 1e-2: no faster, -3 / -24 mA.
+- The first adaptive run (553 s per 40 ms) was on the charger (CPU locked at 400 MHz).
+- A false lead: a 10 ms and a 20 ms run gave different plain means over the same 7-10 ms window (82 mA). The dense log
+  (sw_log_spp) covers that window only when it is a comparison window of the run; the time-weighted mean is 13.8200 A in
+  every case. Window means of a Simscape log must be time-weighted.
+
+### #77 follow-up: SPS and the averaged plants (2026-12-15 evening)
+- SPS with AC sources at Vf 0.79 V runs without any solver change (its own diode models): 10 ms in 8-19 s (Simscape 39-61 s;
+  scratch sps_ac / sps_ac2). Against Simscape only the start differs (SPS starts at T_ctrl): boost_variac total IL 11.29 /
+  11.22 A at 2-5 ms, 12.64 / 13.38 at 5-10 ms, 14.75 / 15.06 at 10-15 ms, 16.21 / 16.30 at 15-20 ms; V_LV 7 mV apart at the
+  end; no lag of the 360 Hz ripple. boost_gen 10.43 / 10.56 A, bidir_lv_gen 10.03 / 10.18 A at 7-10 ms.
+- The averaged plants' source circuits (Simscape side circuits inside PWL / Triangle / GSSAM*) chatter the same way: PWL
+  boost_gen stopped at 7.48 ms on the Generator's Diode rectifier. Adaptive location is now set for every plant but SPS
+  when a source is AC (also in the SimulationInputOnly input). At 0.85 V (both run): PWL and GSSAM_expint variac / generator
+  total IL over 7-10 ms equal to 0 / 0.5 uA (scratch zc_avg).
 
 ## control_task vs firmware (2026-12-05)
 
@@ -1544,7 +1643,7 @@ one-period computation delay: recheck once the firmware's timing is known.
 - Closed loop FL (Kp 400, Ki 8.2e4, 50 ms): both codes compile and run (Simulink and CasADi); FL still wanders about the
   reference (#47), so the means of the two codes differ by up to 1.8 A (as before the change: table above). The
   firmware compiles clean with xtensa-gcc (3 PWM modes x plant ID off / on).
-- CasADi plant: the same drops averaged (drops in casadi_plant), no dead time (#75).
+- CasADi plant: the same drops averaged (drops in casadi_plant); dead time and IGBT delays as the GSSAM's duty correction since 2026-12-15 (#75).
 - #29 / #19: compensation sign from the total current. Bidirectional source HV, 5 Ohm, d0 0.617, open loop, compensation
   on, 35-40 ms: PWL 0.305 / 0.305 / 0.305 A, Simscape 0.323 / 0.328 / 0.330 A (per-phase sign: +0.83 / -0.71 / +0.83 A).
   PWL and Simscape differ by 67 mA in total there (light load, zero crossings): not checked.
@@ -1565,3 +1664,32 @@ one-period computation delay: recheck once the firmware's timing is known.
   not limit the DC side. The pulse current through 30 uH is set by the few volts between the line and the bus
   (di/dt ~ 2 V / 30 uH ~ 67 A/ms over ~1 ms); the bus ripple is set by C = 12 mF (2 V pp simulated). Value kept until the
   bench measures it (BENCH_MEASUREMENTS.md).
+
+## Order studies, plant study and source study (2026-12-16)
+
+Order studies (`run_order_study`, DC step cases, `results/order_<case>[_dcm]_20261216_*`; variac sweep dropped, user):
+- GSSAM_expint, IL ripple error at orders 12 / 21 / 36 / 45: boost 0.30 / 0.17 / 0.13 / 0.12 %, buck 0.27 / 0.12 / 0.06 /
+  0.04 %, Bidirectional HV 0.26 / 0.13 / 0.06 / 0.04 %, LV 0.28 / 0.17 / 0.12 / 0.11 %. Load-side V: boost / LV flat at
+  1.1-1.2 % from order 9; buck 3.5 % at 12, 1.2 % at 21, 0.84 % at 39. Suggested (gain rule): boost 21, buck 39, HV 33, LV 21.
+- GSSAM_DCM with `MaxTimeRatio=0.5` (stop at the first order slower than half the Simscape run, user): boost and buck stopped
+  at 30, suggested 21; HV 33 (13.8 s against a 13.5 s limit, kept); LV 27. V ripple 30 % (boost) / 26 % (LV) at every order: #78.
+- Chosen (user): one order per converter, Bidirectional the higher of HV and LV: `gssam_order` (GSSAM_expint 21 / 39 / 33,
+  GSSAM_DCM 21 / 21 / 33).
+
+Plant study (`results/plants_20261215_185922`, spectral rows rerun at those orders, one run each): GSSAM ode45 is now 45-144 s
+per 0.1 s, slower than Simscape (18-91 s); GSSAM_expint 0.8-1.4 s; GSSAM_DCM 5.5-62 s (62 s in the Bidirectional HV 5 Ω DCM case).
+The order does not change the CCM-only error of GSSAM_expint (0.43 A median, 4.0 A in the boost 5 Ω down step).
+
+Source study (`results/sources_20261216_094432`, PWL and Triangle only, user): boost with DC, generator, variac, ZIP load.
+IL DC error PWL 5.2 / 4.7 / 25 / 5.2 mA, Triangle 98 / 44 / 90 / 116 mA; run 4.9-87 s against Simscape 146-1432 s (0.71 s
+profile). Variac check of the chosen orders (boost_variac, order 21, `results/variac_check_20261216_*`, accuracy only):
+GSSAM_expint IL DC error 1.64 A (the same 1.644 A at order 36 on 2026-12-15: the CCM-only limit at light load, not the order),
+ripple 0.15 % IL; GSSAM_DCM 69 mA (247 mA at order 12 on 2026-12-14, before #76), ripple 0.11 % IL, V 5.7 % (#78), 299 s per run.
+
+GSSAM (ode45) order study (2026-12-16, user: `MaxTimeRatio=0.5` as GSSAM_DCM; `results/order_<case>_ode45_20261216_*`):
+the gain rule never converged before the time limit, so each suggestion is the first order past half the Simscape run:
+boost 6 (9.6 s / 9 s limit; IL 0.82 %, V 0.11 %), buck 12 (9.6 / 9; 0.27 %, 3.5 %), Bidirectional HV 15 (16.9 / 13.5; 0.21 %, 1.4 %),
+LV 9 (16.5 / 14; 0.42 %, 0.06 %). Default (gssam_order): 6 / 12 / 15. Strictly inside the limit it would be 3 / 9 / 12.
+ode45 times are noisy (LV order 6 took 11.5 s, HV 3.1 s). Plant study GSSAM rows rerun at 6 / 12 / 15: 4.5-23 s per 0.1 s
+(median 9.5 s, 2.5x faster than Simscape; was 96 s at 21-39), IL ripple error median 0.82 % (0.12 % at 21-39), V 1.2 %; DC errors
+unchanged (the order does not touch the averages).

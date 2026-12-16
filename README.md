@@ -24,18 +24,22 @@ bidirectional; 1-5 Ω; duty step), 0.1 s each
 
 | Plant | What it is | Run time for 0.1 s | DC current error, median / worst |
 |---|---|---|---|
-| Simscape | switching circuit (reference) | 21 s | – |
-| SPS | same circuit, Specialized Power Systems | 7.5 s | 11 / 39 mA |
-| PWL | exact switched model (matrix exponentials between edges) | 0.40 s | 8 / 44 mA |
-| Triangle | averaged states + period ripple shapes, DCM | 0.21 s | 13 / 176 mA |
-| GSSAM_expint | harmonic averaged model, exact step every T/3 (default) | 0.48 s | 0.5 / 4.7 A |
-| GSSAM_DCM | harmonic model with conduction intervals | 1.1 s | 34 / 404 mA |
-| CasADi | averaged, no ripple | 0.14 s | 0.5 / 4.7 A |
+| Simscape | switching circuit (reference) | 32 s | – |
+| SPS | same circuit, Specialized Power Systems | 11 s | 12 / 103 mA |
+| PWL | exact switched model (matrix exponentials between edges) | 0.71 s | 9 / 35 mA |
+| Triangle | averaged states + period ripple shapes, DCM | 0.68 s | 15 / 104 mA |
+| GSSAM_expint | harmonic averaged model, exact step every T/3 (default; order 21 / 39 / 33 boost / buck / bidirectional) | 1.2 s | 0.43 / 4.0 A |
+| GSSAM_DCM | harmonic model with conduction intervals (order 21 / 21 / 33) | 15 s | 18 / 92 mA |
+| CasADi | averaged, no ripple | 0.20 s | 0.38 / 3.9 A |
 
-- **PWL** is the accurate fast plant: 44x faster than Simscape, ≤ 0.7 mA error after the step.
-- **Triangle** is the fastest Simulink plant (~100x Simscape) and stays within tens of mA, DCM included.
-- **GSSAM** models are continuous-conduction only: up to 4.7 A error when the current reaches zero (DCM, light load).
-  Otherwise they match within ~15 mA.
+- **PWL** is the accurate fast plant: 45x faster than Simscape, ≤ 1 mA error after the step.
+- **Triangle** is the fastest Simulink plant (~60x Simscape) and stays within ~100 mA, DCM included.
+- **GSSAM** models are continuous-conduction only: up to 4 A error when the current reaches zero (DCM, light load).
+  Otherwise they match within ~35 mA.
+- With the generator, the variac and a ZIP load, PWL stays within 5-25 mA of Simscape and the Triangle within 44-116 mA,
+  8-30x faster than Simscape.
+
+Results of 2026-12-15 / 16: datasheet devices and switching delays, 21 mΩ bus ESR (none on a rectifier's bus), CPU on battery.
 
 ![Plant run time and error](Matlab/plant_models/docs/img/plants_summary.png)
 

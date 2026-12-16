@@ -17,7 +17,8 @@ function M = run_plant_study(options)
 %     Docs=    true: copy the figures to docs/img (the pages)
 %     Timing=  extra runs to time each plant (simulate_converter TimingRuns; exec_time = their mean),
 %              1 for the slow plants (GSSAM, SPS), none for the saved ones (Simscape, SPS: their own
-%              times); CasADi (no Simulink model): the median of Timing + 1 runs. Default 3; 0: none.
+%              times); CasADi (no Simulink model): the median of Timing + 1 runs. Default 0: the main
+%              run's time (within 2 % of the mean of 3 extra runs in the 2026-12-15 study; user, 2026-12-16).
 %              Check the CPU clock (400 MHz lock on the charger): printed per case.
 %     Folder=, Replot=true   redraw the figures of an earlier run (results folder) without simulating
 %
@@ -34,7 +35,7 @@ function M = run_plant_study(options)
         options.Runs struct = plant_runs()
         options.Name (1,1) string = "plants"
         options.Docs (1,1) logical = false
-        options.Timing (1,1) double {mustBeNonnegative, mustBeInteger} = 3
+        options.Timing (1,1) double {mustBeNonnegative, mustBeInteger} = 0
         options.Folder (1,1) string = ""
         options.Replot (1,1) logical = false
     end
@@ -111,9 +112,9 @@ end
 
 function runs = plant_runs()
 %PLANT_RUNS Every plant of plant_names once (Simscape is the reference), with the options of the
-%   project's use: the spectral plants at order 12, GSSAM_DCM with the "edge" predictor.
-    opts = struct('GSSAM', {{"Order", 12}}, 'GSSAM_expint', {{"Order", 12}}, ...
-                  'GSSAM_DCM', {{"Order", 12, "DCMPredictor", "edge"}});
+%   project's use: the spectral plants at simulate_converter's default order (gssam_order: per plant and
+%   converter since 2026-12-16; 36 on 2026-12-15, 12 before), GSSAM_DCM with the "edge" predictor.
+    opts = struct('GSSAM_DCM', {{"DCMPredictor", "edge"}});
     runs = struct('name', {}, 'plant', {}, 'opts', {}, 'style', {});
     for plant = plant_names()
         if plant == "Simscape", continue; end

@@ -776,3 +776,69 @@ appended at the end, oldest first.
   (balanced phases in the bistable case). #11 closed (note kept), #14 dropped (user). #8b: the SKYPER 42 LJ board doc read.
 
 - 2026-12-15: root `README.md` (GitHub landing page): project summary, plant and current-control results so far (from the 2026-12-14 pages), next steps.
+- 2026-12-15: generation page step 5: the model Kalman filter's source states, model, predict and update (generator / variac; from control_task mkf_update); Notes callout updated.
+- 2026-12-15: #65 / #67 refused in simulate_converter (edge + DCMSubsteps > 1; LoadCurrent on Simscape / SPS). #49 solved:
+  the sampled plants' Source bus averages V_src over T_sensor (was T/3, one step behind = 19 us lag); variac IL error
+  0.40 -> 0.05 A RMS (PWL), 0.08 A (Triangle). Found #77: Simscape AC-source runs stop on rectifier chatter at Vf 0.79 V
+  (tests above ran with the rectifier at 0.85 V through setVariable). New #76 (GSSAM_DCM's T/3 input lag).
+- 2026-12-15: #68 solved: Triangle mode 3 (current against the power flow, complementary): reverse-device rows; bidir_lv_R5_down
+  283 -> 33 mA RMS (PWL 9 mA), the other step cases unchanged (scratch check68). With identical duties (compensation off) and
+  no device drops Triangle = PWL in the transient: the drops' sign was the whole error.
+- 2026-12-15: #75 CasADi plant: compensation block duties + igbt_timing gssam_ext on u (as Duty of u), initial state at that duty;
+  within 10 mA of Simscape on boost / Bidirectional LV / HV 1 Ohm, compensation on and off.
+- 2026-12-15: #66 rechecked after #73: FL discrete Bidirectional source HV settles at 2.90-2.97 A (ref 3; was 3.46 A), 3.045 A
+  with the observer. Closed.
+- 2026-12-15: #51 rerun (boost_zip, Simscape / PWL / GSSAM_DCM): GSSAM_DCM 43 mA RMS over the run, falling duties -6..-16 mA
+  mean with a ±0.05 A swing (was 0.18-0.29 A hold error); PWL 2.8 mA. Left open, narrowed.
+- 2026-12-15: #77 solver settings tested (findings *#77*): adaptive zero-crossing location runs both AC sources at the
+  datasheet Vf 0.79 V and leaves the 0.85 V results unchanged to the digit (+15 % time); rectifier-block options, a higher
+  consecutive-ZC limit and ZC detection off don't work. Not applied yet (solver change: user's OK).
+- 2026-12-15: #77 closed: simulate_converter sets adaptive zero-crossing location on Simscape runs with a Generator or
+  Variac source (user OK); boost_variac / boost_gen run at Vf 0.79 V (10 ms, 33-34 s); DC runs unchanged. Skill note added.
+- 2026-12-15: SPS with AC sources at the datasheet rectifier Vf 0.79 V: runs (boost_variac, boost_gen, bidir_lv_gen, 10 ms in
+  8-19 s, Simscape 39-61 s), no chatter, so no solver change for SPS. Against Simscape: the start transient only (SPS starts at
+  T_ctrl): variac total IL 0.74 A apart at 5-10 ms, 0.09 A at 15-20 ms (V_LV 7 mV), no ripple lag; generator 0.13-0.15 A at 7-10 ms.
+- 2026-12-15: #77 extended: the averaged plants' source circuits (Simscape side circuits in PWL / Triangle / GSSAM*) chattered
+  the same way at 0.79 V (PWL boost_gen stopped at 7.5 ms). Adaptive zero-crossing location now on every plant but SPS with an
+  AC source; at 0.85 V PWL / GSSAM_expint variac and generator unchanged (0 / 0.5 uA).
+- 2026-12-15: #76 solved (task_plan): GSSAM_DCM inputs averaged over one sample; variac 0.313 -> 0.043 A RMS.
+- 2026-12-15: #51 re-examined (task_plan): the remaining error is the instant of the DCM -> CCM jump inside each falling-half
+  hold (GSSAM_DCM 0.3-0.5 ms early), not a hold error; #76 makes no difference there. Narrowed, open.
+- 2026-12-15: ESR 21 mOhm retried (findings *ESR 21 mOhm retried*): free with a DC source, AC sources stall at t ~ 1e-12 s
+  with or without adaptive ZC; six options listed for the user. Plant study runs at the default order (run_plant_study
+  plant_runs: no Order 12). Study reruns started 17:02 (scratch rerun_studies: plants, sources, dcm, order x4).
+- 2026-12-15: ESR option 4 tested (findings): variac stall is the start only; generator stays ~1000x slower with the ESR.
+  User chose option 5 (Simscape network on a fixed-step local solver). Next: test the Simscape plant's Solver Configuration
+  (interleaved_3ph_converter/Plant/Simscape/Solver Configuration; local solver off now, choice backward Euler) with
+  UseLocalSolver on at T/200..T/1000 through simIn.setBlockParameter, against the ode23t runs at ESR 0 (boost_R1_step,
+  boost_variac, boost_gen, 10 ms: total IL 7-10 ms and waveform RMS), then the generator / variac with 21 mOhm. Study rerun
+  stopped (restart after the ESR decision); today's earlier references moved to scratch refs_moved.
+- 2026-12-15: ESR option 5 tested (findings *ESR option 5*): Simscape network on the local partitioning solver at T/1000 runs
+  every case, 21 mOhm included (DC 15-17 s, variac 18 s, generator 19 s per 10 ms; ode23t 9 / 37 / 36 s at ESR 0); IL_U waveform
+  12-36 mA RMS from ode23t at ESR 0. Backward Euler T/1000 too slow with AC sources; T/200 too coarse. Not adopted: user decides.
+- 2026-12-15: ESR in use (user: none on the rectifier side): capacitor.ESR = 21 mOhm (dictionaries rebuilt, Force), simulate_converter
+  ESR_bus [LV HV] = 0 on a Generator / Variac bus, Simscape / SPS power stage masks read ESR_bus (model saved). 5 ms checks run
+  (boost, buck, bidir HV, variac, generator; Simscape 10-34 s, PWL within 3-29 mA). CLAUDE.md, skill, bench list updated.
+- 2026-12-16: Studies reordered (user): order studies per spectral plant first, then the plant study's spectral rows, then a light
+  source study. Plant study step cases done (results/plants_20261215_185922, 63 runs; GSSAM boost_R5_down redone after the pause).
+  run_order_study: MaxTimeRatio (GSSAM_DCM 0.5: stop where a run passes half the Simscape run, user), plant in the file names.
+  Order studies (DC step cases; variac dropped, user): GSSAM_expint boost 21, buck 39, Bidir HV 33, LV 21; GSSAM_DCM 21, 21, 33 (2 %
+  over the limit), 27. Defaults per converter (user): plant_models/gssam_order.m, simulate_converter Order default (NaN ->
+  gssam_order; plants without an order keep the old 36-based run-time limit). run_plant_study Timing default 0 (main run within 2 % of
+  the 3-run mean, user). Source study: PWL and Triangle only (user: best DCM-capable plants), boost dc / gen / variac / zip
+  (results/sources_20261216_094432): PWL 5-25 mA, Triangle 44-116 mA, 8-30x faster than Simscape; boost_gen Simscape redone (703 s).
+  "average" DCM predictor and DCMSubsteps removed (user); GSSAM_DCM edge identical to before (max diff 0). New #78 (GSSAM_DCM V ripple
+  30 % in the boost). Docs: gssam.html order section, dcm.html (order section, source results, notes), READMEs, skill, memory.
+  Model audit regenerated (only rectifier_test open, as before); model_check healthy.
+- 2026-12-16: Plant study spectral rows rerun at the gssam_order defaults (GSSAM, GSSAM_expint, GSSAM_DCM edge × 9 step cases,
+  one run each, on battery 575-1734 MHz) and merged into results/plants_20261215_185922; replotted (Replot, Docs). Medians: PWL
+  0.71 s / 9 mA, Triangle 0.68 s / 15 mA, GSSAM_expint 1.2 s / 0.43 A (worst 4.0 A in DCM), GSSAM_DCM 15 s / 18 mA (worst 92 mA),
+  GSSAM ode45 96 s (slower than Simscape's 32 s at orders 21-39). Plants page (tables, plant list orders, callout, reading, method
+  card) and root README updated.
+- 2026-12-16: Variac check of the chosen orders (boost_variac, order 21): GSSAM_expint 1.64 A DC error (same as order 36: CCM-only
+  limit), GSSAM_DCM 69 mA. Recorded in findings.
+- 2026-12-16: GSSAM (ode45) order study, MaxTimeRatio 0.5 (user), 4 DC step cases: picks boost 6, buck 12, Bidir HV 15 / LV 9;
+  gssam_order GSSAM row now 6 / 12 / 15 (was GSSAM_expint's). Docs: gssam.html, plants page plant list, plant_models README,
+  simulate_converter help, findings.
+- 2026-12-16: Plant study GSSAM (ode45) rows rerun at 6 / 12 / 15 (one run each, on battery) and merged; replotted; plants page
+  tables and text updated: median 9.5 s (was 96 s), IL ripple 0.82 %, DC errors unchanged.

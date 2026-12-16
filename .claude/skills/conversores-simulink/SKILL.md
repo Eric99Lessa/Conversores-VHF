@@ -33,7 +33,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    addpath(fullfile(currentProject().RootFolder, "..", ".claude/skills/simulink-diagram-design/scripts"))
    p = converter_params("Boost");          % "Buck"; "Bidirectional" (source on LV; LV="Resistor", HV="DC": on HV)
    simIn = simulate_converter(p, Plant="Simscape", SimulationInputOnly=true);   % or Controller=controller_settings(p, Mode="PI", ...)
-   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order=36 by default, 12 until 2026-12-15) | "GSSAM_DCM"
+   % other plants: Plant="SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" (the default; Order by default gssam_order(plant, p.converter), since 2026-12-16) | "GSSAM_DCM"
    audit_simulink_model("interleaved_3ph_converter", SimulationInput=simIn)
    audit_simulink_model("half_bridge_3ph")                       % each subsystem file changed
    ```
@@ -185,8 +185,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 ## Simscape here
 
-- Bus capacitor ESR (`capacitor.ESR`, 0 in use; `capacitor.ESR_nominal` 21 mOhm): `half_bridge_3ph` mask ESR =
-  `capacitor.ESR*[1 1]`, the SPS instance's mask parameter `ESR` (RC branches); the side circuits' `C_src` keep r = 1e-6.
+- Bus capacitor ESR (`capacitor.ESR` = 21 mOhm since 2026-12-15): `half_bridge_3ph` mask ESR = `ESR_bus` ([LV HV], set by
+  `simulate_converter`: 0 on a bus fed by a rectifier, which stalls the solver), the SPS instance's mask parameter `ESR`
+  (RC branches); the side circuits' `C_src` keep r = 1e-6.
   The averaged plants add it in code (`gssam_esr`, `gssam_bus`): the GSSAM outputs and the coupling block read `d` and
   the load current (the previous GSSAM step's average) for it.
 - Simscape / SPS also log on a T/`p.sw_log_spp` grid (`OutputOption` AdditionalOutputTimes, set by
@@ -195,6 +196,10 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 - Simscape plant: `ode23t` (the model's own solver), Simscape network on the global solver (local
   solver off). Don't change without saying so: it changes the results compared in the GSSAM study.
   `simulate_converter` sets the solver of the GSSAM runs (ode45, or fixed-step discrete with step `h`).
+- With a Generator or Variac source, `simulate_converter` sets adaptive zero-crossing location on every plant but SPS (#77,
+  user 2026-12-15): the Simscape diode bridge (the Simscape plant's, or the averaged plants' source circuit) chatters at
+  its zero crossings and stops the run with the datasheet Vf; adaptive leaves runs that already ran unchanged to the
+  digit. SPS (own diodes) runs without it. DC-source runs keep the model's settings.
 - The GSSAM only gets the measured load current as input, never load parameters.
 
 ## Docs

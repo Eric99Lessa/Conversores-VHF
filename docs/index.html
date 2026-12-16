@@ -503,8 +503,8 @@
         <tr><td><code>"SPS"</code></td><td><span lang="en">the same switching model with Specialized Power Systems blocks</span>
           <span lang="pt-BR">o mesmo modelo chaveado com blocos do Specialized Power Systems</span></td></tr>
         <tr><td><code>"GSSAM"</code>, <code>"GSSAM_expint"</code></td><td><span lang="en">generalized state-space averaged model
-          (harmonics up to an order, ode45 or exact step T/3); the default, order 36</span><span lang="pt-BR">modelo médio
-          generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); o padrão, ordem 36</span></td></tr>
+          (harmonics up to an order, ode45 or exact step T/3); the default, order per converter (21 boost, 39 buck, 33 bidirectional)</span><span lang="pt-BR">modelo médio
+          generalizado em espaço de estados (harmônicos até uma ordem, ode45 ou passo exato T/3); o padrão, ordem por conversor (21 boost, 39 buck, 33 bidirecional)</span></td></tr>
         <tr><td><code>"PWL"</code></td><td><span lang="en">exact event-driven switched model: piecewise-linear circuit, zero-current (DCM)
           and dead-time intervals, matrix exponentials between the events; Simscape's waveform at 1.2-1.7 times the default GSSAM's run time</span><span lang="pt-BR">modelo
           chaveado exato por eventos: circuito linear por partes, intervalos de corrente nula (DCM) e de tempo morto, exponenciais
@@ -517,9 +517,9 @@
           (4 estados) com as formas lineares por partes do período no mapa de saída: CCM, DCM e tempo morto por borda, a planta Simulink mais rápida
           (0,8 vez o tempo de execução do GSSAM padrão)</span> (<a href="../Matlab/plant_models/docs/triangle.html"><span lang="en">Triangle</span><span lang="pt-BR">Triangular</span></a>)</td></tr>
         <tr><td><code>"CasADi"</code></td><td><span lang="en">the firmware controller in a MATLAB loop on the averaged model (CVODES), no Simulink;
-          the devices' drops, no dead time</span>
+          the devices' drops, the dead time and IGBT delays as a duty correction (as the GSSAM)</span>
           <span lang="pt-BR">o controlador do firmware em um laço MATLAB sobre o modelo médio (CVODES), sem Simulink; as quedas dos
-          dispositivos, sem tempo morto</span></td></tr>
+          dispositivos, o tempo morto e os atrasos dos IGBTs como correção da razão (como o GSSAM)</span></td></tr>
       </table>
       <p style="margin:12px 0 0" lang="en">Run time and accuracy of every plant on every test case: the
         <a href="../Matlab/plant_models/docs/index.html">plant benchmark</a>.</p>

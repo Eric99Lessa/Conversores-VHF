@@ -14,6 +14,7 @@ function tp = tri_params(p, t_delay)
     tp.n_phases = p.n_phases;
     tp.T = p.T;  tp.L = p.L;  tp.C = load_capacitance(p);  tp.ESR = p.ESR;
     tp.pL = leg.pL;  tp.qL = leg.qL;  tp.pC = leg.pC;  tp.qC = leg.qC;
+    tp.pLr = leg.pLr;  tp.qLr = leg.qLr;           % the same with the current against the power flow (mode 3, #68)
     tp.t0 = (0:p.n_phases - 1).'*p.T/p.n_phases + t_delay;   % pulse start of each phase in its period
     tp.h = p.T/p.n_phases;                         % one phase latches its duty every h
     tp.src_lv = lg.src_lv;  tp.i_dir = lg.i_dir;  tp.u_low = lg.u_low;
@@ -39,6 +40,7 @@ function leg = tri_leg(p)
 %   u = 1 while the switched device (low IGBT if leg.u_low, else high) conducts, u = 0 while the
 %   other device does, with the current in its power-flow direction (z > 0): the two conduction
 %   states of dcm_leg that a CCM period goes through. One leg for PWL, GSSAM_DCM and the Triangle.
+%   leg.pLr, leg.qLr: the same with the current against the power flow (z < 0, complementary gating).
 %   The same numbers as the order-0 GSSAM's leg (gssam_matrices at d = 0 and 1; checked 2026-12-14).
 
     dl = dcm_leg(p);
@@ -55,4 +57,15 @@ function leg = tri_leg(p)
     leg.qL = s*dl.VL(on, :)*to_z - leg.pL;
     leg.pC = s*dl.IC(off);                         % C dV_load/dt gets IC i = IC s z from the phase
     leg.qC = s*dl.IC(on) - leg.pC;
+    % complementary gating, current against the power flow (z < 0): the other device of each switch
+    % position conducts (low IGBT <-> low diode, high diode <-> high IGBT), so the drops change sign (#68)
+    if dl.u_low
+        on_r = dl.LOW_POS*(s < 0) + dl.LOW_NEG*(s > 0);
+        off_r = dl.HIGH_POS*(s < 0) + dl.HIGH_NEG*(s > 0);
+    else
+        on_r = dl.HIGH_POS*(s < 0) + dl.HIGH_NEG*(s > 0);
+        off_r = dl.LOW_POS*(s < 0) + dl.LOW_NEG*(s > 0);
+    end
+    leg.pLr = s*dl.VL(off_r, :)*to_z;
+    leg.qLr = s*dl.VL(on_r, :)*to_z - leg.pLr;
 end

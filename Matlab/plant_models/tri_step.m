@@ -45,12 +45,12 @@ function [s, Y] = tri_step(s, t, D_bot, D_top, V_src, I_load, tp)
         z_start = x(k) + z_old(k);                 % the current at the pulse start
         dk = s.d;  shk = s.sh;
         [mk, gk, kk] = tri_mode(tp, d_in(k), z_start, x(k), x(n + 1), u(1));
-        [dk(k), shk(k)] = tri_dead_time(tp, d_in(k), z_start, x([k, n + 1]), u);   % effective duty (dead time)
+        [dk(k), shk(k)] = tri_dead_time(tp, d_in(k), z_start, x([k, n + 1]), u, mk);   % effective duty (dead time)
         mode = s.mode;  mode(k) = mk;
         kappa = s.kappa;  kappa(k) = kk;
         % jump map: a new (effective) duty or pulse shift, or DCM -> CCM (the CCM triangle starts where
         % the idle current is, at 0)
-        if tp.jump && (dk(k) ~= s.d(k) || shk(k) ~= s.sh(k) || (s.mode(k) == 2 && mk == 1))
+        if tp.jump && (dk(k) ~= s.d(k) || shk(k) ~= s.sh(k) || (s.mode(k) == 2 && mk == 1) || s.mode(k) + mk == 4)
             [z_new, ~] = tri_ripple(tp, t, dk, mode, kappa, shk, x, u);
             x(k) = x(k) + z_old(k) - z_new(k);
             [~, v_new] = tri_ripple(tp, t, dk, mode, kappa, shk, x, u);

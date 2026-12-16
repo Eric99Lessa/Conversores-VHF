@@ -109,8 +109,9 @@ function p = converter_params(converter, options)
     p.C_LV   = p.components.capacitor.C;    % [F]   LV bus capacitance
     p.C_HV   = p.components.capacitor.C;    % [F]   HV bus capacitance (same dictionary as LV for
                                             %       now: the switching model reads capacitor.C for both)
-    p.ESR    = p.components.capacitor.ESR;  % [Ohm] series resistance of each bus bank (LV and HV): every plant's
-                                            %       bus voltage is v_C + ESR*i_C (2026-12-14)
+    p.ESR    = p.components.capacitor.ESR;  % [Ohm] series resistance of each bus bank: every plant's load-side
+                                            %       bus voltage is v_C + ESR*i_C (2026-12-14); none on a bus fed
+                                            %       by a rectifier (simulate_converter ESR_bus, 2026-12-15)
     p.VD     = p.components.diode.Vf;       % [V]   diode forward voltage (module's inverse diode, diode.sldd)
     p.R_on   = p.components.igbt.R_on;      % [Ohm] IGBT on-resistance
     p.VI     = p.components.igbt.V_CE0;     % [V]   IGBT threshold V_CE0 (user, 2026-12-15): every plant's IGBT drop is

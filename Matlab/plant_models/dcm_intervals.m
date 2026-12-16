@@ -13,15 +13,11 @@ function iv = dcm_intervals(leg, d, predictor, i0, V_load, V_src)
 %               a zero crossing ends the piece (gate off: idle until the next turn-on; gate on:
 %               the other device of the leg). Gives the extinction time d2 and the dead-time
 %               intervals of the actual waveform.
-%     3 "average"  from the phase's mean current i0 = <i> (order 0, or the harmonic model's DC
-%               coefficient). Low or High gating: the duty-ratio constraint of the full-order averaged
-%               model (Sun et al. 2001; Mao et al. 2018 eq. 19): the triangle of peak v_on d T / L
-%               whose mean is <i>, d2 = 2 L <i> / (v_on d T) - d, limited to [0, 1 - d] (1 - d: CCM).
-%               Complementary gating: the start current whose period ("edge") has the mean <i>
-%               (bisection), then "edge".
+%   (A third, "average", from the phase's mean current (Sun et al.), was removed on 2026-12-16 (user):
+%   it needed several predictions per step and was the slowest; git history before that date.)
 %   iv.i_end: the current at the end of the period (edge), iv.mean: its mean.
 
-    T = leg.T;  L = leg.L;
+    T = leg.T;
     [g0, gate, ng] = dcm_gates(leg, d);
     gend = zeros(1, 4);
     for j = 1:ng
@@ -36,39 +32,8 @@ function iv = dcm_intervals(leg, d, predictor, i0, V_load, V_src)
         for j = 1:ng
             iv = push(iv, g0(j), gend(j) - g0(j), state_of(leg, gate(j), i_dir));
         end
-    elseif predictor == 2
-        iv = run_period(leg, i0, g0, gate, gend, ng, V_LV, V_HV, V_load, V_src);
-    elseif leg.gating ~= leg.COMP
-        on = leg.gating;                                % gate code: 1 low, 2 high
-        s_on = state_of(leg, on, i_dir);
-        v_on = abs(V_LV - (on == 2)*V_HV);
-        ia = i_dir*i0;                                  % mean in the power-flow direction
-        d2 = 0;
-        if ia > 0 && d > 0 && v_on > 0
-            d2 = 2*L*ia/(v_on*d*T) - d;
-        end
-        d2 = min(max(d2, 0), 1 - d);
-        t0 = [0; d*T; (d + d2)*T];
-        dt = [d*T; d2*T; (1 - d - d2)*T];
-        s = [s_on; state_of(leg, 0, i_dir); leg.IDLE];
-        iv = empty_iv();
-        for j = 1:3
-            if dt(j) > 1e-15*T
-                iv = push(iv, t0(j), dt(j), s(j));
-            end
-        end
-        iv.mean = i0;
     else
-        % start current whose period has the mean i0 (the mean grows with it)
-        span = abs(V_HV)*T/L + abs(i0) + 1;
-        lo = i0 - span;  hi = i0 + span;
-        for it = 1:60
-            mid = (lo + hi)/2;
-            r = run_period(leg, mid, g0, gate, gend, ng, V_LV, V_HV, V_load, V_src);
-            if r.mean < i0, lo = mid; else, hi = mid; end
-            if hi - lo < 1e-9*(1 + abs(i0)), break, end
-        end
-        iv = run_period(leg, (lo + hi)/2, g0, gate, gend, ng, V_LV, V_HV, V_load, V_src);
+        iv = run_period(leg, i0, g0, gate, gend, ng, V_LV, V_HV, V_load, V_src);
     end
 end
 
