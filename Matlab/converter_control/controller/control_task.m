@@ -22,8 +22,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   identified plant [R_L, VD] per phase.
 %   d_cmd       duty per phase of the switched IGBT, as p.d0 / p.duty_profile (open loop; also the initial
 %               duty of the closed-loop modes: bumpless start): the low IGBT in the boost and the
-%               complementary modes, the high one in the buck. The firmware's complementary duty
-%               is the high IGBT's: converted below (d = 1 - d_cmd)
+%               complementary modes, the high one in the buck; the same in the
+%               firmware (its complementary duty was the high IGBT's until 2026-12-16)
 %   IL_ref      current reference per phase, in the control direction (see below)
 %   LV, HV, IL  measurements after the sensors and the ADC; IL from LV to the switch node. One
 %               column per reading, oldest first: one column with the firmware's burst; with the
@@ -59,7 +59,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   node), except the buck mode: -IL (switch node -> LV). The reference is converted to it:
 %   ctrl.ref_sign = -1 only for the complementary mode with the load on LV (simulation only).
 %   Duties as the firmware writes them (duty_bot, duty_top): boost duty_bot = d, buck duty_top
-%   = d, complementary duty_top = d and duty_bot = 1 - d (d: the main switch, clamped to
+%   = d, complementary duty_bot = d and duty_top = 1 - d (d: the main switch, clamped to
 %   [DUTY_MIN, DUTY_MAX]), written as they are (the simulation's dead-time compensation is the
 %   block outside the Controller, dead_time_compensation). The models, the observer and the identification use these uncompensated duties,
 %   through a = the fraction of the period the switch node is on HV (hv_fraction: firmware
@@ -82,7 +82,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 
     % ===== config.h / types.h =====
     PWM_MODE_BUCK = 1;
-    PWM_MODE_COMPLEMENTARY = 2;
     CTRL_OPEN = 0;
     CTRL_CASCADE = 1;
     CTRL_FBLIN = 2;
@@ -97,9 +96,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     Ts = ctrl.Ts;
     load_hv = ctrl.load_hv == 1;   % load (capacitor) on HV; power from the source to the load
     s = 1 - 2*(pwm_mode == PWM_MODE_BUCK);   % control direction: s*IL measured
-    if pwm_mode == PWM_MODE_COMPLEMENTARY
-        d_cmd = 1 - d_cmd;          % low IGBT (p) -> d_top (firmware duty_cmd)
-    end
     d_cmd = d_cmd(:);
     IL_ref = ctrl.ref_sign*IL_ref(:);   % source -> load direction -> control direction
 
@@ -207,7 +203,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
         % the laws are affine in the integral of the error: d = f0 + g*int_err_I
         f0 = zeros(n, 1);  g = zeros(n, 1);
         if ctrl.mode == CTRL_CASCADE
-            [f0, g] = duty_cascade(err_I, ctrl, pwm_mode);
+            [f0, g] = duty_cascade(err_I, ctrl);
         elseif ctrl.mode == CTRL_FBLIN
             [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv, s);
             if ctrl.discrete_inv && started && closed   % not while the integrator is preloaded (open loop)
@@ -221,7 +217,13 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
                                               ctrl, pwm_mode, load_hv, s, DUTY_MIN, DUTY_MAX) - d0;
             end
         elseif ctrl.mode == CTRL_MODELFREE
-            [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode);
+            [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl);
+            if ctrl.discrete_inv && started && closed   % Mode "ModelFreeDiscrete": as the FL's, a shift of f0
+                u_IL = ctrl.Kp_i*err_I + ctrl.Ki_i*int_err_I;
+                d0 = f0 + g.*int_err_I;
+                f0 = f0 + mf_discrete_duty(u_IL, F_hat, alpha_IL, u_prev, IL_ctrl, x_dot_hat(SIG_V_LOW + load_hv), ...
+                                           ctrl, load_hv, s) - d0;
+            end
         end
         d = f0 + g.*int_err_I;
         if ~started || ~closed
@@ -259,25 +261,19 @@ end
 
 function ok = integrator_free(duty_bot, duty_top, err, i, pwm_mode, duty_min, duty_max)
 %INTEGRATOR_FREE Anti-windup (control_step.c, conditional integration): the integral of phase i
-%   stops only while the duty of the switch that is actually driven (bottom in the boost, top
-%   otherwise) is at a limit and the error would push it further out. The driven duty raises IL
-%   in the boost and buck, lowers it in the complementary mode (d_top). Until 2026-12-10: d inside
+%   stops only while the duty of the switch that is actually driven (top in the buck, bottom
+%   otherwise) is at a limit and the error would push it further out (a larger duty raises IL in
+%   every mode). Until 2026-12-10: d inside
 %   (duty_min, duty_max) strictly, which froze the integral for good on a limit (duty 0 at start).
-    d = duty_top(i);
-    dir = 1;
-    if pwm_mode == 0
-        d = duty_bot(i);
-    elseif pwm_mode == 2
-        dir = -1;
-    end
-    push = dir*err;   % > 0: the integral raises the driven duty
-    ok = ~((d >= duty_max && push > 0) || (d <= duty_min && push < 0));
+    d = model_duty(duty_bot(i), duty_top(i), pwm_mode);
+    ok = ~((d >= duty_max && err > 0) || (d <= duty_min && err < 0));
 end
 
 function [duty_bot, duty_top] = switch_duties(d, pwm_mode)
 %SWITCH_DUTIES The firmware's #if PWM_MODE assignment of the main switch's duty d (column)
 %   (in duty_open, duty_cascade, duty_fb_lin): boost duty_bot = d; buck duty_top = d;
-%   complementary duty_top = d, duty_bot = 1 - d; an unknown mode keeps both at 0.
+%   complementary duty_bot = d, duty_top = 1 - d (until 2026-12-16 duty_top = d); an unknown mode
+%   keeps both at 0.
     duty_bot = zeros(size(d));
     duty_top = zeros(size(d));
     switch pwm_mode
@@ -286,8 +282,8 @@ function [duty_bot, duty_top] = switch_duties(d, pwm_mode)
         case 1
             duty_top = d;
         case 2
-            duty_top = d;
-            duty_bot = 1 - duty_top;
+            duty_bot = d;
+            duty_top = 1 - duty_bot;
         otherwise
     end
 end
@@ -297,19 +293,13 @@ function [duty_bot, duty_top] = duty_open(d_cmd, pwm_mode, duty_min, duty_max)
     [duty_bot, duty_top] = switch_duties(clamp_val(d_cmd, duty_min, duty_max), pwm_mode);
 end
 
-function [f0, g] = duty_cascade(err_I, ctrl, pwm_mode)
+function [f0, g] = duty_cascade(err_I, ctrl)
 %DUTY_CASCADE PI of the phase currents (control.c duty_cascade, CTRL_CASCADE; generated
 %   controlLawPICurrentExpr): main switch duty d = f0 + g*int_err_I.
 %   Firmware: the gains are constants in duty_cascade (Kp_I, Ti_I), here ctrl.Kp_i, ctrl.Ki_i
-%   (current_control_gains). Complementary: the PI acts on the low IGBT's duty u (the GSSAM's u,
-%   positive gains): duty_top = 1 - u (the firmware too since 2026-12-10; it wrote duty_top = u).
-    if pwm_mode == 2
-        f0 = 1 - ctrl.Kp_i*err_I;
-        g = -ctrl.Ki_i*ones(size(err_I));
-    else
-        f0 = ctrl.Kp_i*err_I;
-        g = ctrl.Ki_i*ones(size(err_I));
-    end
+%   (current_control_gains). Complementary: the low IGBT's duty, as the boost.
+    f0 = ctrl.Kp_i*err_I;
+    g = ctrl.Ki_i*ones(size(err_I));
 end
 
 function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv, s)
@@ -322,8 +312,7 @@ function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv,
 %   L*IL_dot = s*(V_LV - a*V_HV) - (R_L + r0)*IL - v0 - a*((r1 - r0)*IL + v1 - v0), a the fraction of
 %   the period the switch node is on HV, solved for a with IL_dot = u_IL:
 %   a = (N - L*u_IL)/Den, N = s*V_LV - (R_L + r0)*IL - v0, Den = s*V_HV + (r1 - r0)*IL + v1 - v0;
-%   d = 1 - a in the boost (low IGBT), a otherwise (high IGBT in the buck; duty_top in the
-%   complementary mode).
+%   d = a in the buck (high IGBT), 1 - a otherwise (low IGBT).
     n = numel(err_I);
     IL = x_hat(1:n);
     V_LV = x_hat(n + 1);
@@ -334,7 +323,7 @@ function [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv,
     den = s*V_HV + (r1 - r0).*IL + v1 - v0;
     f0 = (N - ctrl.L*ctrl.Kp_i*err_I)./den;
     g = -ctrl.L*ctrl.Ki_i./den;
-    if pwm_mode == 0
+    if pwm_mode ~= 1
         f0 = 1 - f0;
         g = -g;
     end
@@ -875,16 +864,37 @@ function [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat, theta_sys, ctrl,
     end
 end
 
-function [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl, pwm_mode)
+function [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl)
 %DUTY_MODEL_FREE Model-free feedback linearization (generated controlLawModelFreeExpr):
 %   u = (-F_hat + Kp_i*err_I + Ki_i*int_err_I)/alpha_IL, the model's duty (ModelFree_duty), the
-%   switched IGBT; complementary: the low IGBT, duty_top = 1 - u. d = f0 + g*int_err_I.
+%   switched IGBT (complementary: the low IGBT). d = f0 + g*int_err_I.
     f0 = (-F_hat + ctrl.Kp_i*err_I)./alpha_IL;
     g = ctrl.Ki_i./alpha_IL.*ones(size(err_I));
-    if pwm_mode == 2
-        f0 = 1 - f0;
-        g = -g;
+end
+
+function d = mf_discrete_duty(u_IL, F_hat, alpha_IL, u_prev, IL, V_dot, ctrl, load_hv, s)
+%MF_DISCRETE_DUTY Model-free law inverted over the hold (Mode "ModelFreeDiscrete", simulation only).
+%   With F constant IL_dot = F + alpha*u gives the same duty held or not; what changes from the last
+%   hold (where F was measured) to the next is the load-side voltage V. Its mean moves by
+%   dV = Ts*(V_dot + dV_dot/2), V_dot its measured slope over the last hold and dV_dot the change of
+%   slope the new duty makes (load on HV: C*V' = s*sum(a.*IL) - I_load, a = 1 - u, so dV_dot =
+%   -s*sum(Du.*IL)/C; load on LV: the duty is not in C*V', dV_dot = 0). Solved for Du = u - u_prev:
+%   load on HV: alpha*Du - s*a/L*dV = u_IL - IL_dot_meas (linear for a given a: 2 passes);
+%   load on LV: alpha*Du + s/L*dV = u_IL - IL_dot_meas. IL_dot_meas = F_hat + alpha*u_prev.
+%   Uses L and C only: no load current, R_L or device drops. Returns the main switch's duty d.
+    n = numel(u_prev);
+    r = u_IL - (F_hat + alpha_IL.*u_prev);
+    k = ctrl.Ts/ctrl.L;
+    if load_hv
+        Du = zeros(n, 1);
+        for it = 1:2
+            a = 1 - (u_prev + Du);
+            Du = (diag(alpha_IL) + k/(2*ctrl.C)*a*IL.')\(r + s*k*a*V_dot);
+        end
+    else
+        Du = (r - s*k*V_dot)./alpha_IL;
     end
+    d = u_prev + Du;
 end
 
 function u = model_duty(duty_bot, duty_top, pwm_mode)

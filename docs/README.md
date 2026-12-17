@@ -157,7 +157,7 @@ The minimum before reporting a page as done:
    paths.
 5. New files under `Matlab/` are added to the MATLAB project (`addFile`), so that
    `runChecks(currentProject)` passes. Files under `docs/` are outside the project.
-6. Log the change in `progress.md`, tick the item in `task_plan.md`, and put untested parts (tabs or
+6. Log the change in `progress.md`, move the item from `task_plan.md` to `task_plan_completed.md`, and put untested parts (tabs or
    rates not opened) in the reply.
 
 ## Keeping pages current

@@ -849,3 +849,33 @@ appended at the end, oldest first.
 - 2026-12-16: PWL is the default plant (user, #79): simulate_converter Plant default "PWL" (boost 5 ms check: plant PWL, 0.04 s);
   CLAUDE.md, skill, READMEs, project page, plants page (Choice callout), memory. Scripts pinning GSSAM_expint unchanged;
   loaded_start now on PWL (findings, Untested changes).
+- 2026-12-16: Phase 5 pass (user): #15, #22 obsolete; #23 plant_id_long.m fixed (not run); #21 reruns superseded by the
+  order studies (backup deletion to confirm); #25 cause found (IGBT delays + first-sample noise, not the burst; OpenLoopStart
+  cures it; findings *#25*), no code change. Open: #20, #26 (user's decision), CasADi generator rectifier below ~1.4 A.
+- 2026-12-16: #21 backup deleted (user). #26 Mode "ModelFreeDiscrete" (control_task mf_discrete_duty, controller_settings,
+  current_control_gains, current_control_test "MF discrete"); Boost DC / generator / variac on PWL; README, control page step 5,
+  findings. loaded_start fixed for the PWL default. #20 explained to the user, answer pending.
+- 2026-12-16: 61 docs PNGs of 550239b (plant_models/docs/img) added to the project: runChecks 11/11.
+- 2026-12-16: #94 first part: `interleaved_3ph_converter.slx` layout (variant choices in one column of equal blocks: Plant, State update,
+  3 MCPWM, Inputs u, Source bus; connected ports level; branched lines redrawn). Wiring (2306 port records) and parameters (1276 blocks)
+  unchanged; 5 ms Boost / Buck on the 7 Simulink plants bit-identical. Rules added to both Simulink skills. Audit function not touched yet.
+  Then (user): `Logging` level with the Plant's outputs; rule in both skills.
+- 2026-12-16: #94 done: audit rules `misaligned`, `variant-layout`, `through-block` (78 findings on the old main model, 0 now);
+  half_bridge_3ph, half_bridge_3ph_sps, sensor_noise, side_circuit, simulacao_gerador and the main model laid out again. Wiring
+  unchanged, parameters too except the sums' IconShape; 5 ms Boost / Buck on 7 plants (14/14) and Boost generator + ZIP on PWL,
+  GSSAM_expint, SPS, Simscape (4/4) bit-identical. run_model_audit: 1 open (rectifier_test V_dc = 12, #92). Prints: small Simscape
+  blocks show a frame around the icon (print artifact, cause not found), 18 added / 4 removed in the project, runChecks 11/11.
+- 2026-12-16: #94 follow-up (user): audit rule `text-overlap`, `misaligned` also for parallel channels; Sensors, Coupling signals, Constant
+  inputs, Source bus, Controller, L_U/V/W names fixed (wiring and parameters identical). Skills: layout-only edits checked by wiring +
+  parameters + one PWL run. Comparison runs stopped by the user; final `run_model_audit(LoopConfigs=false)` pending: more layout changes coming.
+- 2026-12-16: `Constant inputs` renamed `DC source (no circuit)` in Inputs u (GSSAM) and Source bus (Sampled), with a description of
+  when it is used (user); selector `gssam_inputs` = "Constant" unchanged.
+- 2026-12-16: `Plant / Sampled` split (user): PWL and Triangle are their own choices of the Plant variant (Simscape, SPS, PWL, Triangle, GSSAM);
+  Source bus in the shared file `simulink/source_bus.slx`; simulate_converter paths, docs, skill, prints updated. Bit-identical to the old
+  model, 5 ms: Boost, Buck, Boost generator + ZIP on PWL and Triangle; PWL with SideSolver="Fixed", SourceOperatingPoint and p.src_op.
+  Triangle stays in code, no block-based version (user). L_U/V/W names clear of the IL tags; `text-overlap` asks for 4 px. runChecks 11/11.
+- 2026-12-17: #92 (user): `rectifier_test/Source` V_dc = `V_src0`, defined in `rectifier_average_model.m` (`p.V_LV`). Zero-length run
+  compiles; run_model_audit(LoopConfigs=false): 0 open findings.
+- 2026-12-17: learnings written down (user): structural-move check and 4 px name clearance (general Simulink skill); simulate_converter's
+  block paths, new-file steps, run variables set by the calling script (project skill); Plant description lists all plants;
+  Triangle's three path-based options under *Untested changes*; generation_system README.

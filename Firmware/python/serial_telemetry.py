@@ -77,9 +77,9 @@ def load_profile(path):
     Reads a profile CSV and returns the list of (t, command) to send.
     Header 't,d' (all phases), 't,d_u,d_v,d_w' (per phase) or 't,IL_ref'. t [s] from the
     start of the profile, increasing, at least MIN_PROFILE_STEP_S apart. d is a fraction
-    (0-1) in the convention of the firmware's D command: the switched IGBT's duty in Boost
-    and Buck, the HIGH IGBT's (d_top) in complementary mode, i.e. 1 - p.d0 of a
-    Bidirectional simulation. Each value is held until the next point.
+    (0-1) in the convention of the firmware's D command: the LOW IGBT's duty (d_bot) in Boost
+    and complementary mode, the HIGH IGBT's in Buck, as the simulation's p.d0 (until
+    2026-12-16 d_top in complementary mode). Each value is held until the next point.
     """
     if not os.path.isfile(path):
         path = os.path.join(PROFILES_DIR, path)

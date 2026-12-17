@@ -31,7 +31,7 @@ typedef struct
     uint8_t ctrl_mode;             // control_mode_t
     float Vout_ref;                // voltage loop reference (V command)
     float IL_ref;                  // current reference (I command)
-    float d_cmd[PHASES_COUNT];     // open-loop duty (D command)
+    float d_cmd[PHASES_COUNT];     // open-loop duty (D command): low IGBT, Buck: high IGBT
 } control_refs_t;
 
 // State kept between periods (the former locals of control_task)

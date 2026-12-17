@@ -235,7 +235,7 @@ void uart_task(void *arg)
     ESP_LOGI(TAG, "  M open|cascade|ipi|idapbc — control mode");
     ESP_LOGI(TAG, "  V <float>              — Vout reference");
     ESP_LOGI(TAG, "  I <float>              — IL reference");
-    ESP_LOGI(TAG, "  D <float>              — all phases duty (permille)");
+    ESP_LOGI(TAG, "  D <float>              — all phases duty (permille; low IGBT, Buck: high IGBT)");
     ESP_LOGI(TAG, "  D <f0> <f1> <f2>       — per-phase duty");
     ESP_LOGI(TAG, "  G <mask>               — telemetry groups");
     ESP_LOGI(TAG, "  B <baud>               — UART baud");

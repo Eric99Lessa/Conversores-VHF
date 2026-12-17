@@ -8,11 +8,11 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = f
 %   What maps from the simulation (control_task's conventions):
 %     z         [ref direction IL; V_LV; V_HV]: IL in the control direction, s*IL measured (s = -1 in the
 %               buck), as control_task's adc_read_states (the firmware's adc.c reads the sensors as they are)
-%     d_cmd     the switched IGBT's duty (p.d0); complementary: d_top = 1 - d_cmd (the firmware's D command)
+%     d_cmd     the switched IGBT's duty (p.d0), the firmware's D command (low IGBT; buck: high IGBT)
 %     IL_ref    ctrl.ref_sign*IL_ref, one value (the firmware has one reference for every phase)
 %     ctrl.mode 0 open, 1 PI, 2 feedback linearization (CTRL_OPEN / CTRL_CASCADE / CTRL_FBLIN)
 %     gains     PI: duty = Kp_i err + Ki_i int, firmware Kp (err + int/Ti): Kp = Kp_i, Ti = Kp_i/Ki_i; the
-%               same for the feedback linearization's imposed IL' (complementary PI: duty_top = 1 - u in both)
+%               same for the feedback linearization's imposed IL'
 %     model     ctrl.L, ctrl.C, ctrl.R_L, ctrl.VD; Kalman ctrl.R_meas, Q_val, Q_dot; ctrl.plant_id, load_id
 %   Not in the firmware (warned once, then ignored): observers other than the per-signal Kalman (the firmware
 %   always runs it), the load identification's Kalman method (the firmware's is Adam), the reference prefilter,
@@ -28,9 +28,6 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = f
     end
     if size(IL, 2) ~= 1
         error("firmware_control_task:dma", "The firmware reads a burst (one reading per channel): no DMA blocks.");
-    end
-    if pwm_mode == 2
-        d_cmd = 1 - d_cmd;              % low IGBT (p) -> d_top (firmware duty_cmd)
     end
     ref = ctrl.ref_sign*IL_ref(:);
     if any(abs(ref - ref(1)) > 1e-12)

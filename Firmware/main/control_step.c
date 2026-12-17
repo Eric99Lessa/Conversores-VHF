@@ -19,26 +19,21 @@ static inline float clamp_val(float val, float val_min, float val_max)
     return fmaxf(fminf(val, val_max), val_min);
 }
 
-// Sign of d(driven duty)/d(current error) in every law: the driven duty raises IL in Boost (d_bot) and Buck (d_top),
-// lowers it in the complementary mode (d_top; IL in the control direction, LV -> switch node)
-#if PWM_MODE == PWM_MODE_COMPLEMENTARY
-#define DUTY_DIR (-1.0f)
-#else
-#define DUTY_DIR (1.0f)
-#endif
+// The commanded duty d (D command, laws, DUTY_MIN / DUTY_MAX) is the LOW IGBT's in Boost and complementary
+// (d_top = 1 - d_bot there; it was d_top until 2026-12-16), the HIGH IGBT's in Buck. In the control direction of IL a
+// larger d always raises IL.
 
 // Anti-windup (conditional integration): the integral of phase i stops only while the duty of the switch that is
 // actually driven is at a limit and the error would push it further out. (Until 2026-12-10: d > DUTY_MIN &&
 // d < DUTY_MAX, which froze the integral for good once the duty sat on a limit, e.g. duty 0 at start.)
 static bool integrator_free(const float duty_bot[PHASES_COUNT], const float duty_top[PHASES_COUNT], float err, int i)
 {
-#if PWM_MODE == PWM_MODE_BOOST
-    const float d = duty_bot[i]; // only the bottom switch is driven
-#else // PWM_MODE_BUCK or PWM_MODE_COMPLEMENTARY: the top switch carries d (d_bot = 1 - d)
+#if PWM_MODE == PWM_MODE_BUCK
     const float d = duty_top[i];
+#else // PWM_MODE_BOOST or PWM_MODE_COMPLEMENTARY
+    const float d = duty_bot[i];
 #endif
-    const float push = DUTY_DIR * err; // > 0: the integral raises the driven duty
-    return !((d >= DUTY_MAX && push > 0.0f) || (d <= DUTY_MIN && push < 0.0f));
+    return !((d >= DUTY_MAX && err > 0.0f) || (d <= DUTY_MIN && err < 0.0f));
 }
 
 static void duty_open(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT], const float duty_cmd[PHASES_COUNT])
@@ -55,9 +50,9 @@ static void duty_open(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT]
         duty_top[i] = duty_cmd[i];
         duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
-        duty_top[i] = duty_cmd[i];
-        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
-        duty_bot[i] = 1.0f - duty_top[i];
+        duty_bot[i] = duty_cmd[i];
+        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = 1.0f - duty_bot[i];
 #endif
     }
 }
@@ -75,10 +70,9 @@ static void duty_cascade(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COU
         duty_top[i] = u_I;
         duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
-        // the PI acts on the low IGBT's duty u (raises IL): d_top = 1 - u (was d_top = u until 2026-12-10: unstable)
-        duty_top[i] = 1.0f - u_I;
-        duty_top[i] = clamp_val(duty_top[i], DUTY_MIN, DUTY_MAX);
-        duty_bot[i] = 1.0f - duty_top[i];
+        duty_bot[i] = u_I;
+        duty_bot[i] = clamp_val(duty_bot[i], DUTY_MIN, DUTY_MAX);
+        duty_top[i] = 1.0f - duty_bot[i];
 #endif
     }
 }
@@ -91,7 +85,7 @@ static void duty_fb_lin(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUN
     // Leg model (model.h leg_drops, with the devices since 2026-12-15; the complementary mode neglected VD until
     // then), solved for a (fraction of the period on HV) with IL' = u_IL:
     //   a = (N - L u_IL)/Den,  N = s V_Low - (R_L + r0) IL - v0,  Den = s V_High + (r1 - r0) IL + v1 - v0
-    // (the sign of L u_IL was + until 2026-12-10: unstable). Boost: duty_bot = 1 - a; Buck, complementary: duty_top = a
+    // (the sign of L u_IL was + until 2026-12-10: unstable). Boost, complementary: duty_bot = 1 - a; Buck: duty_top = a
 #if PWM_MODE == PWM_MODE_BUCK
     const float s = -1.0f;
 #else
@@ -114,8 +108,8 @@ static void duty_fb_lin(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUN
 #elif PWM_MODE == PWM_MODE_BUCK
         duty_top[i] = clamp_val(a, DUTY_MIN, DUTY_MAX);
 #else // PWM_MODE == PWM_MODE_COMPLEMENTARY
-        duty_top[i] = clamp_val(a, DUTY_MIN, DUTY_MAX);
-        duty_bot[i] = 1 - duty_top[i];
+        duty_bot[i] = clamp_val(1.0f - a, DUTY_MIN, DUTY_MAX);
+        duty_top[i] = 1.0f - duty_bot[i];
 #endif
     }
 }

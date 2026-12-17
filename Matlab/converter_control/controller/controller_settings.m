@@ -34,6 +34,9 @@ function ctrl = controller_settings(p, options)
 %   iterations); the continuous law inverts the model at the sample and the plant then gave only
 %   about half the commanded change over each 1 ms hold (findings.md). The load current of the
 %   prediction comes from the load identification, so this mode switches LoadID on.
+%   Mode="ModelFreeDiscrete" (simulation only, 2026-12-16): the model-free law with the change of the load-side
+%   voltage from the last hold to the next (its measured slope, and the new duty's effect through C) taken into
+%   account; needs L and C, no load identification (control_task mf_discrete_duty). ModelFreeF "Constant" only.
 %
 %   Model parameters of the laws and of the estimators: nominal values of p (p.L,
 %   p.R_L, p.VD; C: the load-side capacitance). Observer and identification settings:
@@ -93,7 +96,7 @@ function ctrl = controller_settings(p, options)
 
     arguments
         p (1,1) struct
-        options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"])} = "Open"
+        options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree", "ModelFreeDiscrete"])} = "Open"
         options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear", "Model"])} = "Constant"
         options.ModelFreeAlpha (1,1) string {mustBeMember(options.ModelFreeAlpha, ["Measured", "Fixed"])} = "Measured"
         options.ModelFreeVHV (1,1) double = NaN
@@ -123,7 +126,7 @@ function ctrl = controller_settings(p, options)
     end
 
     modes = dictionary("Open", 0, "PI", 1, "FeedbackLinearization", 2, "FeedbackLinearizationDiscrete", 2, ...
-                       "ModelFree", 3);   % firmware control_mode_t (3: simulation only)
+                       "ModelFree", 3, "ModelFreeDiscrete", 3);   % firmware control_mode_t (3: simulation only)
     ctrl.name = char(options.Mode);   % char: the struct is a parameter of a MATLAB Function block
     ctrl.mode = modes(options.Mode);
     ctrl.code = 0;   % 0: control_task.m, 1: the firmware's C code (simulate_converter ControllerCode="Firmware")
@@ -134,7 +137,7 @@ function ctrl = controller_settings(p, options)
     ctrl.IL_ref_profile = profile_steps(p, NaN, options.t_ref, options.IL_ref(:));   % v(1) = IL_ref0
     ctrl.open_start = double(options.OpenLoopStart);   % 1: open loop (duty d_cmd) until t_ref(1)
     ctrl.ref_beta = 0;             % reference prefilter pole (RefPrefilter; 0: none)
-    ctrl.discrete_inv = options.Mode == "FeedbackLinearizationDiscrete";   % FBLIN inverted over the hold
+    ctrl.discrete_inv = endsWith(options.Mode, "Discrete");   % FBLIN / model-free inverted over the hold
     if options.RefPrefilter
         assert(options.Kp_i > 0 && options.Ki_i > 0, "controller_settings: RefPrefilter needs Kp_i, Ki_i > 0.");
         ctrl.ref_beta = exp(-options.Ki_i/options.Kp_i*p.T_ctrl);
@@ -198,7 +201,9 @@ function ctrl = controller_settings(p, options)
     % constant) or 2 (F linear, evaluated at the middle of the next hold); alpha NaN: measured
     ctrl.mf_blk_c_der = zeros(p.n_phases, ctrl.adc_block);
     ctrl.mf_f_model = options.ModelFreeF == "Model";   % F of the averaged model (diagnostic, 2026-12-09)
-    if options.Mode == "ModelFree"
+    if ctrl.mode == 3
+        assert(~ctrl.discrete_inv || options.ModelFreeF == "Constant", ...
+               "controller_settings: ""ModelFreeDiscrete"" predicts the next hold itself: ModelFreeF ""Constant"".");
         assert(ctrl.adc_block > 2, "controller_settings: Mode ""ModelFree"" needs the DMA sampling (p.adc_mode = ""DMA"").");
         M = ctrl.adc_block;  T_dma = 1/p.f_dma;  n_ch = p.n_phases + 2;
         lin = options.ModelFreeF == "Linear";
@@ -294,7 +299,7 @@ function ctrl = controller_settings(p, options)
     ctrl.plant_max = [1.0, 2.0];
 
     % Load identification [G, IDC] (observer.c, calibration.h)
-    ctrl.load_id = options.LoadID || ctrl.discrete_inv;   % the discrete inversion predicts with the load model
+    ctrl.load_id = options.LoadID || (ctrl.discrete_inv && ctrl.mode == 2);   % the FL's discrete inversion predicts with the load model
     ctrl.load_alpha = [0.1, 10.0]*p.T_ctrl;   % observer.c (recalibrated 2026-12-01, were [1, 100])
     ctrl.load_beta1 = 0.94;
     ctrl.load_beta2 = 0.99;

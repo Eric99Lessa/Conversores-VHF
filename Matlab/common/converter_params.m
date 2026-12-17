@@ -282,7 +282,7 @@ function p = converter_params(converter, options)
             % Each turn-on comes t_dead after its PWM edge; with the source on LV the phase
             % current is positive (LV -> switch node) at both dead intervals, so the high diode
             % conducts in both: the low state starts t_dead late and ends on time. The
-            % controller's compensation (d_top - sign(IL)*t_dead/T, switching plants) restores the
+            % controller's compensation (d_bot + sign(IL)*t_dead/T, switching plants) restores the
             % width by moving the falling edge, so the switching model's low pulse is the
             % commanded one t_dead later. With the source on HV the current is negative at both
             % dead intervals (low diode): the low state ends t_dead late and the compensation

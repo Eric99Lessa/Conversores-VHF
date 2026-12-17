@@ -13,9 +13,12 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
 
 1. `openProject("Matlab/Conversores.prj")` first. New model files go in with the project API
    (`addFile`), then `runChecks(currentProject)`; add them to the table in `Matlab/README.md`
-   (and `plant_models/docs/gssam.html` if they belong to the GSSAM).
-2. Subsystem files: `half_bridge_3ph`, `sensor_noise`, `PWM_Shifter` (Subsystem References used by
-   `interleaved_3ph_converter`). The legacy models (`boost_control`, ...) were deleted on 2026-11-30.
+   (and `plant_models/docs/gssam.html` if they belong to the GSSAM), a row in `Matlab/simulink_audit/model_notes.csv`
+   (what it is for), and its new prints to the project (`export_model_prints`, then `addFile` / `removeFile` on the PNGs).
+   A model's run variables are set by the script that runs it (`setVariable`), never typed into its dialogs: e.g.
+   `rectifier_test`'s DC voltage `V_src0`, set by `rectifier_average_model.m` (user, 2026-12-17).
+2. Subsystem files: `half_bridge_3ph`, `half_bridge_3ph_sps`, `sensor_noise`, `PWM_Shifter`, `side_circuit`, `source_bus`
+   (Subsystem References used by `interleaved_3ph_converter`). The legacy models (`boost_control`, ...) were deleted on 2026-11-30.
 3. **Memory (this PC has 7.6 GB RAM + 2 GB swap; MATLAB crashes when it runs out):**
    - Save after each structural edit.
    - **Only one model open at a time** unless the task needs two (e.g. a top model and the
@@ -24,7 +27,7 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
      discard the user's unsaved changes).
    - Prefer `load_system` over `open_system` (no editor window) when only reading or auditing a
      model; open the editor only for the model being edited.
-   - Don't open subsystem-reference files (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`) on
+   - Don't open subsystem-reference files (`half_bridge_3ph`, `sensor_noise`, `PWM_Shifter`, `source_bus`) on
      their own unless editing them.
    - Keep check simulations short (`p.t_end = 5e-3`); restart MATLAB (`exit`; the MCP server
      starts a new session) before long runs or once it has grown past ~4 GB.
@@ -44,15 +47,28 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
    `report.md` / `findings.csv` for every model; `open` findings are problems. Exceptions go in
    `accepted_findings.csv` with a reason, only with the user's agreement. Commit the regenerated
    report with the model change.
-6. Behaviour-neutral edits: simulate a short run (`p.t_end = 5e-3`) of Boost and Buck before and
-   after (each plant touched: `simulate_converter(p, Plant=...)`) and compare
-   `res.IL`, `res.V_LV`, `res.V_HV`: they must be identical.
+6. Prints: after changing a model in `Matlab/simulink/`, regenerate its prints (`export_model_prints("<model>")`,
+   `Matlab/simulink/prints/`; for the `generation_system` models, `print`) and **always open and check them**, every changed
+   one (general skill, *Always check the prints*); commit them with the model. The project page shows the top-level one.
+7. Checks that an edit changed nothing, by kind of edit (user, 2026-12-16):
+   - **Layout only** (positions, sizes, line routes, names shown or hidden): compare every block's connections
+     (`PortConnectivity`) and dialog parameters before and after, plus one short PWL run (Boost, `p.t_end = 5e-3`).
+     No runs on the other plants, and no loop check: `run_model_audit(LoopConfigs=false)`.
+   - **A block, parameter or connection changed**, result meant to stay the same: short runs of Boost and Buck before and
+     after on each plant touched (`simulate_converter(p, Plant=...)`); `res.IL`, `res.V_LV`, `res.V_HV` must be identical.
+     Then the full `run_model_audit`, with the loop check.
+   - **A structural move** (general skill, *Check*): `simulate_converter` names blocks by path in two places: `SideSolver="Fixed"`
+     (`setBlockParameter` on `Plant/<PWL|Triangle>/Source bus/Source/Circuits/Solver ...`) and the source operating point
+     (`source_op_roots`: `SourceOperatingPoint=true`, `p.src_op`). Run those three on PWL besides Boost / Buck. A variant
+     block inside a referenced file adds its own level to the path (`Source bus/Source/Circuits`), and `setBlockParameter`
+     reaches a block inside a Subsystem Reference instance (checked 2026-12-16: PWL `SideSolver="Fixed"` identical).
+     Example: the `Plant / Sampled` split (2026-12-16), baseline from the old model shadowed on the path (`findings.md`).
 
 ## Signal path and layout
 
 - Top level of `interleaved_3ph_converter`: duty / current reference → **Controller** (inputs
   `d_cmd`, `IL_ref`, `adc`: the feedback enters the lowest port) → **Plant** (central, largest;
-  Variant Subsystem on `plant`, `duty` bus in, `meas` bus out) → **Logging**. Sensors
+  Variant Subsystem on `plant`, `duty` bus in, `meas` bus out) → **Logging** (same top and height as the Plant: `meas` straight, `adc` from below). Sensors
   (`sensor_noise`, flipped) feed back below, right to left, into the Controller as the `adc` bus,
   from the Plant's second output `meas_sensor` (= `meas` in the switching plants; `meas` of the
   averaged outputs `y_dc` in the GSSAM plants).
@@ -65,15 +81,15 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   (variant: ode45 / Exact step / DCM step) → GSSAM outputs (logs `y`, `y_dc`, `y_win`; outputs `y`, `y_dc`) →
   GSSAM meas (two identical rows: `meas` from `y`, `meas_sensor` from `y_dc`).
   Each logger that needs the time window has its own Clock + In log window beside it.
-- PWL and Triangle plants (one variant, `Plant / Sampled`, on `plant == "PWL" || plant == "Triangle"`): `duty` → Select duty
-  (`D_bot`, `D_top`) → `Converter` (Variant Subsystem on `plant`: `PWL converter`, MATLAB Function, `plant_models/pwl_step`;
-  `Triangle converter`, MATLAB Function, `plant_models/tri_step`, parameter `tri_p`; same ports)
-  (each steps from one sample to the next, every `T_sensor`) → `meas` Bus Creator → `meas` and `meas_sensor`. Source
-  bus (a copy of the GSSAM's Inputs u, variant `gssam_inputs`: constant, or the side circuit driven by
+- PWL and Triangle plants (`Plant / PWL`, `Plant / Triangle`: same layout, one MATLAB Function each: `PWL converter`,
+  `plant_models/pwl_step`; `Triangle converter`, `plant_models/tri_step`, parameter `tri_p`): `duty` → Select duty (`D_bot`,
+  `D_top`) → the converter block (steps from one sample to the next, every `T_sensor`) → `meas` Bus Creator → `meas` and
+  `meas_sensor`. Source bus (the shared file `source_bus.slx`; its variant block `Source`, on `gssam_inputs`:
+  `DC source (no circuit)` ("Constant": DC source with a resistor load or LoadCurrent), or `Circuits`, the side circuit driven by
   the converter's `V_load`, `I_into_src`) → `u of the last sample` (Unit Delay T_sensor: the plant moves from
   t - T_sensor to t with that sample's inputs; it breaks the loop through the Simscape network) →
-  `Converter`. Layout: the feedback runs below, right to left (Source bus and Unit Delay face left); the Source bus's inports
-  are numbered I_into_src 1, V_load 2 (its variant choices match them by name), so the Converter's outputs 6 / 7 reach it
+  the converter block. Layout: the feedback runs below, right to left (Source bus and Unit Delay face left); the Source bus's inports
+  are numbered I_into_src 1, V_load 2 (its variant choices match them by name), so the converter block's outputs 6 / 7 reach it
   without crossing. Its u = [V_src; VD; I_load]: V_src always, I_load only with a ZIP load or LoadCurrent
   (`pwl_p.current_load` / `tri_p.current_load`, resistor removed). A field of a parameter struct changed inside the block makes its sizes variable for
   code generation: carry run-time values in the persistent state (`s.V_src`) instead. Its parameter
@@ -81,6 +97,9 @@ specific to this project. The reference model is `Matlab/simulink/interleaved_3p
   Simulink parameter). Both DCM blocks run their code compiled (code-generation compatible, no
   `coder.extrinsic`): keep the `plant_models/` runtime code (`pwl_*`, `gssam_dcm_step`, `dcm_*`, `tri_*`) fixed-size and string-free, and keep large state persistent
   inside the called function (passing it in and out every sample copies it).
+- `Plant` choices: one column of equal blocks, Simscape, SPS, PWL, Triangle, GSSAM (switching, then averaged models; user, 2026-12-16). A new
+  plant goes in that column (general skill, *Variant Subsystems*), as does a new choice of State update, MCPWM,
+  Source (`source_bus`) or Inputs u. The MCPWM exists three times (Simscape; SPS turn-on and turn-off): same layout in all.
 - LV side / HV side subsystems (source or load) sit left of the power stage, each level with the
   physical port it connects to; the Solver Configuration beside the LV connection.
 - Utilities above the main path, each right above the block it feeds (Clock and `t_end` next to

@@ -9,7 +9,7 @@ the MATLAB / Simulink models, the plant-model and control studies, and the firmw
 | `Matlab/` | Simulink test model, plant models, control laws, observers ([`Matlab/README.md`](Matlab/README.md)) |
 | `Firmware/` | ESP32 firmware (ESP-IDF 4.4); its control core also runs in the simulation as a MEX |
 | `docs/` | Project page and the study pages (HTML, EN / PT-BR: open them in a browser from a local clone) |
-| `task_plan.md`, `findings.md`, `progress.md` | Open work, evidence, done log |
+| `task_plan.md`, `task_plan_completed.md`, `findings.md`, `progress.md` | Open work, finished items, evidence, done log |
 
 ## Main results so far
 

@@ -170,7 +170,7 @@ def derived(values, info):
     ticks = info['period_ticks']
     d_hi = int(info['duty_max'] * ticks) / ticks  # mcpwm_set_duty truncates
     d_lo = int(info['duty_min'] * ticks) / ticks
-    side = 'd_bot_' if pwm_mode == 0 else 'd_top_'  # Boost: low IGBT; Buck, complementary: high IGBT
+    side = 'd_top_' if pwm_mode == 1 else 'd_bot_'  # Buck: high IGBT; Boost, complementary: low IGBT (until 2026-12-16 d_top)
     eps = 0.5 / ticks
     d = [values[side + p] for p in 'UVW' if side + p in values]
     clamped = int(any(x >= d_hi - eps or x <= d_lo + eps for x in d))

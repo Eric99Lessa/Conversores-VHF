@@ -1,5 +1,5 @@
 function [s, Y] = pwl_step(s, t, D_bot, D_top, pwl_p)
-%PWL_STEP The PWL plant (block Plant / Sampled / Converter / PWL converter) over one step h = T/3 from the sample t.
+%PWL_STEP The PWL plant (block Plant / PWL / PWL converter) over one step h = T/3 from the sample t.
 %   [s, Y] = PWL_STEP(s, t, D_bot, D_top, pwl_p) moves the state s (pwl_state) exactly to the
 %   samples t, t + T_sensor, ..., t + (ns - 1)T_sensor (ns = pwl_p.ns samples per step) and returns
 %   the meas bus of half_bridge_3ph there, [IL; V_LV; V_HV; I_LV; I_HV] (columns). Every step one

@@ -593,10 +593,10 @@
     \(x^+ = \Phi x + G u\) (uma exponencial de matriz, depois um produto matriz-vetor por amostra). As plantas GSSAM e GSSAM_expint seguem sem tempo morto: os seus instantes \(T/3\) são os únicos eventos de chaveamento
     e de razão cíclica. As duas aceitam todo circuito de fonte e de carga do projeto (gerador, variac, carga ZIP) e a corrente de carga
     medida, pelos circuitos laterais do GSSAM (<a href="#pwl-sources">resultados</a>).</p>
-  <p lang="en">Since 2026-12-14 the PWL block sits in the variant <code>Plant / Sampled / Converter</code>, beside the averaged
-    <a href="triangle.html">Triangle model</a> (<code>Plant="Triangle"</code>), which shares its source bus.</p>
-  <p lang="pt-BR">Desde 14/12/2026 o bloco PWL fica na variante <code>Plant / Sampled / Converter</code>, ao lado do
-    <a href="triangle.html">modelo triangular</a> médio (<code>Plant="Triangle"</code>), que divide o seu barramento da fonte.</p>
+  <p lang="en">Since 2026-12-16 the PWL is its own choice of the <code>Plant</code> variant, <code>Plant / PWL</code>, beside the averaged
+    <a href="triangle.html">Triangle model</a> (<code>Plant / Triangle</code>); both use the same source bus file, <code>source_bus.slx</code>.</p>
+  <p lang="pt-BR">Desde 16/12/2026 o PWL é uma opção própria da variante <code>Plant</code>, <code>Plant / PWL</code>, ao lado do
+    <a href="triangle.html">modelo triangular</a> médio (<code>Plant / Triangle</code>); os dois usam o mesmo arquivo do barramento da fonte, <code>source_bus.slx</code>.</p>
 </section>
 
 <section id="order">
@@ -1155,7 +1155,7 @@
     converter draws. A ZIP load is not a resistor either. Both DCM plants keep their own step and get these from the GSSAM's side circuits, driven
     by their own samples every \(T/30\): \(V_{src}\) and the ZIP load's current are the circuits' averages over each step, held
     as constants over the next one: GSSAM_DCM over its step \(h = T/3\) (one step behind, the rule the GSSAM uses; Inputs u / Circuits), PWL and
-    Triangle over each sample \(T/30\) (Plant / Sampled / Source bus / Circuits; since 2026-12-15, #49: with \(T/3\) they lagged the variac's
+    Triangle over each sample \(T/30\) (Source bus, <code>source_bus.slx</code>; since 2026-12-15, #49: with \(T/3\) they lagged the variac's
     360 Hz ripple by 19 µs, 0.40 A RMS at duty 0.7, now 0.05 A). The results below include it. With a ZIP load or a measured load current (<code>LoadCurrent</code>) the resistor leaves the model and the current is drawn
     from the load-side bus; with a resistor load the PWL keeps its exact resistor. The side circuits run in Simscape with ode23t (RelTol
     <code>p.rel_tol</code>, MaxStep \(T/30\)). Test (<code>run_plant_study(Name="sources", Cases="source")</code>, the group "source" of <code>model_cases</code>): open loop, 5 Ω (the ZIP load's power at the start), source at
@@ -1166,7 +1166,7 @@
     que o conversor puxa. Uma carga ZIP também não é um resistor. As duas plantas DCM mantêm o seu próprio passo e recebem essas grandezas dos
     circuitos laterais do GSSAM, acionados pelas suas próprias amostras a cada \(T/30\): \(V_{src}\) e a corrente da carga ZIP são as médias
     dos circuitos em cada passo, mantidas constantes no seguinte: o GSSAM_DCM no seu passo \(h = T/3\) (um passo atrasadas, a regra que o GSSAM
-    usa; Inputs u / Circuits), PWL e Triangular em cada amostra \(T/30\) (Plant / Sampled / Source bus / Circuits; desde 15/12/2026, #49: com
+    usa; Inputs u / Circuits), PWL e Triangular em cada amostra \(T/30\) (Source bus, <code>source_bus.slx</code>; desde 15/12/2026, #49: com
     \(T/3\) elas atrasavam a ondulação de 360 Hz do variac em 19 µs, 0,40 A RMS com razão 0,7, agora 0,05 A). Os resultados abaixo já a incluem. Com uma carga ZIP ou uma corrente de carga medida (<code>LoadCurrent</code>) o
     resistor sai do modelo e a corrente é puxada do barramento do lado da carga; com uma carga resistiva o PWL mantém o seu resistor exato. Os
     circuitos laterais rodam no Simscape com ode23t (RelTol <code>p.rel_tol</code>, MaxStep \(T/30\)). Teste (<code>run_plant_study(Name="sources", Cases="source")</code>, o grupo "source" do <code>model_cases</code>):

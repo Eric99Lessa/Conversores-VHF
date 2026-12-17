@@ -9,7 +9,7 @@ derived flags).
 
 ## Telemetry
 
-One binary frame per control period (1 kHz), forwarded unchanged by the communication ESP32 (task_plan.md Phase 13):
+One binary frame per control period (1 kHz), forwarded unchanged by the communication ESP32 (task_plan_completed.md Phase 13):
 
 `magic 0xCAFE | seq | mask | groups of the mask | CRC16`, every value an integer times a scale (`int16` mostly).
 
@@ -61,8 +61,9 @@ recording. Files are CSV (`#` lines are comments), read from the path given or f
 - `t` [s] from the start of the profile; each value is held until the next point.
 - Points must be at least 5 ms apart: the communication ESP32 forwards one command per SPI exchange, one exchange per
   control period (1 ms); `D <u> <v> <w>` takes three exchanges (the phases change 1 ms apart).
-- `d` is a fraction in the convention of the firmware's `D` command: the switched IGBT in Boost and Buck, the high
-  IGBT (`d_top`) in complementary mode, i.e. `1 - p.d0` of a Bidirectional simulation.
+- `d` is a fraction in the convention of the firmware's `D` command: the low IGBT (`d_bot`) in Boost and
+  complementary mode, the high IGBT in Buck, as the simulation's `p.d0`. Until 2026-12-16 it was `d_top` in complementary
+  mode: `d_cmd_*` of older complementary recordings, and profiles written for them, are `1 - d`.
 - Every command sent (typed or from a profile) goes to `Tests/<name>_commands.csv` on the PC clock (`t_rel_s`), to
   align the profile with the data.
 

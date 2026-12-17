@@ -23,8 +23,9 @@ Checks every Simulink model of the project against the diagram rules of the
    - **legacy**: model in `simulink/legacy/`, not maintained: don't fix.
    - **unchecked**: the algebraic-loop check could not run (subsystem file: checked through its
      parent; top model without run variables: see its notes).
-3. The audit only sees mechanical rules. Also render each changed diagram and look at it (layout,
-   detours, labels; crossings are the `crossing` rule, slanted lines the `diagonal` rule), and compare a short simulation before and after any behaviour-neutral edit;
+3. The audit only sees mechanical rules. Always regenerate the prints (`simulink/prints/export_model_prints`) and look at each
+   changed one (names, labels, detours; the layout rules are `crossing`, `diagonal`, `through-block`, `misaligned`,
+   `variant-layout`, `text-overlap`), and check that the edit changed nothing else (layout only: connections and parameters, one short PWL run);
    see the `simulink-diagram-design` and `conversores-simulink` skills.
 4. Rerun `run_model_audit` after fixing, and commit `report.md` / `findings.csv` with the model
    changes so the next diff shows what changed.

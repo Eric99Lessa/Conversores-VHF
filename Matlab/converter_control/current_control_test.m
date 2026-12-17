@@ -86,7 +86,8 @@ for a = adc_modes
             struct('law', "FeedbackLinearizationDiscrete", 'name', "FL discrete", 'method', "FL", 'adc', a, 'opts', {{}})]; %#ok<AGROW>
     if a == "DMA"                               % the model-free law needs the DMA
         defs = [defs, struct('law', "ModelFree", 'name', "MF, F constant", 'method', "MF", 'adc', a, 'opts', {{}}), ...
-                struct('law', "ModelFree", 'name', "MF, F linear", 'method', "MF", 'adc', a, 'opts', {{"ModelFreeF", "Linear"}})]; %#ok<AGROW>
+                struct('law', "ModelFree", 'name', "MF, F linear", 'method', "MF", 'adc', a, 'opts', {{"ModelFreeF", "Linear"}}), ...
+                struct('law', "ModelFreeDiscrete", 'name', "MF discrete", 'method', "MF", 'adc', a, 'opts', {{}})]; %#ok<AGROW>
     end
 end
 for k = 1:numel(defs)
@@ -105,7 +106,7 @@ if no_prefilter                                 % each FL / MF run again without
 end
 [O, J] = ndgrid(1:height(observers), 1:numel(defs));   % every run with every observer (the
 O = O(:).';  J = J(:).';                                 % model-free law: alpha only from it)
-keep = [defs(J).law] ~= "ModelFree" | O == 1;            % model-free once (the first observer)
+keep = ~startsWith([defs(J).law], "ModelFree") | O == 1;            % model-free once (the first observer)
 O = O(keep);  J = J(keep);
 D = defs(J);
 labels = [D.name] + " (" + replace([D.adc], "Burst", "burst") + ")";

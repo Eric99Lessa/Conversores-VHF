@@ -1,5 +1,5 @@
 function [s, Y] = tri_step(s, t, D_bot, D_top, V_src, I_load, tp)
-%TRI_STEP The Triangle plant (block Plant / Sampled / Converter / Triangle converter) at the sample t.
+%TRI_STEP The Triangle plant (block Plant / Triangle / Triangle converter) at the sample t.
 %   [s, Y] = TRI_STEP(s, t, D_bot, D_top, V_src, I_load, tp) moves the state s exactly from the last
 %   sample to t (averaged model tri_matrices, with V_src and I_load, the inputs over that interval), latches the
 %   duty of the phase whose turn it is (one every h = T/n, at t = 0, h, 2h, ...: the GSSAM_expint

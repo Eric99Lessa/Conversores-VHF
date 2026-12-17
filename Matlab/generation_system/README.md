@@ -4,7 +4,7 @@
 |---|---|
 | `ice/` | Engine model: `CalcICE` (torque/power vs rpm and throttle), efficiency maps (`Efficiency*`, `Valida*`), `ComportamentoDinamicoMotor`; `data/` (`Dados_MCI.mat`, `Eff_Data.mat`), `figures/`. |
 | `scripts/` | `rectifier_average_model.m` (average model of the AC source + diode rectifier + bus capacitor against the switching circuit, see below), `script_motor_gerador_tensao.m` (engine + generator sweep), `dados_conversor.m` (generator / rectifier / converter values, to move to `../components/`). |
-| `models/` | `rectifier_test.slx` (the converter's source circuits, `simulink/side_circuit.slx`, on the bus capacitor with a current-source load profile; no converter), `simulacao_gerador.slx` (engine + generator simulation). |
+| `models/` | `rectifier_test.slx` (the converter's source circuits, `simulink/side_circuit.slx`, on the bus capacitor with a current-source load profile; no converter; its variables, the DC voltage `V_src0` included, set by `scripts/rectifier_average_model.m`), `simulacao_gerador.slx` (engine + generator simulation). |
 | `docs/` | Page `index.html` (rectified AC sources: average models vs switching circuit), linked from `docs/index.html`. |
 | `results/` | Outputs of `rectifier_average_model` (`rectifier_<stamp>/`: figures, `metrics.csv`; not tracked). |
 

@@ -3,7 +3,7 @@
 Simulation values that are guesses, datasheet fits or defaults, and what to measure on the bench to
 replace them. When one is measured: put the value where the "Where" column says, note the date and
 the method here (move the row to *Done*), and rerun the studies it affects. Related backlog items:
-`task_plan.md` Phase 4 (#8, #9, #10, #24) and `findings.md` → *Placeholder parameters*.
+`task_plan.md` Phase D (#8b, #9, #88) and `findings.md` → *Placeholder parameters*.
 
 ## Pending
 

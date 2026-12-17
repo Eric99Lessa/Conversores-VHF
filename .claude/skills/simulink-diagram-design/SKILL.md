@@ -25,15 +25,22 @@ fixing it is the task.
    **Validate first, prettify after.** While a new block structure or method is still being
    validated (does it work, is it accurate, is it fast enough), build it functional only: no time
    on layout, crossings, label placement or descriptions. Make it pretty (layout, no crossings,
-   names, descriptions, the audit's style rules) only once it is accepted, and before committing.
+   names, descriptions, the audit's style rules) only once it is accepted, and before committing:
+   this step is part of the task, not optional, also for a variant choice added to an existing diagram.
 4. Check:
    - `audit_simulink_model(model)` (`scripts/`, add the folder to the path) on the model and on
      every subsystem file you changed;
    - the `model_check` tool (physical ports, unconnected Simscape lines);
    - the algebraic-loop rule with the run's variables: `audit_simulink_model(model,
      SimulationInput=simIn)`, once per configuration you touched (variants, open / closed loop);
-   - a short simulation. For an edit meant to change nothing in behaviour (renames, layout),
-     simulate before and after and compare the logged signals: they must be identical.
+   - a check that fits the edit. Layout only: every connection and block parameter identical before and after, plus one
+     short run of the fastest configuration; no loop check. A block, parameter or connection changed: short runs of
+     each configuration touched (identical logged signals if the behaviour should not change).
+     A structural move (blocks into another subsystem, a new variant level, a unit moved into its own file): every script
+     line that names a block by path breaks (`setBlockParameter`, operating-point block lists, `get_param`): grep the scripts
+     for the old path and fix them before the runs; run each option that uses such a path, not only the default run. For
+     the baseline, run the old model under the same name: a copy of it (from git) in a folder put first on the path shadows
+     the new one; check `get_param(model, 'FileName')`, then remove the folder from the path.
    Fix new findings; report pre-existing ones instead of fixing them unasked.
 
 ## 1. Layout and signal flow
@@ -50,7 +57,8 @@ fixing it is the task.
   constant, mode parameter or helper subsystem sits right next to (above, or below for
   parameters) the block that consumes it, not gathered in a far corner, so its line is short and
   straight. When one utility feeds several blocks, place it near the first consumer and branch.
-- **Outputs / logging at the right end**, below the main path.
+- **Outputs / logging at the right end**, level with the block whose outputs they take: same top and height, so the
+  inputs face those outputs and the lines are straight; signals from elsewhere (feedback) come in from below.
 - **Inside a subsystem**: inports on the left, outports on the right, both in port-number order
   top to bottom; a Bus Selector right after its inport, a Bus Creator right before its outport;
   constants and mode parameters below the computation; several sinks stacked at the right edge.
@@ -60,11 +68,40 @@ fixing it is the task.
 - **Lines don't cross.** Order ports, stack parallel paths and place blocks so no two lines
   cross. If a crossing can't be avoided by rearranging, carry the signal in the bus already going
   there, or (inside one subsystem) a local Goto/From, rather than leaving the crossing.
+- **Connected ports at the same height.** The output port of a block and the input port it feeds have
+  the same y, so the line between neighbours is one straight segment: no small steps (5-40 px). Align by
+  *port* position, not by block edge or centre (`PortHandles` -> `Position`): move or resize the smaller block,
+  or give both blocks the same port spacing (a block with N ports on a side, height H, has them H/N apart).
+  Where one block cannot line up with all its neighbours, the main signal path gets the straight line. Only
+  these may step: the branches of a line that feeds several blocks, feedback, lines that change row, and ports on
+  the top or bottom of a block. Physical (Simscape) lines follow the same rule.
 - Lines straight where possible, few bends, at most two branches per branch point, never through
   a block or a label [db_0032]. No overlapping blocks; leave room for names below blocks.
+- **Parallel channels (one block per signal between two multi-port blocks, e.g. one ADC per measurement) are straight, level
+  lines**: choose the port pitch from the channel blocks (block height + name + gap, about 60 px) and make the blocks and bars
+  at both ends N x pitch tall. Never fan the lines out to blocks at other heights.
+- **No text over text.** The name Simulink draws inside a block (a referenced file's name ~16 px below its top, the active
+  choice of a variant ~10 px, a MATLAB Function's name ~16 px below the centre) must clear the port labels: make the block
+  taller or wider. Values fit inside their block; block names keep at least 4 px from the neighbouring blocks and names
+  (a name just touching a Goto tag reads as one word with it).
 - Blocks big enough to read the icon and port labels [jm_0002]; blocks with the same role the
   same size (e.g. identical channels or phases), and repeated structures laid out identically.
 - Nothing unconnected: no dangling lines or stray blocks; terminate unused outputs [db_0081].
+
+### Variant Subsystems
+
+Nothing is wired inside a Variant Subsystem, so position is the only thing that shows which blocks are its choices.
+
+- **All choices in one column**, between the inports (left) and the outports (right): same left edge, **same size**,
+  even vertical gaps (room for the name). Nothing else in that column, and never a choice beside it, in the
+  outports' column, or over the "Add Subsystem..." annotation.
+- Big enough to read the port labels and the name (at least 100 x 50 px; a block pasted or added by script arrives
+  as about 50 x 50: resize it).
+- Inports and outports in port-number order, top to bottom, centred on the column.
+- **Adding a choice is a layout change of the whole diagram**: put it at the next place in the column, with the
+  size of the others, and move the ports to the new centre. Don't drop it in the nearest free space.
+- The choice's name says which selector values activate it. If one choice serves several values (a nested
+  variant), its Description lists them.
 
 ## 2. Naming
 
@@ -165,9 +202,17 @@ fixing it is the task.
   the line's `Points`.
 - Saving a top model whose subsystem references are dirty needs
   `save_system(model, 'SaveDirtyReferencedModels', 'on')`.
-- After any edit, render the diagram (`print('-s<model>', '-dpng', ...)`) and look at it: the
-  audit finds crossing and overlapping lines (`crossing`) and diagonal segments (`diagonal`), but not detours, odd routes or labels
-  hidden under lines.
+- A block added by a script gets a default size and the position the script gave: before saving, print the
+  `Position` of every block at that level and compare the new one with its siblings.
+- **Always check the prints.** After any edit, render every diagram you touched (`print('-s<model>', '-dpng', ...)`, or the
+  project's print script) and open each image: an edit is not finished until its print has been looked at, also when the audit is
+  clean. Moving a block reroutes its lines, so look at the whole diagram, not only the block moved. The audit finds crossing
+  lines (`crossing`), diagonal segments (`diagonal`), lines through blocks (`through-block`), ports not level (`misaligned`),
+  untidy variants (`variant-layout`) and text over text or over a block (`text-overlap`, sizes estimated). Only the print shows: names or labels clipped, hidden or on top of a line; detours;
+  branch dots in odd places; repeated structures (phases, channels) drawn differently; blocks too close together.
+- Simscape ports have their final position only once the diagram has been drawn: print it before reading port positions, and
+  connect them by port handle (`add_line(sys, h1, h2, 'autorouting', 'on')`), not by coordinates. After redrawing lines, compare
+  every block's `PortConnectivity` with the one before the edit.
 - On a machine with little RAM, keep as few models loaded as possible: work on one model at a
   time, `close_system` the others (after saving), and load a referenced file only when it is the
   one being edited. A project skill may make this stricter.
@@ -175,10 +220,12 @@ fixing it is the task.
 ## Finish checklist
 
 - [ ] Main path in one row left→right, feedback below right→left, utilities above, outputs right.
+- [ ] Connected ports at the same height (no small steps on the main path).
+- [ ] Variant choices: one column, one size, even gaps; ports outside it, in port order.
 - [ ] No crossing or diagonal lines; auxiliary blocks next to the block that uses them.
 - [ ] No default names, overlaps or unconnected ports (`audit_simulink_model`, `model_check`).
 - [ ] Bus boundaries labelled; names consistent with the scripts.
 - [ ] No algebraic loops in any configuration touched.
 - [ ] No new literals or expressions in block dialogs.
 - [ ] Descriptions on new models and subsystems.
-- [ ] Rendered and looked at; saved; simulates (identical results for behaviour-neutral edits).
+- [ ] Every print of the diagrams touched opened and looked at (not only the audit); saved; checked as the edit needs (workflow, step 4).

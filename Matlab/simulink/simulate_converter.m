@@ -139,7 +139,7 @@ function res = simulate_converter(p, options)
 %     at the GSSAM's V_load(t) (ripple included) and gives I_load (the resistor leaves A(d)); both
 %     enter the GSSAM as their averages over each GSSAM step (GSSAM_DCM: over each sample T_sensor,
 %     as PWL below; until 2026-12-15 over T/3, #76). The GSSAM keeps its own step.
-%     The PWL and Triangle plants connect the same source side (Plant / Sampled / Source bus / Circuits), driven by
+%     The PWL and Triangle plants connect the same source side (Source bus, the shared file source_bus.slx), driven by
 %     its samples every T_sensor; its V_src is that circuit's average over the last sample T_sensor,
 %     held over the next one (one sample behind; until 2026-12-15 over h = T/3, one step behind: 19 us late,
 %     0.4 A RMS with the variac, #49); its resistor load stays in the PWL (Triangle) model; a ZIP load is its I_load the same way.
@@ -261,7 +261,7 @@ function res = simulate_converter(p, options)
     gssam = startsWith(plant, "GSSAM");
     expint = plant == "GSSAM_expint";
     gssam_dcm = plant == "GSSAM_DCM";
-    sampled = ismember(plant, ["PWL", "Triangle"]);   % Plant / Sampled: one block call every T_sensor
+    sampled = ismember(plant, ["PWL", "Triangle"]);   % one block call every T_sensor
     if gssam_dcm && options.DCMPredictor == "edge" && options.Order == 0
         error("simulate_converter:dcm", "The ""edge"" predictor needs the waveform (Order >= 1).");
     end
@@ -412,7 +412,7 @@ function res = simulate_converter(p, options)
         % Side circuits (Inputs u / Circuits): the GSSAM gives them V_load(t) and the current it
         % draws from the source bus (ripple included); they give back the averages over each
         % GSSAM step of the source voltage and the load current. The resistor leaves A(d).
-        % PWL (Plant / Sampled / Source bus / Circuits): the same source side, driven by the PWL
+        % PWL / Triangle (Source bus: source_bus.slx, Circuits): the same source side, driven by the PWL
         % samples; its resistor stays in the PWL model (the load side's I_load is used only with ZIP)
         X0 = reshape(x0, n_basis, p.n_phases + 1);
         I_load0 = X0(1, end)/gssam_p.R_load;
@@ -440,7 +440,7 @@ function res = simulate_converter(p, options)
         simIn = simIn.setVariable("gssam_p", gssam_p);
         simIn = simIn.setVariable("I_load_ts", I_load_ts);
         if circuits
-            circ = "interleaved_3ph_converter/Plant/Sampled/Source bus/Circuits/";
+            circ = "interleaved_3ph_converter/Plant/" + plant + "/Source bus/Source/Circuits/";
             if options.SideSolver == "Fixed"
                 for sc = ["Solver source side", "Solver load side"]
                     simIn = simIn.setBlockParameter(char(circ + sc), 'UseLocalSolver', 'on');
@@ -796,7 +796,7 @@ function [simIn, ctrl] = simulation_input(p, plant, ctrl, x0, n_basis)
 %   [simIn, ctrl] = SIMULATION_INPUT(p, plant, ctrl, x0, n_basis) sets the variables
 %   every plant needs:
 %     plant      "Simscape" | "SPS" | "PWL" | "Triangle" | "GSSAM" | "GSSAM_expint" | "GSSAM_DCM" (the Plant
-%                variant; PWL and Triangle share Plant / Sampled, its Converter variant)
+%                variant; the three GSSAM plants share Plant / GSSAM, its State update variant)
 %     lv_side, hv_side
 %                what each bus is connected to (the LV side / HV side variants of the
 %                switching plants), from p.lv_circuit / p.hv_circuit: "Source" (ideal DC
@@ -1406,7 +1406,7 @@ function roots = source_op_roots(plant, source_side)
     if startsWith(plant, "GSSAM")
         roots = "Plant/GSSAM/Inputs u/Circuits/" + ["Source side", "C_src"];
     elseif ismember(plant, ["PWL", "Triangle"])
-        roots = "Plant/Sampled/Source bus/Circuits/" + ["Source side", "C_src"];
+        roots = "Plant/" + plant + "/Source bus/Source/Circuits/" + ["Source side", "C_src"];
     else
         roots = "Plant/Simscape/" + source_side + " side";
     end

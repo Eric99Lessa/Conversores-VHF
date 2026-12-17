@@ -39,10 +39,10 @@ function [p, V, info] = loaded_start(p, options)
                 q.V_src_start = q.V_src_start + 0.01;
             end
         end
-        in = res.t_dc >= q.t_end - options.Periods*T_ac;
-        V = mean(res.("V_" + src_side + "_avg")(in));
+        W = options.Periods*T_ac;
+        V = period_average(res.t, res.("V_" + src_side), W, res.t(end));   % the switching plants have no res.t_dc
         info.V(end + 1) = V;
-        info.I_L = mean(res.IL_avg(in, :), 'all');
+        info.I_L = mean(period_average(res.t, res.IL, W, res.t(end)));
         q.src_op = res.src_op;   % the next run (and the caller's) starts from this state
         if abs(V - q.V_src_start) < options.Tol
             break                % q.V_src_start: within Tol of the loaded mean, and it simulates

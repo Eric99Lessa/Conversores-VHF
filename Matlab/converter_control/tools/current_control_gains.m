@@ -1,7 +1,7 @@
 function [Kp_i, Ki_i, note] = current_control_gains(law, p, V_HV, design)
 %CURRENT_CONTROL_GAINS Gains Kp_i, Ki_i of a current-control law, in the controller's
 %   convention (Bidirectional PI: low IGBT, measured current direction). law "PI" |
-%   "FeedbackLinearization" | "FeedbackLinearizationDiscrete" | "ModelFree" (the FL's gains), p from converter_params / current_test_point (the converter
+%   "FeedbackLinearization" | "FeedbackLinearizationDiscrete" | "ModelFree" | "ModelFreeDiscrete" (the FL's gains), p from converter_params / current_test_point (the converter
 %   p.converter and, for the frequency response, the side circuits), V_HV the HV voltage,
 %   design the struct of current_control_test (method of the PI "FrequencyResponse" |
 %   "PolePlacement", fc_pi, pi_phase, pi_discrete, ts, zeta, IL_ref). note: text describing
@@ -15,7 +15,7 @@ function [Kp_i, Ki_i, note] = current_control_gains(law, p, V_HV, design)
             case "PI"        % depends on dIL_dot/dd = (V_HV + VD)/L (both sides: V_HV)
                 g = generated_function("PICurrent", "PICurrent_gains", p.converter);
                 gains = g(p.L, p.R_L, p.VD, V_HV, design.ts, design.zeta);
-            case {"FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree"}   % the FL's closed loop
+            case {"FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree", "ModelFreeDiscrete"}   % the FL's closed loop
                 g = generated_function("FeedbackLinearization", "FeedbackLinearization_gains", p.converter);
                 gains = g(design.ts, design.zeta);
         end

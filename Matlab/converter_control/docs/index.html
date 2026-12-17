@@ -93,7 +93,7 @@
         <tr><th><span lang="en">PWM mode</span><span lang="pt-BR">Modo PWM</span></th><th><span lang="en">Gates</span><span lang="pt-BR">Gatilhos</span></th><th><span lang="en">Duty written, \(d\)</span><span lang="pt-BR">Razão escrita, \(d\)</span></th><th><span lang="en">Current in the law, \(i_k\)</span><span lang="pt-BR">Corrente na lei, \(i_k\)</span></th></tr>
         <tr><td>0, boost</td><td><span lang="en">low IGBTs</span><span lang="pt-BR">IGBTs de baixo</span></td><td>\(d = D_{bot}\)</td><td><span lang="en">as measured (LV → switch node)</span><span lang="pt-BR">como medida (LV → nó de chaveamento)</span></td></tr>
         <tr><td>1, buck</td><td><span lang="en">high IGBTs</span><span lang="pt-BR">IGBTs de cima</span></td><td>\(d = D_{top}\)</td><td><span lang="en">switch node → LV (sign flipped)</span><span lang="pt-BR">nó de chaveamento → LV (sinal trocado)</span></td></tr>
-        <tr><td><span lang="en">2, complementary</span><span lang="pt-BR">2, complementar</span></td><td><span lang="en">both, dead time 2 µs</span><span lang="pt-BR">ambos, tempo morto 2 µs</span></td><td>\(d = D_{top}\), \(D_{bot} = 1 - D_{top}\)</td><td><span lang="en">as measured, either sign</span><span lang="pt-BR">como medida, qualquer sinal</span></td></tr>
+        <tr><td><span lang="en">2, complementary</span><span lang="pt-BR">2, complementar</span></td><td><span lang="en">both, dead time 2 µs</span><span lang="pt-BR">ambos, tempo morto 2 µs</span></td><td>\(d = D_{bot}\), \(D_{top} = 1 - D_{bot}\)</td><td><span lang="en">as measured, either sign</span><span lang="pt-BR">como medida, qualquer sinal</span></td></tr>
       </table>
       <p lang="en">Control modes: <code>ctrl.mode</code> 0 open loop, 1 PI, 2 feedback linearization (firmware <code>CTRL_OPEN</code>,
         <code>CTRL_CASCADE</code>, <code>CTRL_FBLIN</code>), 3 model-free (simulation only). The laws can use the raw ADC samples or an
@@ -140,16 +140,16 @@
         <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& d_k\,(V_{HV} - V_I - R_I\, i_k) \\ & - (1 - d_k)\,(V_D + R_{Dd}\, i_k) - R_L\, i_k - V_{LV} \end{aligned} \]</div>
       </div>
       <div class="st">
-        <p lang="en"><b>Complementary</b> (synchronous; \(d\) = high IGBT). The conducting devices follow the power flow, which the
+        <p lang="en"><b>Complementary</b> (synchronous; \(d\) = low IGBT, the high one since 2026-12-16 its complement). The conducting devices follow the power flow, which the
           controller knows (the load side): source on LV, the high diode while on HV and the low IGBT while on 0, as the boost;
           source on HV (\(i &lt; 0\), simulation only), the high IGBT and the low diode. With the source on LV</p>
-        <p lang="pt-BR"><b>Complementar</b> (síncrono; \(d\) = IGBT de cima). Os dispositivos que conduzem seguem o fluxo de potência,
+        <p lang="pt-BR"><b>Complementar</b> (síncrono; \(d\) = IGBT de baixo, o de cima o seu complemento desde 16/12/2026). Os dispositivos que conduzem seguem o fluxo de potência,
           que o controlador conhece (o lado da carga): fonte em LV, o diodo de cima enquanto em HV e o IGBT de baixo enquanto em 0,
           como no boost; fonte em HV (\(i &lt; 0\), só na simulação), o IGBT de cima e o diodo de baixo. Com a fonte em LV</p>
-        <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& V_{LV} - R_L\, i_k - d_k\,(V_{HV} + V_D + R_{Dd}\, i_k) \\ & - (1 - d_k)\,(V_I + R_I\, i_k) \end{aligned} \]</div>
-        <p lang="en">Until 2026-12-15 this mode neglected every drop (\(\bar v_{sw} = d\,V_{HV}\)): at the GSSAM's open-loop steady state
+        <div class="eq">\[ \begin{aligned} L\,\frac{di_k}{dt} = {}& V_{LV} - R_L\, i_k - (1 - d_k)\,(V_{HV} + V_D + R_{Dd}\, i_k) \\ & - d_k\,(V_I + R_I\, i_k) \end{aligned} \]</div>
+        <p lang="en">Until 2026-12-15 this mode neglected every drop (\(\bar v_{sw} = (1 - d)\,V_{HV}\)): at the GSSAM's open-loop steady state
           that model was off by 1.1 V (7–9 % of \(V_{HV}\) in duty), the full one by 0.1 mV.</p>
-        <p lang="pt-BR">Até 15/12/2026 este modo desprezava todas as quedas (\(\bar v_{sw} = d\,V_{HV}\)): no regime de malha aberta do
+        <p lang="pt-BR">Até 15/12/2026 este modo desprezava todas as quedas (\(\bar v_{sw} = (1 - d)\,V_{HV}\)): no regime de malha aberta do
           GSSAM aquele modelo errava 1,1 V (7–9 % de \(V_{HV}\) em razão cíclica), o completo 0,1 mV.</p>
       </div>
     </div>
@@ -162,8 +162,8 @@
           <tr><th></th><th>\(a_k\)</th><th>\(b_k\)</th></tr>
           <tr><td>boost</td><td>\(\big(V_{LV} - (R_L + R_{Dd}) i_k - V_{HV} - V_D\big)/L\)</td><td>\(\Delta_k/L\)</td></tr>
           <tr><td>buck</td><td>\(-\big(V_D + (R_L + R_{Dd}) i_k + V_{LV}\big)/L\)</td><td>\(\Delta_k/L\)</td></tr>
-          <tr><td><span lang="en">compl., source LV</span><span lang="pt-BR">compl., fonte em LV</span></td><td>\(\big(V_{LV} - (R_L + R_I) i_k - V_I\big)/L\)</td><td>\(-\Delta_k/L\)</td></tr>
-          <tr><td><span lang="en">compl., source HV</span><span lang="pt-BR">compl., fonte em HV</span></td><td>\(\big(V_{LV} - (R_L + R_{Dd}) i_k + V_D\big)/L\)</td><td>\(-\Delta'_k/L\)</td></tr>
+          <tr><td><span lang="en">compl., source LV</span><span lang="pt-BR">compl., fonte em LV</span></td><td>\(\big(V_{LV} - (R_L + R_{Dd}) i_k - V_{HV} - V_D\big)/L\)</td><td>\(\Delta_k/L\)</td></tr>
+          <tr><td><span lang="en">compl., source HV</span><span lang="pt-BR">compl., fonte em HV</span></td><td>\(\big(V_{LV} - (R_L + R_I) i_k - V_{HV} + V_I\big)/L\)</td><td>\(\Delta'_k/L\)</td></tr>
         </table>
         <div class="eq">\[ \Delta_k = V_{HV} + V_D - V_I + (R_{Dd} - R_I)\, i_k \]
           \[ \Delta'_k = V_{HV} + V_D - V_I + (R_I - R_{Dd})\, i_k \]</div>
@@ -202,8 +202,8 @@
         <p lang="en"><b>The law.</b> One PI per phase on the current error, no feedforward: the integral holds the steady-state duty.</p>
         <p lang="pt-BR"><b>A lei.</b> Um PI por fase sobre o erro de corrente, sem alimentação direta: a integral guarda a razão cíclica de regime.</p>
         <div class="eq">\[ e_k = I_{L,ref} - i_k, \qquad u_k = K_p\, e_k + K_i \int e_k\, dt \]</div>
-        <p lang="en">Boost and buck: \(d_k = u_k\). Complementary: the PI drives the low IGBT, \(d_k = D_{top,k} = 1 - u_k\).</p>
-        <p lang="pt-BR">Boost e buck: \(d_k = u_k\). Complementar: o PI comanda o IGBT de baixo, \(d_k = D_{top,k} = 1 - u_k\).</p>
+        <p lang="en">In every mode \(d_k = u_k\): a larger duty raises the current (complementary: \(d\) is the low IGBT's, as in the boost).</p>
+        <p lang="pt-BR">Em todo modo \(d_k = u_k\): uma razão maior aumenta a corrente (complementar: \(d\) é a do IGBT de baixo, como no boost).</p>
       </div>
       <div class="st">
         <p lang="en"><b>What it controls.</b> Linearize step 1 around an operating point: a duty change \(\tilde d\) changes the current
@@ -393,9 +393,8 @@
         <p lang="en"><b>Per converter</b>, with \(a_k\), \(b_k\) of step 1:</p>
         <p lang="pt-BR"><b>Por conversor</b>, com \(a_k\), \(b_k\) do passo 1:</p>
         <div class="eq">\[ \begin{aligned}
-          \text{boost:}\;& d_k = 1 - \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
+          \text{boost, compl. (LV):}\;& d_k = 1 - \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
           \text{buck:}\;& d_k = \frac{V_D + V_{LV} + (R_L + R_{Dd})\, i_k + L\, v_k}{\Delta_k} \\
-          \text{compl. (LV):}\;& d_k = \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
           & \Delta_k = V_{HV} + V_D - V_I + (R_{Dd} - R_I)\, i_k \end{aligned} \]</div>
         <p lang="en">With the drops at zero these are the laws used until 2026-12-15 (the complementary one had \(\Delta_k = V_{HV}\)). The
           complementary mode with the source on HV (simulation only) solves the same leg equation with the IGBT and the diode swapped.</p>
@@ -508,10 +507,10 @@
         <p lang="pt-BR"><b>Agrupar o termo de deriva.</b> Guardar do modelo só o ganho da razão cíclica e chamar todo o resto de \(F_k\)
           (tensões, \(R_L\), \(V_D\), carga, erros de modelo): o modelo ultra-local <a href="#ref2">[2]</a></p>
         <div class="eq">\[ \dot i_k = F_k + \alpha\, u_k \]</div>
-        <p lang="en">\(u_k\) is the model's duty (the switched IGBT; the low one in the complementary mode, \(D_{top} = 1 - u\)).
+        <p lang="en">\(u_k\) is the model's duty (the switched IGBT; the low one in the complementary mode).
           \(\alpha = \partial \dot i_k/\partial u_k\): \((V_{HV} + V_D)/L\) in the boost and the buck, \(V_{HV}/L\) in the
           complementary mode, with the observer's \(V_{HV}\) every period (default) or fixed at a nominal one (the classic choice).</p>
-        <p lang="pt-BR">\(u_k\) é a razão cíclica do modelo (o IGBT chaveado; o de baixo no modo complementar, \(D_{top} = 1 - u\)).
+        <p lang="pt-BR">\(u_k\) é a razão cíclica do modelo (o IGBT chaveado; o de baixo no modo complementar).
           \(\alpha = \partial \dot i_k/\partial u_k\): \((V_{HV} + V_D)/L\) no boost e no buck, \(V_{HV}/L\) no modo complementar, com o
           \(V_{HV}\) do observador a cada período (padrão) ou fixo num valor nominal (a escolha clássica).</p>
       </div>
@@ -541,6 +540,32 @@
         <p lang="pt-BR">Com \(\hat F = F\) a malha fechada é a da linearização por realimentação, então usa os mesmos ganhos (verificado
           simbolicamente em <code>control_design/lib/controlLawModelFreeExpr.m</code>).</p>
       </div>
+      <div class="st">
+        <p lang="en"><b>Invert over the hold</b> (<code>Mode="ModelFreeDiscrete"</code>, 2026-12-16). With \(F\) and \(\alpha\) constant, holding
+          \(u_k\) for \(T_s\) gives \(\Delta i_k = T_s(F_k + \alpha u_k)\): the same duty as above, nothing to gain. But \(F_k\) was measured
+          over the last hold and \(V_{HV}\), inside it, moves until the next one. With \(\Delta u_k = u_k - u_{k,\text{prev}}\), \(v_k = K_p e_k + K_i\int e_k\,dt\)
+          and \(\dot i_{k,\text{meas}} = \hat F_k + \alpha u_{k,\text{prev}}\), the load on HV:</p>
+        <p lang="pt-BR"><b>Inverter sobre a retenção</b> (<code>Mode="ModelFreeDiscrete"</code>, 16/12/2026). Com \(F\) e \(\alpha\) constantes, reter
+          \(u_k\) por \(T_s\) dá \(\Delta i_k = T_s(F_k + \alpha u_k)\): a mesma razão de cima, nenhum ganho. Mas \(F_k\) foi medido na
+          última retenção e \(V_{HV}\), dentro dele, muda até a próxima. Com \(\Delta u_k = u_k - u_{k,\text{prev}}\), \(v_k = K_p e_k + K_i\int e_k\,dt\)
+          e \(\dot i_{k,\text{meas}} = \hat F_k + \alpha u_{k,\text{prev}}\), a carga no HV:</p>
+        <div class="eq">\[ \alpha\,\Delta u_k - \frac{1 - u_k}{L}\,\Delta \bar V_{HV} = v_k - \dot i_{k,\text{meas}} \] \[ \Delta \bar V_{HV} = T_s\Big(\dot V_{HV} - \frac{1}{2C}\sum_j \Delta u_j\, i_j\Big) \]</div>
+        <p lang="en">\(\dot V_{HV}\) is the measured slope over the last hold (it already contains the load current); the sum is what the new
+          duty takes from the capacitor. Only \(L\) and \(C\) are used: no load identification, \(R_L\) or device drops
+          (<code>mf_discrete_duty</code>).</p>
+        <p lang="pt-BR">\(\dot V_{HV}\) é a inclinação medida na última retenção (já contém a corrente de carga); a soma é o que a nova razão
+          tira do capacitor. Só \(L\) e \(C\) são usados: sem identificação da carga, \(R_L\) ou quedas dos dispositivos
+          (<code>mf_discrete_duty</code>).</p>
+        <table><tr><th><span lang="en">Source</span><span lang="pt-BR">Fonte</span></th><th><span lang="en">Overshoot, %</span><span lang="pt-BR">Sobressinal, %</span></th><th><span lang="en">RMS vs design, A</span><span lang="pt-BR">RMS contra o projeto, A</span></th><th><span lang="en">FL discrete: % / A</span><span lang="pt-BR">FL discreta: % / A</span></th></tr>
+          <tr><td><span lang="en">DC</span><span lang="pt-BR">CC</span></td><td class="num">38 → 29</td><td class="num"><span lang="en">2.39 → 0.98</span><span lang="pt-BR">2,39 → 0,98</span></td><td class="num"><span lang="en">20 / 0.60</span><span lang="pt-BR">20 / 0,60</span></td></tr>
+          <tr><td><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></td><td class="num">49 → 49</td><td class="num"><span lang="en">2.88 → 2.24</span><span lang="pt-BR">2,88 → 2,24</span></td><td class="num"><span lang="en">33 / 0.83</span><span lang="pt-BR">33 / 0,83</span></td></tr>
+          <tr><td><span lang="en">Variac (360 Hz)</span><span lang="pt-BR">Variac (360 Hz)</span></td><td class="num">45 → 52</td><td class="num"><span lang="en">2.29 → 1.93</span><span lang="pt-BR">2,29 → 1,93</span></td><td class="num"><span lang="en">22 / 0.57</span><span lang="pt-BR">22 / 0,57</span></td></tr>
+        </table>
+        <p lang="en">Continuous → discrete (F constant; Boost, about 32.8 V, PWL plant, with the prefilter; 2026-12-16). Better with DC;
+          with the AC sources the RMS falls but the overshoot does not. These runs are not in the tests below.</p>
+        <p lang="pt-BR">Contínua → discreta (F constante; Boost, cerca de 32,8 V, planta PWL, com o pré-filtro; 16/12/2026). Melhor com CC;
+          com as fontes CA o RMS cai, mas o sobressinal não. Essas simulações não estão nos testes abaixo.</p>
+      </div>
     </div>
     <div class="callout"><b><span lang="en">Why DMA only</span><span lang="pt-BR">Por que só DMA</span></b>
       <span lang="en">The DMA block is one control period under one duty, so \(\hat F\) is no older than that period. Burst sampling
@@ -562,19 +587,17 @@
   <div class="grid g2" style="grid-template-columns:1fr 1fr">
     <div class="card">
       <h4 style="margin-top:0"><span lang="en">Integral (Tustin) with anti-windup</span><span lang="pt-BR">Integral (Tustin) com anti-windup</span></h4>
-      <div lang="en" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{unless } \big(d_k[n-1] \ge D_{MAX},\ \sigma e_k > 0\big) \text{ or } \big(d_k[n-1] \le D_{MIN},\ \sigma e_k < 0\big) \]</div>
-      <div lang="pt-BR" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{exceto se } \big(d_k[n-1] \ge D_{MAX},\ \sigma e_k > 0\big) \text{ ou } \big(d_k[n-1] \le D_{MIN},\ \sigma e_k < 0\big) \]</div>
+      <div lang="en" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{unless } \big(d_k[n-1] \ge D_{MAX},\ e_k > 0\big) \text{ or } \big(d_k[n-1] \le D_{MIN},\ e_k < 0\big) \]</div>
+      <div lang="pt-BR" class="eq">\[ I_k[n] = I_k[n-1] + \tfrac{T_s}{2}\big(e_k[n] + e_k[n-1]\big) \] \[ \text{exceto se } \big(d_k[n-1] \ge D_{MAX},\ e_k > 0\big) \text{ ou } \big(d_k[n-1] \le D_{MIN},\ e_k < 0\big) \]</div>
       <p style="margin:0" lang="en">Every law is affine in the integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
         <code>duty_fb_lin</code> in <code>control_task.m</code> and <code>control_step.c</code>). Conditional integration
-        (<code>integrator_free</code>, 2026-12-10): the integral stops only while the driven duty (\(d_{bot}\) in Boost, \(d_{top}\)
-        otherwise) sits on a limit and the error would push it further out; \(\sigma = -1\) in complementary mode (raising
-        \(d_{top}\) lowers \(i_L\)), \(+1\) otherwise. The earlier rule (integrate only if \(D_{MIN} < d < D_{MAX}\), strictly) froze the
+        (<code>integrator_free</code>, 2026-12-10): the integral stops only while the driven duty (\(d_{top}\) in Buck, \(d_{bot}\)
+        otherwise) sits on a limit and the error would push it further out. The earlier rule (integrate only if \(D_{MIN} < d < D_{MAX}\), strictly) froze the
         integral for good when it started at \(d = 0\).</p>
       <p style="margin:0" lang="pt-BR">Toda lei é afim na integral, \(d_k = f_{0,k} + g_k\, I_k\) (<code>duty_cascade</code>,
         <code>duty_fb_lin</code> em <code>control_task.m</code> e <code>control_step.c</code>). Integração condicional
-        (<code>integrator_free</code>, 10/12/2026): a integral só para enquanto a razão comandada (\(d_{bot}\) no Boost, \(d_{top}\)
-        nos outros) está num limite e o erro a empurraria mais para fora; \(\sigma = -1\) no modo complementar (aumentar
-        \(d_{top}\) reduz \(i_L\)), \(+1\) nos outros. A regra anterior (integrar só se \(D_{MIN} < d < D_{MAX}\), estrito) congelava a
+        (<code>integrator_free</code>, 10/12/2026): a integral só para enquanto a razão comandada (\(d_{top}\) no Buck, \(d_{bot}\)
+        nos outros) está num limite e o erro a empurraria mais para fora. A regra anterior (integrar só se \(D_{MIN} < d < D_{MAX}\), estrito) congelava a
         integral de vez quando ela partia de \(d = 0\).</p>
     </div>
     <div class="card">
@@ -583,12 +606,12 @@
       <p style="margin:0" lang="en"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> and <code>control_task.m</code>
         (0.7 → 0.9 on 2026-12-03). No dead-time compensation in the Controller (since 2026-12-15, as the firmware): the
         integrator absorbs the dead time. The simulation's plant comparisons add one outside it (the block <i>Dead-time
-        compensation</i>, complementary mode: \(D_{top} = d - \operatorname{sign}(\sum_k i_k)\, t_{dead,eff}/T\), one sign for every
+        compensation</i>, complementary mode: \(D_{bot} = d + \operatorname{sign}(\sum_k i_k)\, t_{dead,eff}/T\), one sign for every
         phase, \(t_{dead,eff}\) = 1.42 µs), off in every other run.</p>
       <p style="margin:0" lang="pt-BR"><code>config.h</code> <code>DUTY_MIN</code> / <code>DUTY_MAX</code> e <code>control_task.m</code>
         (0,7 → 0,9 em 03/12/2026). Sem compensação de tempo morto no Controller (desde 15/12/2026, como o firmware): o integrador
         absorve o tempo morto. As comparações de plantas da simulação somam uma fora dele (o bloco <i>Dead-time compensation</i>,
-        modo complementar: \(D_{top} = d - \operatorname{sign}(\sum_k i_k)\, t_{dead,ef}/T\), um sinal para todas as fases,
+        modo complementar: \(D_{bot} = d + \operatorname{sign}(\sum_k i_k)\, t_{dead,ef}/T\), um sinal para todas as fases,
         \(t_{dead,ef}\) = 1,42 µs), desligada em toda outra simulação.</p>
     </div>
     <div class="card">

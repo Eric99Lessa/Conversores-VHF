@@ -97,10 +97,10 @@ Two plants with the phase currents reaching zero (buck/boost diode blocking, Bid
 intervals) and the dead time. Both take every source and load circuit (generator, variac, ZIP) and
 `LoadCurrent`, through the GSSAM's inputs.
 
-- `Plant="PWL"`: exact event-driven switched model (Plant / Sampled / Converter, MATLAB Function `PWL converter`):
+- `Plant="PWL"`: exact event-driven switched model (Plant / PWL, MATLAB Function `PWL converter`):
   every `T_sensor` `pwl_step` moves the state (`pwl_state`) exactly from the last sample, with that
   sample's duty and source voltage (`u of the last sample`), and returns the `meas` sample. An AC source:
-  Plant / Sampled / Source bus / Circuits, the GSSAM's side circuit driven by the PWL samples, whose average
+  Plant / PWL / Source bus (the file `source_bus.slx`, shared with the Triangle) / Source / Circuits, the GSSAM's side circuit driven by the PWL samples, whose average
   over each T/3 is the PWL's V_src for the next one. A ZIP load or `LoadCurrent`: the resistor leaves the
   model and the Source bus's I_load (the load-side circuit's average over each T/3, or `I_load_ts`) is a
   current drawn from the load-side bus. Starts where Simscape does (the GSSAM's CCM waveforms at t = 0).
@@ -121,8 +121,8 @@ intervals) and the dead time. Both take every source and load circuit (generator
 The GSSAM split in two: its DC part (order 0: 3 phase currents + the load-side voltage, 4 states) and the
 switching ripple as the known shape of a PWM period (a triangle per phase current, with an idle tail in DCM,
 and its closed-form integrals for the bus voltage), put into a time-varying output map
-y(t) = C(t, d) x + D(t, d) u. Block Plant / Sampled / Converter / Triangle converter (`tri_step` compiled;
-it shares the `Sampled` variant with the PWL).
+y(t) = C(t, d) x + D(t, d) u. Block Plant / Triangle / Triangle converter (`tri_step` compiled;
+its Source bus is the PWL's, `source_bus.slx`).
 
 ### Model
 
@@ -383,7 +383,7 @@ and `simulate_converter` calls `component_deviation("nominal")` before each run.
 ## DCM study: learnings (2026-12-10)
 
 What the DCM study (the removed `run_dcm_study`, results/old_dcm/20261209_233748, rerun through the plants in results/old_dcm/20261210_185227; now `run_plant_study(Name="dcm")`, page `docs/dcm.html`) taught, for whoever
-ports it to the project's GSSAM or extends it. Open work: `task_plan.md` Phase 12 (#28–#32).
+ports it to the project's GSSAM or extends it. Open work: `task_plan.md` Phase C (#51, #53, #78).
 
 ### Physics
 - Three ways a phase current reaches zero here: buck/boost diode blocking (third, idle interval);

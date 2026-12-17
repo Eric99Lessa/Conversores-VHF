@@ -19,6 +19,19 @@ function issues = audit_simulink_model(model, options)
 %                    sharing a port (one electrical node), don't count
 %     diagonal       a line (signal or physical) with a segment neither horizontal nor
 %                    vertical (more than 1 px off): route it with right angles
+%     through-block  a line that runs through a block (more than 3 px inside its rectangle)
+%     misaligned     a line between facing ports at almost the same height (a small step): an
+%                    unbranched line up to 40 px off, one branch of a branched line up to 10 px.
+%                    Lines from or to the top / bottom of a block and feedback don't count.
+%                    Also parallel channels, whatever the step: two or more ports of one block,
+%                    each joined to its own block of the same kind (e.g. one ADC per signal)
+%     text-overlap   text drawn over other text or over a block (sizes estimated from the number of
+%                    characters): port labels over the name inside the block (referenced file,
+%                    MATLAB function, active variant choice) or over the opposite label, a value
+%                    wider than its block, a block name over another block or name (or less than 4 px beside it)
+%     variant-layout choices of a Variant Subsystem not in one column of equal blocks (at least
+%                    100 x 50 px, even gaps) between the inports (left) and the outports (right),
+%                    ports in number order and centred on the column, nothing on an annotation
 %     unconnected    Simulink input or output port with no line
 %     description    model (or top-level subsystem) without a Description
 %     dictionary     top model not linked to a data dictionary (info; subsystem files take
@@ -189,6 +202,63 @@ for L = lines(:)'
     end
 end
 
+% through-block: line segments against the block rectangles, per diagram
+parents = string(get_param(blocks, 'Parent'));
+for L = lines(:)'
+    s = string(get_param(L, 'Parent'));
+    if s ~= model && (isReference(s) || insideReference(s, model)), continue, end
+    here = blocks(parents == s);
+    P = get_param(L, 'Points');
+    for k = 1:numel(here)
+        p = get_param(here{k}, 'Position') + [3 3 -3 -3];
+        lo = min(P(1:end-1, :), P(2:end, :)); hi = max(P(1:end-1, :), P(2:end, :));
+        if any(lo(:, 1) < p(3) & hi(:, 1) > p(1) & lo(:, 2) < p(4) & hi(:, 2) > p(2))
+            rows(end+1, :) = {"through-block", s, sprintf("line from %s runs through %s", ...
+                lineSource(rootLine(L)), strrep(get_param(here{k}, 'Name'), newline, ' '))}; %#ok<AGROW>
+        end
+    end
+end
+
+% misaligned: from the source end of a line to each of its ends, same diagrams
+for L = lines(:)'
+    s = string(get_param(L, 'Parent'));
+    if s ~= model && (isReference(s) || insideReference(s, model)), continue, end
+    dy = smallStep(L);
+    if dy ~= 0
+        dst = get_param(L, 'DstBlockHandle');
+        rows(end+1, :) = {"misaligned", s, sprintf("line from %s to %s: ports %+d px apart in height", ...
+            lineSource(rootLine(L)), strrep(get_param(dst(1), 'Name'), newline, ' '), dy)}; %#ok<AGROW>
+    end
+end
+
+% misaligned, parallel channels: ports of one block joined to single-port blocks
+for k = 1:numel(blocks)
+    rows = [rows; parallelRows(blocks{k})]; %#ok<AGROW>
+end
+
+% text-overlap: inside each block, then the block names of each diagram
+for k = 1:numel(blocks)
+    for f = innerTextFaults(blocks{k})'
+        rows(end+1, :) = {"text-overlap", string(blocks{k}), f}; %#ok<AGROW>
+    end
+end
+for s = unique(parents)'
+    for f = nameFaults(blocks(parents == s))'
+        rows(end+1, :) = {"text-overlap", s, f}; %#ok<AGROW>
+    end
+end
+
+% variant-layout: every Variant Subsystem
+for k = 1:numel(blocks)
+    b = blocks{k};
+    if strcmp(get_param(b, 'BlockType'), 'SubSystem') && strcmp(get_param(b, 'Variant'), 'on') && ~isReference(b)
+        faults = variantFaults(b);
+        for f = faults(:)'
+            rows(end+1, :) = {"variant-layout", string(b), f}; %#ok<AGROW>
+        end
+    end
+end
+
 % description and dictionary
 if isempty(get_param(model, 'Description'))
     rows(end+1, :) = {"description", model, "model Description is empty"};
@@ -220,11 +290,7 @@ if n < 2, return, end
 root = zeros(n, 1);
 segs = cell(n, 1);
 for i = 1:n
-    r = lines(i);
-    while get_param(r, 'LineParent') ~= -1
-        r = get_param(r, 'LineParent');
-    end
-    root(i) = r;
+    root(i) = rootLine(lines(i));
     P = get_param(lines(i), 'Points');
     segs{i} = [P(1:end-1, :), P(2:end, :)];   % [x1 y1 x2 y2] per segment
 end
@@ -277,6 +343,219 @@ for i = 1:numel(trees)
                 lineSource(trees(i)), kind, lineSource(trees(j)), round(where(1)), round(where(2)))}; %#ok<AGROW>
         end
     end
+end
+end
+
+function r = rootLine(L)
+% The trunk of a branched line (L itself if it has no parent).
+r = L;
+while get_param(r, 'LineParent') ~= -1
+    r = get_param(r, 'LineParent');
+end
+end
+
+function dy = smallStep(L)
+% Height difference between the ends of a line (from its trunk's start) when it is a small step
+% between facing ports; 0 otherwise.
+dy = 0;
+dst = get_param(L, 'DstPortHandle');
+r = rootLine(L);
+if isempty(dst) || dst(1) == -1 || get_param(r, 'SrcPortHandle') == -1, return, end
+A = get_param(r, 'Points');
+B = get_param(L, 'Points');
+span = B(end, :) - A(1, :);
+if abs(span(1)) <= 1, return, end             % straight down or up
+if portSide(get_param(r, 'SrcPortHandle')) ~= sign(span(1)) || portSide(dst(1)) ~= -sign(span(1))
+    return                                    % top / bottom ports, or ports facing away (feedback)
+end
+if r == L, limit = 40; else, limit = 10; end
+if abs(span(2)) > 1 && abs(span(2)) <= limit, dy = round(span(2)); end
+end
+
+function rows = parallelRows(b)
+% Ports of block B, each joined by an unbranched line to a block whose only port on that side it is:
+% two or more to blocks of the same kind are parallel channels, which must all be level (one row per
+% line that is not).
+rows = cell(0, 3);
+ph = get_param(b, 'PortHandles');
+for side = ["Outport", "Inport"]
+    dy = zeros(0, 1); other = strings(0, 1); kind = strings(0, 1);
+    for h = ph.(side)
+        L = get_param(h, 'Line');
+        if L == -1 || ~isempty(get_param(L, 'LineChildren')), continue, end
+        if side == "Outport", far = get_param(L, 'DstPortHandle'); back = "Inport";
+        else, far = get_param(L, 'SrcPortHandle'); back = "Outport"; end
+        if numel(far) ~= 1 || far == -1, continue, end
+        farBlock = get_param(far, 'Parent');
+        farPorts = get_param(farBlock, 'PortHandles');
+        a = get_param(h, 'Position'); c = get_param(far, 'Position');
+        if numel(farPorts.(back)) ~= 1 || portSide(h) ~= sign(c(1) - a(1)) || portSide(far) ~= -sign(c(1) - a(1))
+            continue
+        end
+        dy(end+1, 1) = round(c(2) - a(2)); %#ok<AGROW>
+        kind(end+1, 1) = string(get_param(farBlock, 'BlockType')) + get_param(farBlock, 'ReferenceBlock'); %#ok<AGROW>
+        other(end+1, 1) = strrep(string(get_param(farBlock, 'Name')), newline, " "); %#ok<AGROW>
+    end
+    for i = find(abs(dy') > 40 & sum(kind == kind', 1) > 1)                % smaller steps: smallStep reports them
+        rows(end+1, :) = {"misaligned", string(b), sprintf("parallel channels: %s is %+d px from its port in height", ...
+            other(i), dy(i))}; %#ok<AGROW>
+    end
+end
+end
+
+function faults = innerTextFaults(b)
+% Text inside block B that overlaps or does not fit (strings).
+faults = strings(0, 1);
+p = get_param(b, 'Position'); w = p(3) - p(1);
+type = string(get_param(b, 'BlockType'));
+value = "";
+if type == "Constant", value = string(get_param(b, 'Value'));
+elseif type == "FromWorkspace", value = string(get_param(b, 'VariableName'));
+elseif type == "ToWorkspace", value = "out." + get_param(b, 'VariableName'); end
+if value ~= "" && textWidth(value) > w
+    faults(end+1, 1) = sprintf("'%s' is wider than the block (about %d px in %d)", value, round(textWidth(value)), w);
+end
+if type ~= "SubSystem", return, end
+
+% port labels: [x1 y1 x2 y2], inside the left or right edge
+[label, box] = portLabels(b, p);
+
+% the name drawn inside the block and the height of its centre
+inner = ""; y = NaN;
+if string(get_param(b, 'SFBlockType')) == "MATLAB Function"
+    chart = find(sfroot, '-isa', 'Stateflow.EMChart', 'Path', b);
+    if ~isempty(chart)
+        inner = string(regexp(chart(1).Script, 'function\s+(?:[^=\n]*=\s*)?(\w+)', 'tokens', 'once'));
+        y = (p(2) + p(4))/2 + 16;
+    end
+elseif isReference(b) && isempty(get_param(b, 'MaskDisplay'))
+    inner = string(get_param(b, 'ReferencedSubsystem')); y = p(2) + 16;
+elseif string(get_param(b, 'Variant')) == "on"
+    inner = string(get_param(b, 'ActiveVariantBlock')); inner = regexprep(inner, '^.*/', ''); y = p(2) + 10;
+end
+if ~isempty(inner) && strlength(inner) > 0
+    c = (p(1) + p(3))/2; h = textWidth(inner)/2;
+    if 2*h > w, faults(end+1, 1) = "'" + inner + "' is wider than the block"; end
+    hit = boxesMeet([c-h, y-5, c+h, y+5], box);
+    if any(hit), faults(end+1, 1) = "port label over the name '" + inner + "': " + strjoin(label(hit), ", "); end
+end
+for i = 1:numel(label)
+    hit = boxesMeet(box(i, :), box(i+1:end, :));
+    if any(hit), faults(end+1, 1) = "port labels overlap: " + label(i) + ", " + strjoin(label(i + find(hit)), ", "); end %#ok<AGROW>
+end
+end
+
+function [label, box] = portLabels(b, p)
+% Labels of the signal ports on the left / right edge of subsystem B and their rectangles.
+label = strings(0, 1); box = zeros(0, 4);
+if string(get_param(b, 'ShowPortLabels')) == "none", return, end
+ph = get_param(b, 'PortHandles');
+for side = ["Inport", "Outport"]
+    in = find_system(b, 'MatchFilter', @Simulink.match.allVariants, 'LookUnderMasks', 'all', ...
+        'FollowLinks', 'on', 'SearchDepth', 1, 'BlockType', side);
+    for i = 1:numel(in)
+        n = str2double(get_param(in{i}, 'Port'));
+        if n > numel(ph.(side)), continue, end
+        at = portSide(ph.(side)(n));
+        if at == 0, continue, end
+        q = get_param(ph.(side)(n), 'Position');
+        t = string(get_param(in{i}, 'Name'));
+        if at < 0, x = p(1) + 4 + [0 textWidth(t)]; else, x = p(3) - 4 - [textWidth(t) 0]; end
+        label(end+1, 1) = t; %#ok<AGROW>
+        box(end+1, :) = [x(1), q(2)-5, x(2), q(2)+5]; %#ok<AGROW>
+    end
+end
+end
+
+function faults = nameFaults(in)
+% Shown names (above or below their block) of the blocks IN of one diagram over a block or a name.
+faults = strings(0, 1);
+pos = reshape(cell2mat(get_param(in, 'Position')), [], 4);
+name = strrep(string(get_param(in, 'Name')), newline, " ");
+shown = string(get_param(in, 'ShowName')) == "on" & ismember(string(get_param(in, 'Orientation')), ["right", "left"]);
+shown = shown & ~ismember(string(get_param(in, 'BlockType')), ["EnablePort", "TriggerPort"]);
+shown = shown & ~(string(get_param(in, 'HideAutomaticName')) == "on" & ~cellfun(@isempty, regexp(cellstr(name), ...
+    '^(Ground|Solver Configuration|Clock)\d*$', 'once')));
+box = NaN(numel(in), 4);
+for i = find(shown')
+    c = (pos(i, 1) + pos(i, 3))/2; h = textWidth(name(i))/2;
+    if string(get_param(in{i}, 'NamePlacement')) == "normal", y = pos(i, 4) + [5 15]; else, y = pos(i, 2) - [15 5]; end
+    box(i, :) = [c-h-2, y(1), c+h+2, y(2)];   % with the 2 px in pos: 4 px clear of a block or name at its side
+end
+for i = find(shown')
+    hit = boxesMeet(box(i, :), pos + [-2 0 2 0]); hit(i) = false;
+    if any(hit), faults(end+1, 1) = "name '" + name(i) + "' over block " + strjoin(name(hit), ", "); end %#ok<AGROW>
+    hit = boxesMeet(box(i, :), box); hit(1:i) = false;
+    if any(hit), faults(end+1, 1) = "name '" + name(i) + "' over name '" + strjoin(name(hit), "', '") + "'"; end %#ok<AGROW>
+end
+end
+
+function w = textWidth(t)
+% Estimated width in px of text T at the default 10 pt font (measured on the prints: 4.8-5.5 px per character).
+w = 5.2*strlength(t);
+end
+
+function hit = boxesMeet(a, B)
+% Rows of B ([x1 y1 x2 y2]) that overlap rectangle A.
+hit = a(1) < B(:, 3) & B(:, 1) < a(3) & a(2) < B(:, 4) & B(:, 2) < a(4);
+end
+
+function side = portSide(port)
+% 1: the port is on the right of its block, -1: on the left, 0: on its top or bottom.
+x = get_param(port, 'Position');
+p = get_param(get_param(port, 'Parent'), 'Position');
+side = (x(1) >= p(3)) - (x(1) <= p(1));
+end
+
+function faults = variantFaults(v)
+% Layout faults of the diagram of Variant Subsystem V (strings).
+faults = strings(0, 1);
+in = find_system(v, 'MatchFilter', @Simulink.match.allVariants, 'LookUnderMasks', 'all', ...
+    'SearchDepth', 1, 'Type', 'Block');
+in = in(~strcmp(in, v));
+type = string(get_param(in, 'BlockType'));
+isIn = type == "Inport"; isOut = type == "Outport"; isPhys = type == "PMIOPort";
+pos = reshape(cell2mat(get_param(in, 'Position')), [], 4);
+name = strrep(string(get_param(in, 'Name')), newline, " ");
+choice = find(~isIn & ~isOut & ~isPhys);
+if isempty(choice), return, end
+[~, order] = sort(pos(choice, 2)); choice = choice(order);
+P = pos(choice, :); wh = P(:, 3:4) - P(:, 1:2);
+if any(P(:, 1) ~= mode(P(:, 1)))
+    faults(end+1) = "not in the column of the other choices: " + strjoin(name(choice(P(:, 1) ~= mode(P(:, 1)))), ", ");
+end
+if size(unique(wh, 'rows'), 1) > 1
+    faults(end+1) = "choices of different sizes: " + strjoin(name(choice) + " " + wh(:, 1) + "x" + wh(:, 2), ", ");
+end
+if any(wh(:, 1) < 100 | wh(:, 2) < 50)
+    faults(end+1) = "choices smaller than 100 x 50 px: " + strjoin(name(choice(wh(:, 1) < 100 | wh(:, 2) < 50)), ", ");
+end
+gaps = P(2:end, 2) - P(1:end-1, 4);
+if any(gaps < 0) || numel(unique(gaps)) > 1
+    faults(end+1) = "uneven gaps between the choices: " + strjoin(string(gaps'), ", ") + " px";
+end
+centre = (min(P(:, 2)) + max(P(:, 4)))/2;
+for side = ["inports", "outports", "physical ports"]
+    switch side
+        case "inports",  k = find(isIn);   out = pos(k, 3) > min(P(:, 1));
+        case "outports", k = find(isOut);  out = pos(k, 1) < max(P(:, 3));
+        otherwise,       k = find(isPhys); out = pos(k, 3) > min(P(:, 1)) & pos(k, 1) < max(P(:, 3));
+    end
+    if isempty(k), continue, end
+    if any(out), faults(end+1) = side + " inside the column of the choices: " + strjoin(name(k(out)), ", "); end %#ok<AGROW>
+    [~, byNumber] = sort(str2double(string(get_param(in(k), 'Port'))));
+    y = pos(k(byNumber), 2);
+    if any(diff(y) <= 0), faults(end+1) = side + " not in port-number order, top to bottom"; end %#ok<AGROW>
+    off = (min(pos(k, 2)) + max(pos(k, 4)))/2 - centre;
+    if abs(off) > 10, faults(end+1) = side + " not centred on the choices (" + round(off) + " px)"; end %#ok<AGROW>
+end
+notes = find_system(v, 'MatchFilter', @Simulink.match.allVariants, 'LookUnderMasks', 'all', ...
+    'FindAll', 'on', 'SearchDepth', 1, 'Type', 'annotation');
+for a = notes(:)'
+    q = get_param(a, 'Position');
+    if numel(q) < 4, continue, end
+    hit = pos(:, 1) < q(3) & q(1) < pos(:, 3) & pos(:, 2) < q(4) & q(2) < pos(:, 4);
+    if any(hit), faults(end+1) = "on top of an annotation: " + strjoin(name(hit), ", "); end %#ok<AGROW>
 end
 end
 

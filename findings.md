@@ -701,9 +701,13 @@ compare_models fix (the run started with the interpolating version); timings unt
 
 ## Untested changes
 
-- 2026-12-16: PWL as `simulate_converter`'s default plant (#79). `converter_control/tools/loaded_start.m` calls it without
-  `Plant=`, so the AC-source loaded start (SourceOperatingPoint) now runs on PWL, not GSSAM_expint: not run. Check: one
-  `loaded_start` on the variac and the generator, compare its start voltage with the GSSAM_expint one (`Plant="GSSAM_expint"`).
+- 2026-12-16 `Plant / Sampled` split: `SideSolver="Fixed"`, `SourceOperatingPoint=true` and `p.src_op` run on PWL only (identical
+  to the old model); on Triangle their new block paths (`Plant/Triangle/Source bus/Source/Circuits/...`) are not run. Check: a 5 ms
+  Boost generator run of each on Triangle, before (git `HEAD` model and `simulate_converter`) and after, compare `res.IL`, `res.V_LV`.
+- 2026-12-16 #94 `generation_system/models/simulacao_gerador.slx` laid out again: wiring and parameters compared equal, not simulated.
+  Check: run it with its script before and after (git) and compare `Iout`, `Vout`.
+- 2026-12-16 #26 `ModelFreeDiscrete` run on the Boost only. Not run: Buck and Bidirectional (load on LV: `mf_discrete_duty`'s
+  other branch; complementary signs). Check: `current_control_test` with convs = those, "MF discrete (DMA)" vs "MF, F constant (DMA)".
 - plant_models reorganization (2026-12-14): superseded the same day by Phase 15 (the scripts replaced by
   `run_plant_study` / `run_order_study`, both run: *plant_models flattened*).
 - 2026-12-14 #62 Triangle dead time: tested 2026-12-14 (#62 section, untested-changes run). Still not run: the
@@ -1290,6 +1294,43 @@ Metrics on the plant's phase-mean current, PWM-period average (variac: 360 Hz av
   Cause not checked (#25). With the generator no run settles into 2 % within 100 ms.
 - Comparison figures now plot the plant's averaged signals (plot_control_results PlantAverage): the
   controller's raw DMA readings alias the variac ripple and made MF unreadable.
+
+### #26 Model-free law inverted over the hold (2026-12-16)
+
+With F and alpha constant the discrete and the continuous inversions give the same duty; the gain can only come from the
+change of F, here the load-side voltage's (README, control page step 5). DMA, prefilter, OpenLoopStart, PWL, V_op 32.8 V,
+one noise seed (variac: 360 Hz average):
+| source | law | overshoot | final error | RMS vs design | duty variance |
+|---|---|---|---|---|---|
+| DC | MF / MF discrete / FL discrete | 37.7 / 29.1 / 20.5 % | 2.11 / -0.21 / 0.00 A | 2.39 / 0.98 / 0.60 A | 1.1e-3 / 3.2e-5 / 2.3e-5 |
+| Generator | same | 49.1 / 49.1 / 33.3 % | 2.93 / -0.41 / 0.19 A | 2.88 / 2.24 / 0.83 A | 1.5e-3 / 3.2e-4 / 1.7e-5 |
+| Variac | same | 44.8 / 52.4 / 21.6 % | 2.09 / -1.45 / 0.14 A | 2.29 / 1.93 / 0.57 A | 5.9e-4 / 3.2e-4 / 4.6e-6 |
+- MF discrete settles (2 %) with DC only, 78 ms. Phase spread unchanged (0.2-0.3 A): it comes from the F estimate.
+- Not checked: why the AC sources gain less. Candidate: the law predicts the load-side voltage only, not V_LV's sag / ripple.
+- `loaded_start` was broken by the PWL default (#79; it read `res.t_dc`, GSSAM only): now period_average of the raw signals;
+  generator and variac runs OK. Its mean is not compared with the GSSAM_expint one.
+
+### #25 FL start not bumpless: cause (2026-12-16)
+
+Boost, DC 12 V, d0 0.58, 8.1 A per phase, FL (continuous) + model Kalman, PWL plant, loop closed at t = 0 (OpenLoopStart
+false), one noise seed. Largest deviation of the plant's phase-mean current:
+| case | burst | DMA |
+|---|---|---|
+| as it is (5-20 ms) | 3.0 A | 4.9 A |
+| no ADC noise (5-20 ms) | 2.8 A | 2.3 A |
+| no IGBT delays (10-20 ms) | 2.4 A | 0.11 A |
+| neither (10-20 ms) | 0.23 A | 0.23 A |
+| loop closed at 10 ms (OpenLoopStart; 10-20 ms) | 0.02 A | 0.01 A |
+| the same, no noise | 0.18 A | 0.15 A |
+- Not the burst: today the DMA is worse. GSSAM_expint shows the same (3.3 / 5.3 A); PI 0.03 A on the PWL.
+- IGBT delays (since 2026-12-15): pulses 0.58 us longer = ~0.3 V on L = ~3800 A/s that the FL and the Kalman filter do not model.
+  The preload absorbs it at the first update, but the filter starts on the raw sample and then moves to its own biased
+  steady state, and the FL follows that move (its duty depends on the voltages and currents, not only on the error).
+- First-sample noise: the preload takes it as permanent (an integrator offset of dV/L, 12 500 A/s per V). In the 2026-12-09
+  runs there were no delays, so this is the likely cause of the burst-only error then (inferred, not rerun).
+- The PI is immune: its duty depends only on the error, with a small gain.
+- OpenLoopStart cures it: the integrator is preloaded at every update until the filter has settled. On the bench: let the
+  observer run before closing an FL loop; the firmware starts its integrator at 0 (no such transfer).
 
 ### No prefilter variants (2026-12-09, results/..._20261209_131222, 42 runs, 14.7 min)
 

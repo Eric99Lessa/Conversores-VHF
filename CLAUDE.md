@@ -14,7 +14,7 @@ Chrome): `docs/README.md`.
 ## How the user works
 - Coding style and reviews: the ponytail plugin (`/ponytail`, `/ponytail-review`). Slides and
   presentations: the frontend-slides skill.
-- Backlog and session state: planning-with-files at the repo root (`task_plan.md` open items #N,
+- Backlog and session state: planning-with-files at the repo root (`task_plan.md` open items #N, `task_plan_completed.md` finished ones,
   `findings.md` details, `progress.md` done log). Update them with each piece of work.
 - Explain each design choice (what, where, why) before making it; minimal option first. Ask before
   anything that changes the physics or a convention below (never swap device types or invert a sign
@@ -66,7 +66,7 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   Simscape / SPS power stage; the averaged plants' ESR is on the load side, never a rectifier). Fixed-step local solvers
   were tested and not adopted (findings *ESR option 5*). Every plant supports p.ESR > 0 (`gssam_esr`, `esr_products`).
 - Duty `p.d0` = the switched IGBT's: low IGBT in Boost and Bidirectional (d_top = 1 - d; the firmware's
-  complementary duty_cmd is d_top, `control_task` converts), high IGBT in Buck. Tests are profiles:
+  complementary duty_cmd too since 2026-12-16, user: no conversion anywhere), high IGBT in Buck. Tests are profiles:
   `p.duty_profile` (`duty_profiles`), `ctrl.IL_ref_profile` (`controller_settings(..., IL_ref=, t_ref=)`).
 - MCPWM output A drives the LOW IGBT; dead time 2 µs; phases U at 0, V at T/3, W at 2T/3.
 - IGBT switching delays in every plant (`p.t_on_delay` 328 ns, `p.t_off_delay` 910 ns: gate driver placeholder 50 ns +
@@ -93,6 +93,8 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
 - Before touching any `.slx`, load the skills `simulink-diagram-design` and `conversores-simulink`
   (plus MathWorks `building-simulink-models` / `arranging-simulink-layouts`).
 - Validate first, prettify after (layout and labels only once the method is accepted).
+- Always check the prints: regenerate them (`simulink/prints/export_model_prints`) after a model change and look at every changed
+  image, also when the audit is clean (user, 2026-12-16).
 - Finish with the audit (algebraic-loop check per plant touched, via
   `simulate_converter(p, Plant=..., SimulationInputOnly=true)`), `model_check`, and
   `Matlab/simulink_audit/run_model_audit` (commit its report; exceptions only in
