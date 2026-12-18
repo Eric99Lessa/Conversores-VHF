@@ -383,3 +383,33 @@ colour per plant (position in `plant_names`), black the reference.
   "always check the prints" in both skills, CLAUDE.md and the audit README
 - [x] #92 `rectifier_test.slx` literal `V_dc = 12` in *Source*: now `V_src0`, set by `rectifier_average_model.m` to `p.V_LV` (user,
   2026-12-17). Zero-length Generator run compiles; run_model_audit: 0 open findings
+- [x] #96 Bench console in the browser (user, 2026-12-17): `Firmware/web/bench.html` (Web Serial, Chrome / Edge): connection with the
+  script's baud sequence, modes, duty, references, raw commands with their answers, page limits, groups, live values and link
+  health, live plots, recording (the script's CSV and `_commands.csv`), profiles, ESP32 log, PNG. Decoder = port of
+  `telemetry_frame.py`, equal on 3 random streams (`test/decoder_test.html`); self-test on a simulated ESP32 (`?mock=auto`).
+  Not run on the board (#85)
+- [x] #97 Bluetooth SPP link on the communication ESP32 (user, 2026-12-17): `bluetooth.c/.h` (BR/EDR, Bluedroid, SPP server
+  "Conversores", fixed PIN `BT_PIN`, one client, TX ring buffer with congestion handling), shared commands in `console.c/.h` (moved
+  verbatim from `uart_task.c`; `B` UART only), text and frames mirrored to both links, BT stacks on core 1 (the SPI master is on
+  core 0), control ESP32 releases the BT memory. Page: INFO only on a Bluetooth port. Syntax-checked 12 files x 6 variants; not built
+  (`idf.py`) nor run (#85)
+- [x] #99 Emulated bench (user, 2026-12-17): `Matlab/bench_emulator/run_bench_emulator` runs the PWL plant with the firmware's
+  controller (MEX) and serves the board's protocol on localhost (raw TCP for `serial_telemetry.py` `socket://`, WebSocket for
+  `bench.html` *Simulation*): the board's commands and answers, the firmware's frames (telemetry moved to `Firmware/main/telemetry.c`,
+  compiled into the MEX: `fw('telem')`, `fw('encode')`), profiles on simulated time (`F <t> <cmd>`, `F go`), the simulation waits
+  without a client. Checked with both consoles (`check_emulator.py`, `Firmware/web/test/sim_test.html`). Found and fixed on the way:
+  both decoders lost the INFO keys when frames came ahead of the answer (bytes in front of `TINFO`)
+- [x] #100 Bench consoles: runs and profiles in `Firmware/bench_data/` (user, 2026-12-18): every connection recorded by default
+  into `results/bench/` or `results/emulator/`, named by the date and time of the start unless named; profiles in `profiles/`
+  (moved from `Firmware/python/Profiles/`), one button each in the page with preview and description, `F` lists them in the
+  script. The page remembers the folder (IndexedDB). Fixed: the plot Pause stopped drawing, so a panel added or a signal ticked
+  while paused stayed blank (now Pause freezes the buffers only)
+- [x] #101 Bench page plots (user, 2026-12-18): PNG with legend and axis labels, one image of all the plots and a taller one per
+  plot; window *From start* (the whole run, 300 s kept); profile `duty_staircase.csv` (0 to 0.8 and back to 0, 0.05 each 0.2 s, 3 cycles)
+- [x] #103 Emulated bench: every test possible there (one simulation per converter / source), real time with a DC source, clock in the
+  page (user, 2026-12-18; findings *Emulated bench: every mode and its speed*)
+- [x] #102 Firmware PI oscillating in the Buck: the model-free KF's lag; its Q is 100x the first values in both codes (user, 2026-12-18)
+- [x] #104 Observer selection in the firmware, organised as the control modes: none, model-free KF, model-based KF (command `O`, page,
+  script, emulator, telemetry; user, 2026-12-18; findings *Observers in the firmware*)
+- [x] #105 Firmware constants and gains (user, 2026-12-18): `L_nom` 80 uH, `RL_nom` 0.1, `VD_nom` 1.1; the designed gains computed in the
+  firmware when the control mode changes (`gains.c`); the emulated bench runs the firmware as flashed (findings *Gains in the firmware*)

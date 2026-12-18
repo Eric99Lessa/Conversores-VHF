@@ -3,6 +3,7 @@
 #include "observer.h"
 #include "model.h"
 #include "optim.h"
+#include "gains.h"
 #include <math.h>
 #include <string.h>
 
@@ -179,6 +180,8 @@ void control_params_default(control_params_t *p)
     static const float R[SIG_COUNT] = R_MEAS;
     static const float Q_val[SIG_COUNT] = Q_VAL;
     static const float Q_dot[SIG_COUNT] = Q_DOT;
+    static const float mkf_r[SIG_COUNT] = MKF_R;
+    static const float mkf_q[SIG_COUNT] = MKF_Q;
 
     memset(p, 0, sizeof(*p));
     p->Ts = 1.0f / CONTROL_RATE_HZ;
@@ -190,15 +193,13 @@ void control_params_default(control_params_t *p)
     p->VI = VI_nom;
     p->R_igbt = R_IGBT_nom;
     p->R_diode = R_DIODE_nom;
-    p->Kp_pi = 0.0037620295938644f / 1000.0f; // tau = settling_time/4 (gains of 2026-11, not the control_design ones)
-    p->Ti_pi = 5.789223840007358e-5f;
-    p->Kp_fbl = 4.0f / 0.1f;                  // settling time 0.1 s
-    p->Ti_fbl = 1000.0f;
     p->Kp_V = 0.0f; // placeholder (the voltage loop is not designed: #43); Kp_V = 0: IL_ref = IL_eq, the feed-forward
     p->Ti_V = 1.0f;
     memcpy(p->R_meas, R, sizeof(R));
     memcpy(p->Q_val, Q_val, sizeof(Q_val));
     memcpy(p->Q_dot, Q_dot, sizeof(Q_dot));
+    memcpy(p->mkf_r, mkf_r, sizeof(mkf_r));
+    memcpy(p->mkf_q, mkf_q, sizeof(mkf_q));
     p->plant_id = true;
     p->load_id = true;
 }
@@ -210,11 +211,6 @@ void control_init(control_state_t *s, const control_params_t *p)
     {
         s->theta_sys[i][IDX_RL] = p->RL0;
         s->theta_sys[i][IDX_VD] = p->VD0;
-    }
-    for (int i = 0; i < SIG_COUNT; i++) // KF covariances: p11 = p22 = 1, p12 = 0 for every signal (as the simulation)
-    {
-        s->p11[i] = 1.0f;
-        s->p22[i] = 1.0f;
     }
 }
 
@@ -233,11 +229,11 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
         z[SIG_I_HIGH] = model_estimate_i_high(s->x_hat, s->duty_bot, s->duty_top, s->x_dot_hat[SIG_V_HIGH], C);
     }
 
-    // Kalman Filter Update; first period: the prediction starts at the measurement (from 0 the first derivative
-    // estimate is ~z/Ts and the identification took its first, lasting Adam step on it; as the simulation)
-    if (!s->started)
-        memcpy(s->x_pred, z, sizeof(z));
-    kf_update_states(s->x_pred, s->x_dot_pred, s->p11, s->p12, s->p22, z, p->R_meas, s->x_hat, s->x_dot_hat, SIG_COUNT);
+    // Observer update (x_hat, x_dot_hat), by the selected one (observer.c); started when first selected
+    const bool obs_start = !s->started || s->obs.type != r->observer;
+    if (obs_start)
+        observer_start(s, p, (observer_type_t)r->observer, z);
+    observer_update(s, p, z, obs_start);
 
     // Evaluate derivatives by model
     model_derivatives(s->x_dot_model, s->x_hat, s->duty_bot, s->duty_top, p->L, s->theta_sys, C,
@@ -246,8 +242,19 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     // Identify plant parameters (RL, VD)
 #if PLANT_ID == PLANT_ID_ON
     if (p->plant_id && s->started) // not in the first period (no derivative estimate yet)
-        plant_id_update(&s->plant_id_state, s->theta_sys, s->x_hat, s->x_dot_hat, s->duty_bot, s->duty_top, p->L,
+    {
+        // The voltages of the regression: the estimates, except the model-based filter's, which depend on theta_sys
+        // itself (it would regress on its own prediction and drift): the measured ones (as the simulation)
+        float x_id[SIG_COUNT];
+        memcpy(x_id, s->x_hat, sizeof(x_id));
+        if (s->obs.type == OBS_MODEL_KF)
+        {
+            x_id[SIG_V_LOW] = z[SIG_V_LOW];
+            x_id[SIG_V_HIGH] = z[SIG_V_HIGH];
+        }
+        plant_id_update(&s->plant_id_state, s->theta_sys, x_id, s->x_dot_hat, s->duty_bot, s->duty_top, p->L,
                         p->VI, p->R_igbt, p->R_diode);
+    }
 #endif
 
     // Identify load parameters (G, IDC)
@@ -255,6 +262,23 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     if (p->load_id && s->started)
         load_id_update(&s->load_id_state, s->theta_load, s->x_hat, s->x_dot_hat, C);
 #endif
+
+    // New control mode: its gains, at the present source voltage, and the integrals from 0 (they mean another thing in
+    // each law). While there are no valid gains (source off): tried again every period
+    if (r->ctrl_mode != s->ctrl_mode || (r->ctrl_mode != CTRL_OPEN && !s->gains_ok))
+    {
+#if PWM_MODE == PWM_MODE_BUCK
+        const float V_source = s->x_hat[SIG_V_HIGH];
+#else
+        const float V_source = s->x_hat[SIG_V_LOW];
+#endif
+        s->ctrl_mode = r->ctrl_mode;
+        s->Kp_i = p->Kp_i;
+        s->Ti_i = p->Ti_i;
+        s->gains_ok = p->Kp_i > 0.0f || current_gains((control_mode_t)r->ctrl_mode, p, V_source, &s->Kp_i, &s->Ti_i);
+        memset(s->int_err_I, 0, sizeof(s->int_err_I));
+        memset(s->err_I_ant, 0, sizeof(s->err_I_ant));
+    }
 
     // Current reference: the I command, or the voltage loop (outer) in closed loop:
     // IL_ref = equilibrium current at Vout_ref + PI of the voltage error
@@ -286,46 +310,47 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     }
 
     // Compute duty based on selected mode
-    switch ((control_mode_t)r->ctrl_mode)
+    static const float d_zero[PHASES_COUNT] = {0.0f};
+    switch (r->ctrl_mode == CTRL_OPEN || s->gains_ok ? (control_mode_t)r->ctrl_mode : CTRL_OPEN)
     {
     case CTRL_OPEN:
-        duty_open(s->duty_bot, s->duty_top, r->d_cmd);
+        duty_open(s->duty_bot, s->duty_top, r->ctrl_mode == CTRL_OPEN ? r->d_cmd : d_zero);
         break;
     case CTRL_CASCADE:
-        duty_cascade(s->duty_bot, s->duty_top, s->err_I, s->int_err_I, p->Kp_pi, p->Ti_pi);
+        duty_cascade(s->duty_bot, s->duty_top, s->err_I, s->int_err_I, s->Kp_i, s->Ti_i);
         break;
     case CTRL_FBLIN:
         duty_fb_lin(s->duty_bot, s->duty_top, s->x_hat, p->L, s->theta_sys, s->err_I, s->int_err_I,
-                    p->Kp_fbl, p->Ti_fbl, p->VI, p->R_igbt, p->R_diode);
+                    s->Kp_i, s->Ti_i, p->VI, p->R_igbt, p->R_diode);
         break;
     default:
         // Unknown mode -> Keep at 0
         break;
     }
 
-    // Predict
-    // Note that the prediction step does not depend on Z, so it's the same for load current even if it's not measured
-    kf_predict_states(s->x_pred, s->x_dot_pred, s->x_hat, s->x_dot_hat, s->p11, s->p12, s->p22, p->Q_val, p->Q_dot,
-                      p->Ts, SIG_COUNT);
+    // Observer prediction for the next period, with the new duty
+    observer_predict(s, p);
 
     s->started = true;
 
     // Telemetry: every group's values this step knows (the SPI slave sends the ones selected)
-    tv->state = (float)(PWM_MODE | (r->ctrl_mode & 0xF) << 2);
+    tv->state = (float)(PWM_MODE | (r->ctrl_mode & 0xF) << 2 | (s->obs.type & 0xF) << 6);
     memcpy(tv->z, z, sizeof(tv->z));
     memcpy(tv->x, s->x_hat, sizeof(tv->x));
     tv->IL_ref = IL_ref; // G3 (no meaning in open loop)
     memcpy(tv->duty_ctrl, s->duty_bot, sizeof(s->duty_bot));
     memcpy(tv->duty_ctrl + PHASES_COUNT, s->duty_top, sizeof(s->duty_top));
     memcpy(tv->d_cmd, r->d_cmd, sizeof(tv->d_cmd));
-    memcpy(tv->x_pred, s->x_pred, sizeof(tv->x_pred));
+    memcpy(tv->x_pred, s->obs.x_pred, sizeof(tv->x_pred));
     memcpy(tv->x_dot, s->x_dot_hat, sizeof(tv->x_dot));
     memcpy(tv->x_dot_model, s->x_dot_model, sizeof(tv->x_dot_model));
     memcpy(tv->theta_sys, s->theta_sys, sizeof(tv->theta_sys));
     memcpy(tv->theta_load, s->theta_load, sizeof(tv->theta_load));
     memcpy(tv->err_I, s->err_I, sizeof(tv->err_I));
     memcpy(tv->int_err_I, s->int_err_I, sizeof(tv->int_err_I));
-    memcpy(tv->p11, s->p11, sizeof(tv->p11));
-    memcpy(tv->p12, s->p12, sizeof(tv->p12));
-    memcpy(tv->p22, s->p22, sizeof(tv->p22));
+    memcpy(tv->p11, s->obs.p11, sizeof(tv->p11));
+    memcpy(tv->p12, s->obs.p12, sizeof(tv->p12));
+    memcpy(tv->p22, s->obs.p22, sizeof(tv->p22));
+    tv->Kp_i = s->Kp_i;
+    tv->Ki_i = s->Ti_i > 0.0f ? s->Kp_i / s->Ti_i : 0.0f;
 }

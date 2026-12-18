@@ -4,6 +4,7 @@
 #include "model.h"
 #include "optim.h"
 #include <math.h>
+#include <string.h>
 
 static void kf_update_scalar(float *x_val, float *x_dot, float *p11, float *p12, float *p22, const float x_pred, const float x_dot_pred, const float z, const float R)
 {
@@ -34,7 +35,7 @@ static void kf_predict_scalar(float *x_val_p, float *x_dot_p, float *p11, float 
     *p22 += q_dot;
 }
 
-void kf_update_states(const float x_pred[], const float x_dot_pred[], float p11[], float p12[], float p22[], const float z[], const float R[], float x_val[], float x_dot[], const int count)
+static void kf_update_states(const float x_pred[], const float x_dot_pred[], float p11[], float p12[], float p22[], const float z[], const float R[], float x_val[], float x_dot[], const int count)
 {
     for (int i = 0; i < count; i++)
     {
@@ -42,12 +43,195 @@ void kf_update_states(const float x_pred[], const float x_dot_pred[], float p11[
     }
 }
 
-void kf_predict_states(float x_pred[], float x_dot_pred[], const float x_val[], const float x_dot[], float p11[], float p12[], float p22[],
+static void kf_predict_states(float x_pred[], float x_dot_pred[], const float x_val[], const float x_dot[], float p11[], float p12[], float p22[],
                        const float q_val[], const float q_dot[], const float Ts, const int count)
 {
     for (int i = 0; i < count; i++)
     {
         kf_predict_scalar(&x_pred[i], &x_dot_pred[i], &p11[i], &p12[i], &p22[i], x_val[i], x_dot[i], q_val[i], q_dot[i], Ts);
+    }
+}
+
+// ===== MODEL-BASED KALMAN FILTER (OBS_MODEL_KF) =====
+// The simulation's mkf_update (converter_control/controller/control_task.m, ObserverMethod "ModelKalman") with the load
+// current as a state (ModelKalmanLoad "RandomWalk": no load identification needed) and without the sensor filters'
+// states (ModelKalmanSensor false; no difference in closed loop, 2026-12-18) nor the rectifier models.
+// States in adc_signal_t order: IL1..3, V_LOW, V_HIGH, I_load (I_HIGH; in Buck the load current on LV).
+
+#define MKF_N SIG_COUNT
+#define MKF_I_LOAD SIG_I_HIGH
+#if PWM_MODE == PWM_MODE_BUCK
+#define MKF_Z (SIG_COUNT - 1) // I_HIGH is not a state there
+#else
+#define MKF_Z Z_COUNT
+#endif
+
+static void mkf_start(control_state_t *s, const control_params_t *p, const float z[SIG_COUNT])
+{
+    observer_state_t *o = &s->obs;
+    // Load current from the balance in steady state: what the legs put into the load's side
+    float I_load = 0.0f;
+    for (int i = 0; i < PHASES_COUNT; i++)
+        I_load += z[i] * load_fraction(s->duty_bot, s->duty_top, i);
+    o->I_load = I_load;
+
+    memset(o->P, 0, sizeof(o->P));
+    for (int i = 0; i < MKF_N; i++)
+        o->P[i][i] = i == MKF_I_LOAD ? 1.0f : p->mkf_r[i] * p->mkf_r[i];
+}
+
+static void mkf_update(control_state_t *s, const control_params_t *p, const float z[SIG_COUNT], bool start)
+{
+    observer_state_t *o = &s->obs;
+    float x[MKF_N];
+    memcpy(x, start ? z : o->x_pred, sizeof(x));
+    x[MKF_I_LOAD] = o->I_load;
+
+    // One measurement at a time (independent noises: the same as all at once, without a matrix inverse)
+    for (int m = 0; m < MKF_Z && !start; m++)
+    {
+        float Pm[MKF_N];
+        memcpy(Pm, o->P[m], sizeof(Pm)); // row m = column m
+        const float S = Pm[m] + p->mkf_r[m] * p->mkf_r[m];
+        const float innov = z[m] - x[m];
+        for (int i = 0; i < MKF_N; i++)
+        {
+            const float K = Pm[i] / S;
+            x[i] += K * innov;
+            for (int j = 0; j < MKF_N; j++)
+                o->P[i][j] -= K * Pm[j];
+        }
+    }
+    o->I_load = x[MKF_I_LOAD];
+
+    // Derivatives: differences of the estimates, which include the corrections (the model's own derivative would make
+    // the identifications regress on its prediction)
+    float x_old[SIG_COUNT];
+    memcpy(x_old, s->x_hat, sizeof(x_old));
+    memcpy(s->x_hat, x, sizeof(float) * (SIG_V_HIGH + 1));
+#if PWM_MODE == PWM_MODE_BUCK
+    s->x_hat[SIG_I_HIGH] = model_estimate_i_high(s->x_hat, s->duty_bot, s->duty_top, 0.0f, p->C);
+#else
+    s->x_hat[SIG_I_HIGH] = o->I_load;
+#endif
+    for (int i = 0; i < SIG_COUNT && !start; i++)
+        s->x_dot_hat[i] = (s->x_hat[i] - x_old[i]) / p->Ts;
+}
+
+static void mkf_predict(control_state_t *s, const control_params_t *p)
+{
+    enum { M = MKF_N + 1 };
+    observer_state_t *o = &s->obs;
+
+    // x' = A x + b, discretized with the duty of the next period: E = exp([A b; 0 0] Ts) = I + B (I + B/2 (I + B/3 ...)).
+    // Ts is close to the LC period (80 uH, 12 mF: |eig(B)| up to 1.8 at 1 kHz), so the series needs 12 terms (error
+    // 6e-6; with 3 the filter was wrong); B has 16 elements that are not 0, the others are skipped
+    float B[M][M], E[M][M] = {{0.0f}}, T[M][M];
+    model_matrix(B, s->duty_bot, s->duty_top, p->L, s->theta_sys, p->C, p->VI, p->R_igbt, p->R_diode);
+    for (int i = 0; i < M; i++)
+        E[i][i] = 1.0f;
+    for (int k = 12; k >= 1; k--)
+    {
+        memset(T, 0, sizeof(T));
+        for (int i = 0; i < M; i++)
+        {
+            T[i][i] = 1.0f;
+            for (int l = 0; l < M; l++)
+            {
+                if (B[i][l] == 0.0f)
+                    continue;
+                const float b = B[i][l] * p->Ts / k;
+                for (int j = 0; j < M; j++)
+                    T[i][j] += b * E[l][j];
+            }
+        }
+        memcpy(E, T, sizeof(E));
+    }
+
+    float x[M];
+    memcpy(x, s->x_hat, sizeof(s->x_hat));
+    x[MKF_I_LOAD] = o->I_load;
+    x[MKF_N] = 1.0f;
+    for (int i = 0; i < MKF_N; i++)
+        o->x_pred[i] = dot_product(E[i], x, M);
+
+    // P = E P E' + Q
+    float EP[MKF_N][MKF_N];
+    for (int i = 0; i < MKF_N; i++)
+        for (int j = 0; j < MKF_N; j++)
+            EP[i][j] = dot_product(E[i], o->P[j], MKF_N); // P symmetric
+    for (int i = 0; i < MKF_N; i++)
+        for (int j = 0; j <= i; j++)
+            o->P[i][j] = o->P[j][i] = dot_product(EP[i], E[j], MKF_N) + (i == j ? p->mkf_q[i] * p->mkf_q[i] : 0.0f);
+
+    for (int i = 0; i < MKF_N; i++) // telemetry
+    {
+        o->p11[i] = o->P[i][i];
+        o->p12[i] = 0.0f;
+        o->p22[i] = 0.0f;
+    }
+}
+
+// ===== OBSERVER SELECTION =====
+
+void observer_start(control_state_t *s, const control_params_t *p, observer_type_t type, const float z[SIG_COUNT])
+{
+    observer_state_t *o = &s->obs;
+    o->type = type;
+    // The prediction starts at the measurement (from 0 the first derivative estimate is ~z/Ts and the identification
+    // took its first, lasting Adam step on it; as the simulation) and at the derivative estimated so far
+    memcpy(o->x_pred, z, sizeof(o->x_pred));
+    memcpy(o->x_dot_pred, s->x_dot_hat, sizeof(o->x_dot_pred));
+    for (int i = 0; i < SIG_COUNT; i++)
+    {
+        o->p11[i] = type == OBS_KF ? 1.0f : 0.0f;
+        o->p12[i] = 0.0f;
+        o->p22[i] = type == OBS_KF ? 1.0f : 0.0f;
+    }
+    if (type == OBS_MODEL_KF)
+        mkf_start(s, p, z);
+}
+
+void observer_update(control_state_t *s, const control_params_t *p, const float z[SIG_COUNT], bool start)
+{
+    observer_state_t *o = &s->obs;
+    switch ((observer_type_t)o->type)
+    {
+    case OBS_KF:
+        kf_update_states(o->x_pred, o->x_dot_pred, o->p11, o->p12, o->p22, z, p->R_meas, s->x_hat, s->x_dot_hat, SIG_COUNT);
+        break;
+    case OBS_MODEL_KF:
+        mkf_update(s, p, z, start);
+        break;
+    case OBS_NONE:
+    default:
+        // Unknown observer -> the measurements
+        for (int i = 0; i < SIG_COUNT; i++)
+        {
+            if (!start)
+                s->x_dot_hat[i] = (z[i] - s->x_hat[i]) / p->Ts;
+            s->x_hat[i] = z[i];
+        }
+        break;
+    }
+}
+
+void observer_predict(control_state_t *s, const control_params_t *p)
+{
+    observer_state_t *o = &s->obs;
+    switch ((observer_type_t)o->type)
+    {
+    case OBS_KF:
+        kf_predict_states(o->x_pred, o->x_dot_pred, s->x_hat, s->x_dot_hat, o->p11, o->p12, o->p22, p->Q_val, p->Q_dot,
+                          p->Ts, SIG_COUNT);
+        break;
+    case OBS_MODEL_KF:
+        mkf_predict(s, p);
+        break;
+    case OBS_NONE:
+    default:
+        memcpy(o->x_pred, s->x_hat, sizeof(o->x_pred)); // telemetry only
+        break;
     }
 }
 

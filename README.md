@@ -63,3 +63,4 @@ The generator is the hardest source (largest overshoot, slowest settling). Obser
 
 Rerun the studies with the datasheet device values, fix the model-free runaway with the variac, measure the bench
 placeholders ([`BENCH_MEASUREMENTS.md`](BENCH_MEASUREMENTS.md)), and port the chosen laws to the firmware.
+Tests still to run: [`PENDING_TESTS.md`](PENDING_TESTS.md).

@@ -41,7 +41,8 @@ function ctrl = controller_settings(p, options)
 %   Model parameters of the laws and of the estimators: nominal values of p (p.L,
 %   p.R_L, p.VD; C: the load-side capacitance). Observer and identification settings:
 %   firmware calibration.h (R_MEAS, Q_VAL, Q_DOT, RL/VD limits) and observer.c (Adam).
-%   KalmanQScale (default 1: calibration.h) multiplies Q_VAL and Q_DOT of the "Kalman" observer
+%   KalmanQScale (default 1: calibration.h; its Q is 100x the first one since 2026-12-18, user, #102: the old 100 is
+%   now 1) multiplies Q_VAL and Q_DOT of the "Kalman" observer
 %   (simulation tuning; 100 follows the steps better, compare_filters 2026-12-05).
 %   LoadIdMethod "Kalman" (default since 2026-12-08, the filter study's choice; simulation only: random-walk parameters,
 %   LoadIdKalmanQ [S, A] per sqrt(s), LoadIdKalmanR [A]; on I_load = G V_load + IDC only; see the load
@@ -49,8 +50,8 @@ function ctrl = controller_settings(p, options)
 %   Observer=true, PlantID=true, LoadID=true switch them on (firmware flags; all off by
 %   default).
 %   ObserverMethod chooses the observer (value + derivative of each signal):
-%     "ModelKalman" (default since 2026-12-08, the filter study's choice; simulation only: Firmware: observer.c
-%     runs the per-signal "Kalman"), "Kalman" (the firmware's), "SavitzkyGolay" or "AlgebraicEstimator" (sliding
+%     "ModelKalman" (default since 2026-12-08, the filter study's choice; in the firmware since 2026-12-18 with
+%     ModelKalmanLoad "RandomWalk", ModelKalmanSensor false: OBS_MODEL_KF), "Kalman" (OBS_KF, the firmware's at boot), "SavitzkyGolay" or "AlgebraicEstimator" (sliding
 %     window of 2*ObserverWindow + 1 samples, estimate at the newest sample;
 %     observers/derivative_filters, savgol_coeffs / alg_est_coeffs; simulation only, not in
 %     the firmware). ObserverWindow default: a 2*6 ms window, round(6 ms/T_ctrl) (12 at 2 kHz,
@@ -86,7 +87,7 @@ function ctrl = controller_settings(p, options)
 %     Process noise ModelKalmanSourceQ = std per update of [i_g, V0] (generator) or [-, A]
 %     (variac); V_LV then gets ModelKalmanQ(3). ModelKalmanCurrentRipple (variac, default 1) scales
 %     the currents' ripple std (0: none, the currents weighted as with a DC source).
-%     ModelKalmanLoad, the load current of the model (simulation only; observer study 2026-12-08):
+%     ModelKalmanLoad, the load current of the model (observer study 2026-12-08; firmware: "RandomWalk"):
 %       "LoadId" (default): G*V_load + IDC from the load identification (LoadIdMethod);
 %       "RandomWalk": one more state, the load current, a random walk of std ModelKalmanLoadQ
 %         [A/sqrt(s)] (per update x sqrt(Ts)); no load identification in the filter;
@@ -285,8 +286,8 @@ function ctrl = controller_settings(p, options)
     ctrl.mkf_r = max(r_min, sqrt([p.var_IL*ones(p.n_phases, 1); p.var_LV; p.var_HV]/max(p.adc_samples, ctrl.adc_block)));
     % Kalman filter (calibration.h)
     ctrl.R_meas = 0.01*ones(n_sig, 1);
-    ctrl.Q_val = 1e-4*options.KalmanQScale*ones(n_sig, 1);
-    ctrl.Q_dot = options.KalmanQScale*ones(n_sig, 1);
+    ctrl.Q_val = 1e-2*options.KalmanQScale*ones(n_sig, 1);
+    ctrl.Q_dot = 100*options.KalmanQScale*ones(n_sig, 1);
 
     % Plant identification [R_L, VD] (observer.c, calibration.h)
     ctrl.plant_id = options.PlantID;

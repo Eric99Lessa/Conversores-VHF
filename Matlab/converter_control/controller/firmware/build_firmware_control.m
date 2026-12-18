@@ -7,20 +7,26 @@ function name = build_firmware_control(pwm_mode, rate_hz, options)
 %   mode; rate_hz: CONTROL_RATE_HZ (the identification's step uses it). The other selections:
 %   PLANT_ID and LOAD_ID compiled in (switched at run time by the parameters), VOLTAGE_CTRL off,
 %   IL_OUT_MEAS without the HV current sensor, as config.h ships. Rebuilds only when a source is newer than the
-%   binary (Force=true: always). The binaries are git-ignored (*.mex*).
+%   binary (Force=true: always). Board=true (the emulated bench): every selection as control_config.h has it, except
+%   the PWM mode (firmware_control_mex_<pwm_mode>_board; rate_hz is not used).
+%    The binaries are git-ignored (*.mex*).
 
     arguments
         pwm_mode (1,1) double {mustBeMember(pwm_mode, [0 1 2])}
         rate_hz (1,1) double {mustBeInteger, mustBePositive} = 1000
         options.Force (1,1) logical = false
+        options.Board (1,1) logical = false
     end
     here = fileparts(mfilename("fullpath"));
     fw = fullfile(here, "..", "..", "..", "..", "Firmware", "main");
     assert(isfolder(fw), "build_firmware_control: Firmware/main not found at %s", fw);
     name = sprintf("firmware_control_mex_%d_%d", pwm_mode, rate_hz);
+    if options.Board
+        name = sprintf("firmware_control_mex_%d_board", pwm_mode);
+    end
     out = fullfile(here, name + "." + mexext);
 
-    core = ["control_step.c", "model.c", "observer.c", "optim.c"];
+    core = ["control_step.c", "model.c", "observer.c", "optim.c", "gains.c", "telemetry.c"];
     src = [fullfile(here, "firmware_control_mex.c"), fullfile(fw, core)];
     hdr = dir(fullfile(fw, "*.h"));
     deps = [src, string(fullfile({hdr.folder}, {hdr.name}))];
@@ -33,7 +39,10 @@ function name = build_firmware_control(pwm_mode, rate_hz, options)
     end
     defs = ["-DPWM_MODE=" + pwm_mode, "-DCONTROL_RATE_HZ=" + rate_hz, "-DPLANT_ID=1", "-DLOAD_ID=1", ...
             "-DVOLTAGE_CTRL=0", "-DIL_OUT_MEAS=0"];
-    fprintf("  building %s (firmware control core, PWM mode %d, %d Hz)...\n", name, pwm_mode, rate_hz);
+    if options.Board
+        defs = "-DPWM_MODE=" + pwm_mode;
+    end
+    fprintf("  building %s (firmware control core)...\n", name);
     mex("-R2018a", "-silent", "-I" + fw, defs{:}, 'CFLAGS=$CFLAGS -std=gnu11 -Wall', ...
         "-outdir", here, "-output", name, src{:});
     clear(name);  % a rebuilt binary replaces the loaded one

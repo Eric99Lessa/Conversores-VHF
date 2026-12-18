@@ -12,6 +12,10 @@
 #define COMMS_MODE_ON 1  // COMMS ESP
 #define COMMS_MODE COMMS_MODE_OFF
 
+// BLUETOOTH (communication ESP32, bluetooth.c): SPP server name and the fixed pairing PIN (4-16 digits; set your own)
+#define BT_DEVICE_NAME "Conversores"
+#define BT_PIN "1234"
+
 // PWM
 #define PWM_INIT_DUTY_PC 0.0f
 #define PWM_UNIT MCPWM_UNIT_0

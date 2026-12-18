@@ -41,6 +41,16 @@ def crc16_x25(data):
     return crc ^ 0xFFFF
 
 
+def layout_tag_start(s):
+    """A layout line (TINFO, TGROUP, TINFO_END) from its tag: before the layout is known, the frames ahead of the INFO
+    answer are taken as text and end up in front of its first line."""
+    for tag in ('TINFO_END', 'TINFO,', 'TGROUP,'):
+        i = s.rfind(tag)
+        if i > 0:
+            return s[i:]
+    return s
+
+
 class Layout:
     """Groups and columns of the frame, from the firmware's TINFO / TGROUP lines."""
 
@@ -115,7 +125,7 @@ class StreamSplitter:
         while b'\n' in self.text:
             line, _, rest = self.text.partition(b'\n')
             self.text = bytearray(rest)
-            s = line.decode('utf-8', errors='replace').strip()
+            s = layout_tag_start(line.decode('utf-8', errors='replace').strip())
             if s:
                 self.layout.feed_line(s)
                 out.append(('text', s))
@@ -159,12 +169,12 @@ class StreamSplitter:
 
 def derived(values, info):
     """
-    Flags worked out here instead of in the firmware (task_plan.md #33/#38): PWM and control modes from the state
-    byte, overrun (loop period or execution time beyond the control period, 10 % margin) and duty_clamped (the
+    Flags worked out here instead of in the firmware (task_plan.md #33/#38): PWM mode, control mode and
+    observer from the state word, overrun (loop period or execution time beyond the control period, 10 % margin) and duty_clamped (the
     switched IGBT's applied duty of any phase at the duty limits, after the MCPWM quantization).
     """
     state = int(values.get('state', 0))
-    pwm_mode, ctrl_mode = state & 0x3, (state >> 2) & 0xF
+    pwm_mode, ctrl_mode, observer = state & 0x3, (state >> 2) & 0xF, (state >> 6) & 0xF
     t_ctrl = 1e6 / info['ctrl_hz']
     overrun = int(values.get('t_period_us', 0) > 1.1 * t_ctrl or values.get('t_exec_us', 0) > t_ctrl)
     ticks = info['period_ticks']
@@ -174,7 +184,7 @@ def derived(values, info):
     eps = 0.5 / ticks
     d = [values[side + p] for p in 'UVW' if side + p in values]
     clamped = int(any(x >= d_hi - eps or x <= d_lo + eps for x in d))
-    return {'pwm_mode': pwm_mode, 'ctrl_mode': ctrl_mode, 'overrun': overrun, 'duty_clamped': clamped}
+    return {'pwm_mode': pwm_mode, 'ctrl_mode': ctrl_mode, 'observer': observer, 'overrun': overrun, 'duty_clamped': clamped}
 
 
-DERIVED_COLUMNS = ['pwm_mode', 'ctrl_mode', 'overrun', 'duty_clamped']
+DERIVED_COLUMNS = ['pwm_mode', 'ctrl_mode', 'observer', 'overrun', 'duty_clamped']

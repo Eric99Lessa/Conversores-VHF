@@ -701,6 +701,41 @@ compare_models fix (the run started with the interpolating version); timings unt
 
 ## Untested changes
 
+The list to run, in order: `PENDING_TESTS.md`. Here the details.
+
+- 2026-12-17 #97 Bluetooth link (`Firmware/main/bluetooth.c`, `console.c`, `uart_task.c`, sdkconfig): xtensa-gcc `-fsyntax-only -Wall
+  -Wextra` clean on every source, COMMS on / off x Boost / Buck / complementary, with the sdkconfig resolved by IDF's confgen. Not
+  run: `idf.py build` (app size with Bluedroid: expected under the 1 MB single-app partition, check it), the UART link unchanged
+  (commands, INFO, 1 kHz frames: the parser moved verbatim, the frame path now goes through `console_frame`), pairing with the PIN
+  (SSP is off: legacy PIN; check the PC asks for it), INFO / commands / recording over Bluetooth from `bench.html` and from the
+  script on `/dev/rfcomm0`, frames/s and gaps over SPP at 51 B and with more groups, the SPI master's 1 ms period with BT on
+  (`bad SPI frames` log, `t_period_us`), a client dropping mid-run (reconnect, converter keeps its command), the control ESP32
+  boots with `bt_release_memory` (BT on in the shared sdkconfig). IDF's choices with BT on: interrupt watchdog check level 5.
+
+- 2026-12-18 #100 `Firmware/web/serve.py`: started by `run_bench_emulator`, emulator runs and PNGs saved in
+  `results/emulator/` (user, 2026-12-18). Not run: a board on Web Serial from `http://127.0.0.1:8000` (a secure context: should
+  work as from file://), a long run's write rate (one POST per 0.5 s flush).
+- 2026-12-18 #100 Bench data folder: checked on the page's self-test (fake folder) and the script's profile lookup only. Not run:
+  the real folder picker and IndexedDB handle in Chrome (pick `Firmware/bench_data`, reload: profiles listed; after a browser
+  restart the permission prompt at Connect / Simulation; with no folder, Connect / Simulation open the picker and refuse a
+  folder not named `bench_data`; Connect's port chooser right after the folder picker, or a second click), a PNG saved next
+  to the run, a run written to `results/bench/` from the board and to
+  `results/emulator/` from the page and from the script on the emulator (`PORT = 'socket://...'`), the script's `F` list.
+- 2026-12-18 #104 Observers: syntax check clean (3 PWM modes x sensor on / off), not run on an ESP32. To check on the board: `O` commands,
+  `t_exec_us` with `O mkf` (12 sparse 7x7 products + covariance; must stay well under 1 ms), `state` as u16 in page and script. Also not run:
+  mkf with the generator / variac, with `IL_OUT_WITH_SENSOR` (I_HIGH measured), plant ID in closed loop with mkf.
+- 2026-12-18 #105 Gains computed in the firmware: syntax check clean, not run on an ESP32. To check: `t_exec_us` of the period of an `M cascade`
+  (about 35 4x4 matrix products: must stay under 1 ms; with the source off only the voltage test runs), `Kp_i` / `Ki_i` of group 15 against
+  `current_control_gains`. Also not run: the source switched on after `M cascade`, a generator / variac (the ripple of the voltage read).
+- 2026-12-17 #99 Emulated bench: run in every mode 2026-12-18 (*Emulated bench: every mode and its speed*). Not run: an AC source on HV,
+  `V` (no effect in the current modes).
+  The decoder fix (lines start at their layout tag) also changes the bench path: check with #85 that INFO is read on the first try.
+- 2026-12-17 #96 `Firmware/web/bench.html` checked only against the simulated ESP32 (`mock_serial.js`) and the decoder against
+  `telemetry_frame.py`. Not run: a real port. Check with #85: connect (does closing and reopening the port to change the baud
+  reset the ESP32 through DTR / RTS? the page then retries the whole sequence once), INFO and the groups, `M` / `D` / `I`
+  answered, a 1 kHz recording without gaps (frames/s 1000), the CSV against one from `serial_telemetry.py` (same header,
+  `t_ctrl_s`), unplug / replug, a profile with the tab in the background.
+
 - 2026-12-16 `Plant / Sampled` split: `SideSolver="Fixed"`, `SourceOperatingPoint=true` and `p.src_op` run on PWL only (identical
   to the old model); on Triangle their new block paths (`Plant/Triangle/Source bus/Source/Circuits/...`) are not run. Check: a 5 ms
   Boost generator run of each on Triangle, before (git `HEAD` model and `simulate_converter`) and after, compare `res.IL`, `res.V_LV`.
@@ -1708,6 +1743,102 @@ one-period computation delay: recheck once the firmware's timing is known.
   not limit the DC side. The pulse current through 30 uH is set by the few volts between the line and the bus
   (di/dt ~ 2 V / 30 uH ~ 67 A/ms over ~1 ms); the bus ripple is set by C = 12 mF (2 V pp simulated). Value kept until the
   bench measures it (BENCH_MEASUREMENTS.md).
+
+## Observers in the firmware (#104, 2026-12-18)
+
+`observer_type_t` (control_types.h) selected by `O none|kf|mkf`; dispatch in `observer.c` (`observer_start` / `observer_update` /
+`observer_predict`); state word bits 6-9 (now u16: frames 1 byte longer). Boots in `kf`. The model-based one is the simulation's with the
+load current as a state (`ModelKalmanLoad` "RandomWalk") and no sensor states:
+
+- The +0.6..0.9 A offset of the simulation's default came from the load identification ("LoadId"), not the filter: 8.72 A for 8 A in
+  the Buck, 8.03 with "RandomWalk" (8.07 / 8.02 Boost). Sensor states: no difference in closed loop (6 states instead of 11).
+- `ControllerCode="Firmware"` now honours `Observer` / `ObserverMethod` (it always ran the KF before): default `Observer=false` = none.
+- Same inputs to both codes: x equal to 1e-4 or better (float against double); theta_sys 4e-4. First periods differ (initial duty).
+- The discretization needs 12 series terms (|eig(A Ts)| up to 1.8: 80 uH, 12 mF, 1 kHz).
+
+Closed loop, IL1 range at 8 / 12 A (PWL, 1 kHz, both codes within 0.1 A with the PI):
+
+| | none | kf (Q x100) | mkf |
+|---|---|---|---|
+| PI, Buck | 7.7-8.5 / 11.7-12.4 | 7.6-8.3 / 11.6-12.4 | 7.9-8.3 / 11.9-12.3 |
+| PI, Boost (Bidirectional the same) | 7.7-8.2 / 11.7-12.3 | 7.7-8.3 / 11.7-12.3 | 7.8-8.2 / 11.8-12.3 |
+| FL, Buck | 4.3-9.9 / 7.1-16.4 | 1.7-9.2 / 5.8-16.1 | 6.5-8.7 / 11.2-12.5 |
+| FL, Boost | 5.2-10.8 / 3.3-18.7 | 4.7-11.6 / 5.2-16.1 | 7.7-8.4 / 11.9-12.3 |
+
+Model L wrong (mkf, plant 80 uH): +-20 %: PI unchanged, FL Buck 8 A -> 6.9 / 7.9 A mean, Boost within 0.1 A; x1000 (`L_nom`, #105): FL
+peaks 99 A (Buck), 63 A (Boost). Emulated bench (`check_emulator.py`, observers switched with the PI running): Buck, Boost, Bidirectional
+ALL PASS, the current stays within 0.55 A at each switch.
+
+`L_nom` fixed to 80 uH (user, 2026-12-18, #105). FL with the board's own constants (Kp 40, Ti 1000, RL 0.001, VD 0.8), mean at 8 / 12 A,
+peak of the run: 80 uH, mkf: Buck 6.0 / 10.3 (10.8), Boost 6.9 / 11.2 (11.6); kf: Buck 0.8 / 1.1 (2.4), Boost 3.5 / 3.5 (3.8). With the old
+0.08 H: peaks 64-73 A in all four. No spikes left; the steady error is the gains' (no integral) and RL / VD.
+
+MATLAB crashes: `earlyoom` (--prefer MATLAB, 5 % RAM and 10 % swap left) stopped it 4 times on 2026-12-18 (`journalctl -u earlyoom`),
+the 05:32 long run among them.
+
+## Gains in the firmware (#105, 2026-12-18)
+
+`Firmware/main/gains.c`, called by `control_step` when the control mode changes; design values in `calibration.h` (the simulation's
+`current_control_test` design: PI 180 Hz / -60 deg, FL ts 30 ms, zeta 0.707, 10 A per phase, load `R_LOAD_nom`). Computed, not a table:
+the FL's gains are the same for every converter, but the PI's change with the source voltage (Boost Ki 6.44 at 12 V, 1.55 at
+100 V; Buck 16.4 -> 2.13), so a table per converter and mode would hold for one voltage only.
+
+- PI: `currentPlantSmallSignal` with equal phases (3 states with the sensor filter), matrix exponential, response at the crossover,
+  closed loop checked (A^1024 vanishes). Equal to `current_control_gains` within 2e-5 relative, 3 converters x 12 / 24 / 48 / 100 V.
+- Design current kept within reach of the load at that voltage: Boost / Bidirectional at least 1.2 V / (3 R), Buck at most 0.6 V / (3 R).
+- Source below `V_SOURCE_MIN` (5 V) or no valid design: duty 0 and a new try every period (the mode can be sent before the source is on).
+- The voltage is read once, at the `M` command: after a large change of the source, send `M` again.
+- A mode change now restarts the integrals at 0 (they mean another thing in each law): the current dips and comes back.
+- `R_LOAD_nom` (1 Ohm) must be the bench's: it is not measurable at 0 A. Linear loop (12 V Boost): gains for 1 Ohm are stable from 0.4 to
+  5 Ohm, 10 and 20 A; one unstable case found: Bidirectional, 24 V, 5 Ohm, 20 A (pole 1.22). The Buck barely depends on R.
+- The studies still give their own gains (`Kp_i`, `Ti_i` of `control_params_t`; 0 = the firmware's own). Telemetry group 15: the gains.
+
+## Buck PI and the firmware's filter (#102, 2026-12-18)
+
+Buck, HV 30 V, 0.4 Ohm, PI gains designed for this point (Kp 0.00334, Ki 7.34). Emulated bench, all groups, last 0.3 s of each hold:
+
+- Open loop: x_IL1 = z_IL1 on average, noise 0.097 -> 0.03 A. After a duty step z peaks at 16.0 A, x at ~7.9 A and late.
+- PI 8 A: oscillation at 80 Hz, z +-6.1 A (std), x +-2.0 A: |x/z| 0.34, phase -63 deg. Boost: same filter, about the same
+  (0.40, -62 deg at 67 Hz), but stable (z +-0.13 A).
+
+Only the filter changed (same gains and plant, 0.3 s, IL1 range at 5 and 8 A):
+
+| Code | Filter of the PI's current | 5 A | 8 A |
+|---|---|---|---|
+| control_task | none (the default, Observer=false) | 4.7-5.5 | 7.7-8.4 |
+| control_task | per-signal KF, as the firmware | 1.5-8.5 | 1.8-17.9 |
+| control_task | model-based KF | 5.4-5.8 | 8.5-9.0 (offset +0.6..0.7 A) |
+| firmware | per-signal KF, Q x1 (now) | 1.9-8.1 | 1.8-17.8 |
+| firmware | Q x10 / x100 / x1e4 | 4.1-5.7 / 4.6-5.3 / 4.7-5.5 | 6.6-9.3 / 7.6-8.4 / 7.7-8.4 |
+
+Cause: the filter's lag; the two codes agree with the same filter. The PI design (180 Hz crossover) does not include the filter.
+Not checked: the FL with a faster filter (#47), Q x100 on the other converters, where the model-based KF's offset comes from.
+
+## Emulated bench: every mode and its speed (2026-12-18)
+
+`check_emulator.py` (steps 5 -> 8 A, variac 8 -> 12 A), one simulation per row, firmware controller, default gains, T/6. Protocol, duty clamp,
+profiles, `F stop`, all 15 groups: pass in every row, 0 gaps, 0 CRC errors. IL1 range over the last 100 ms:
+
+| Case | PI | Feedback linearization |
+|---|---|---|
+| Boost, DC 12 V, 1 Ohm | 4.8-5.3, 7.6-8.5 A | 2.5-9.5 A for 5, 3-10.9 A for 8 (peak 19 A); same at T/30 (peak 18 A) |
+| Bidirectional, DC on LV | 4.7-5.3, 7.7-8.3 A | 3.4-6.9, 6.7-9.6 A |
+| Buck, HV 30 V, 0.4 Ohm | oscillates: 1.3-10.8, 1.8-18.7 A (#102) | 0-9.6, 0-17.6 A |
+| Boost, generator | 8 A held; 5 A out of reach (duty 0 gives V_LV/(3R) = 6 A) | falls to duty 0 and stays (6 A for 8) |
+| Boost, variac | mean 8.0, 12.0 A, +-2.5 A at the source's ripple (also in open loop) | 2-19 A for 8, 2-34 A for 12 |
+
+- **pwl_step hang (fixed)**: Bidirectional, open loop 0.2 -> PI at 5 A: endless loop at zero current with the high IGBT on and
+  0 < V_HV - V_LV < VI. The current was sent backwards although the IGBT's threshold VI (in the model since 2026-12-15) was not
+  overcome, came back at once, and so on. Now it stays at 0 (`conduction`, g == 2). Not changed: the low IGBT with V_LV < VI (same
+  pattern, not reachable in our cases); `dcm_intervals` (GSSAM_DCM) takes HIGH_NEG without looking at VI, not checked.
+- **Speed** (PWL, DC source, x slower than real time without the link): 7.0 before. `expmv` (Taylor series on the vector instead of the
+  5 x 5 exponential; results equal to 1e-11 A in DCM, duty 0.8, Buck, Bidirectional): 4.0-4.5, for every PWL user. Emulator at
+  T/6: 1.1-1.2, at T/3: 0.7-1.0. Plant exact at any step; the sensors see fewer ripple points (mean IL error against T/30, worst: T/6
+  0.033 A, T/3 0.19 A at 50 A). With the link: 0.67x real time at T/6, 1.00x at T/3 (page, all groups). Accelerator mode: no gain.
+- Generator / variac: `side_circuit_spp` = the plant's step and RelTol 1e-4 (emulator only): 90x -> 27x slower (T/3: 18x), V_LV and IL
+  equal to 1 mV, 1 mA (T/3: 2 mV, 20 mA). `SideSolver="Fixed"`: 400x, no. Left to try: the averaged rectifier in place of Simscape's circuit.
+- Once, the generator failed to compile right after Buck runs in the same session (`AC source ... parameter L ... type string`); the
+  same call passed later. Cause not found; rerun, or restart MATLAB.
 
 ## Order studies, plant study and source study (2026-12-16)
 

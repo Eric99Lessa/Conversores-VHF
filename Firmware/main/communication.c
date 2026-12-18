@@ -1,9 +1,9 @@
 #include "communication.h"
+#include "console.h" // console_printf, console_frame
 #include "esp_log.h"
 #include "esp_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/uart.h"
 #include "driver/gpio.h"
 #include <string.h>
 #include <math.h>
@@ -24,182 +24,12 @@
 #define TAG_SPI "SPI_SLAVE"
 #endif
 
-// ── Telemetry groups ─────────────────────────────────────────────────────────
-// One column per float of telem_values_t, same order. Each column goes into the frame as raw = round(value / scale)
-// (saturated to the type) or as float32. Scales: LSB of each value type (task_plan.md #39).
-#define TS_I 0.005f                         // A: +-163 A
-#define TS_V 0.01f                          // V: +-327 V
-#define TS_DOT 0.5f                         // A/s, V/s: +-16 kA/s, kV/s
-#define TS_DUTY 1e-4f                       // fraction
-#define TS_TICK (1.0f / PWM_PERIOD_TICKS)   // MCPWM ticks -> fraction of the period
-#define TS_RL 1e-4f                         // Ohm (RL_MAX 1)
-#define TS_VD 1e-4f                         // V (VD_MAX 2)
-#define TS_G 1e-4f                          // S (G_LOAD_MAX 2)
-#define TS_INT 1e-4f                        // A s: +-3.3 A s
-#define TS_ADC 0.125f                       // ADC counts (mean of ADC_SAMPLES_PER_CH)
-
-typedef enum
-{
-    TT_U8,
-    TT_U16,
-    TT_I16,
-    TT_F32
-} telem_type_t;
-
-static const uint8_t telem_type_size[] = {1, 2, 2, 4};
-static const char *const telem_type_name[] = {"u8", "u16", "i16", "f32"};
-
-typedef struct
-{
-    const char *name;
-    uint8_t type;
-    float scale;
-} telem_col_t;
-
-typedef struct
-{
-    const char *name;
-    uint8_t count; // columns
-} telem_group_desc_t;
-
-_Static_assert(SIG_COUNT == 6 && PHASES_COUNT == 3 && PARAMS_SYS_COUNT == 2 && PARAMS_LOAD_COUNT == 2,
-               "telem_cols lists the signals, phases and parameters one by one");
-
-// Signals in adc_signal_t order
-#define SIG_COLS(p, t, sI, sV) \
-    {p "IL1", t, sI}, {p "IL2", t, sI}, {p "IL3", t, sI}, {p "V_LV", t, sV}, {p "V_HV", t, sV}, {p "I_HV", t, sI}
-#define PH_COLS(p, t, s) {p "U", t, s}, {p "V", t, s}, {p "W", t, s}
-
-static const telem_col_t telem_cols[] = {
-    // G0
-    {"state", TT_U8, 1.0f},
-    {"t_exec_us", TT_U16, 1.0f},
-    {"t_period_us", TT_U16, 1.0f},
-    SIG_COLS("z_", TT_I16, TS_I, TS_V),                                  // G1
-    SIG_COLS("x_", TT_I16, TS_I, TS_V),                                  // G2
-    {"IL_ref", TT_I16, TS_I},                                            // G3
-    PH_COLS("d_bot_", TT_U16, TS_TICK), PH_COLS("d_top_", TT_U16, TS_TICK), // G4
-    PH_COLS("d_bot_ctrl_", TT_I16, TS_DUTY), PH_COLS("d_top_ctrl_", TT_I16, TS_DUTY), // G5
-    PH_COLS("d_cmd_", TT_I16, TS_DUTY),                                  // G6
-    SIG_COLS("x_pred_", TT_I16, TS_I, TS_V),                             // G7
-    SIG_COLS("x_dot_", TT_I16, TS_DOT, TS_DOT),                          // G8
-    {"x_dot_model_IL1", TT_I16, TS_DOT}, {"x_dot_model_IL2", TT_I16, TS_DOT}, {"x_dot_model_IL3", TT_I16, TS_DOT},
-    {"x_dot_model_Vc", TT_I16, TS_DOT},                                  // G9 (Vc: V_HV, V_LV in Buck)
-    {"RL_U", TT_I16, TS_RL}, {"VD_U", TT_I16, TS_VD}, {"RL_V", TT_I16, TS_RL}, {"VD_V", TT_I16, TS_VD},
-    {"RL_W", TT_I16, TS_RL}, {"VD_W", TT_I16, TS_VD},                    // G10
-    {"G_load", TT_I16, TS_G}, {"IDC_load", TT_I16, TS_I},                // G11
-    PH_COLS("err_I_", TT_I16, TS_I), PH_COLS("int_err_I_", TT_I16, TS_INT), // G12
-#if IL_OUT_MEAS == IL_OUT_WITH_SENSOR                                    // G13
-    SIG_COLS("adc_", TT_U16, TS_ADC, TS_ADC),
-#else
-    {"adc_IL1", TT_U16, TS_ADC}, {"adc_IL2", TT_U16, TS_ADC}, {"adc_IL3", TT_U16, TS_ADC},
-    {"adc_V_LV", TT_U16, TS_ADC}, {"adc_V_HV", TT_U16, TS_ADC},
-#endif
-    SIG_COLS("p11_", TT_F32, 1.0f, 1.0f), SIG_COLS("p12_", TT_F32, 1.0f, 1.0f), SIG_COLS("p22_", TT_F32, 1.0f, 1.0f), // G14
-};
-
-static const telem_group_desc_t telem_groups[TG_COUNT] = {
-    [TG_STATE] = {"state", 3},
-    [TG_Z] = {"z", SIG_COUNT},
-    [TG_X] = {"x", SIG_COUNT},
-    [TG_IL_REF] = {"IL_ref", 1},
-    [TG_DUTY] = {"duty", 2 * PHASES_COUNT},
-    [TG_DUTY_CTRL] = {"duty_ctrl", 2 * PHASES_COUNT},
-    [TG_D_CMD] = {"d_cmd", PHASES_COUNT},
-    [TG_X_PRED] = {"x_pred", SIG_COUNT},
-    [TG_X_DOT] = {"x_dot", SIG_COUNT},
-    [TG_X_DOT_MODEL] = {"x_dot_model", PHASES_COUNT + 1},
-    [TG_THETA_SYS] = {"theta_sys", PHASES_COUNT * PARAMS_SYS_COUNT},
-    [TG_THETA_LOAD] = {"theta_load", PARAMS_LOAD_COUNT},
-    [TG_ERR_I] = {"err_I", 2 * PHASES_COUNT},
-    [TG_ADC_RAW] = {"adc_raw", Z_COUNT},
-    [TG_KF_P] = {"kf_p", 3 * SIG_COUNT},
-};
-
-#define TELEM_COLS (sizeof(telem_cols) / sizeof(telem_cols[0]))
-_Static_assert(sizeof(telem_values_t) == TELEM_COLS * sizeof(float), "telem_cols must match telem_values_t");
-_Static_assert(TG_COUNT <= 16, "the group mask is 16 bits");
-
-size_t telem_frame_len(uint16_t mask)
-{
-    size_t n = TELEM_HEADER_BYTES + 2;
-    int c = 0;
-    for (int g = 0; g < TG_COUNT; g++)
-        for (int k = 0; k < telem_groups[g].count; k++, c++)
-            if (mask & (1u << g))
-                n += telem_type_size[telem_cols[c].type];
-    return n;
-}
-
-static void put16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)v;
-    p[1] = (uint8_t)(v >> 8);
-}
-
-static int32_t telem_quantize(float v, float scale, int32_t lo, int32_t hi)
-{
-    float r = roundf(v / scale);
-    if (!(r >= lo)) // also NaN
-        return lo;
-    return r > hi ? hi : (int32_t)r;
-}
-
-size_t telem_encode(uint8_t *buf, const telem_snapshot_t *s, uint16_t mask)
-{
-    const float *v = (const float *)&s->v;
-    uint8_t *p = buf + TELEM_HEADER_BYTES;
-    int c = 0;
-
-    put16(buf, FRAME_MAGIC);
-    put16(buf + 2, s->seq);
-    put16(buf + 4, mask);
-    for (int g = 0; g < TG_COUNT; g++)
-    {
-        for (int k = 0; k < telem_groups[g].count; k++, c++)
-        {
-            if (!(mask & (1u << g)))
-                continue;
-            const telem_col_t *col = &telem_cols[c];
-            switch (col->type)
-            {
-            case TT_U8:
-                *p++ = (uint8_t)telem_quantize(v[c], col->scale, 0, UINT8_MAX);
-                break;
-            case TT_U16:
-                put16(p, (uint16_t)telem_quantize(v[c], col->scale, 0, UINT16_MAX));
-                p += 2;
-                break;
-            case TT_I16:
-                put16(p, (uint16_t)(int16_t)telem_quantize(v[c], col->scale, INT16_MIN, INT16_MAX));
-                p += 2;
-                break;
-            default:
-                memcpy(p, &v[c], 4); // ESP32: little-endian
-                p += 4;
-                break;
-            }
-        }
-    }
-    put16(p, esp_crc16_le(0, buf, p - buf));
-    return p + 2 - buf;
-}
-
-// Frame layout for the PC (telemetry_frame.py): TINFO, one TGROUP per group, TINFO_END
+// Frame layout for the PC (telemetry.c telem_info_line): TINFO, one TGROUP per group, TINFO_END
 void telem_print_info(void)
 {
-    printf("TINFO,ver=%d,ctrl_hz=%d,pwm_hz=%d,period_ticks=%d,duty_min=%.4f,duty_max=%.4f,always=0x%x,vctrl=%d\n",
-           FRAME_VERSION, CONTROL_RATE_HZ, PWM_FREQUENCY_HZ, PWM_PERIOD_TICKS, DUTY_MIN, DUTY_MAX,
-           (unsigned)TELEM_ALWAYS_MASK, VOLTAGE_CTRL);
-    int c = 0;
-    for (int g = 0; g < TG_COUNT; g++)
-    {
-        printf("TGROUP,%d,%s", g, telem_groups[g].name);
-        for (int k = 0; k < telem_groups[g].count; k++, c++)
-            printf(",%s:%s:%.7g", telem_cols[c].name, telem_type_name[telem_cols[c].type], telem_cols[c].scale);
-        printf("\n");
-    }
-    printf("TINFO_END\n");
+    char line[TELEM_INFO_LINE_MAX];
+    for (int k = 0; telem_info_line(k, line, sizeof(line)) >= 0; k++)
+        console_printf("%s\n", line);
 }
 
 // ── Control ESP32: publish, SPI slave ────────────────────────────────────────
@@ -250,6 +80,9 @@ static void process_cmd_frame(const frame_cmd_t *f, task_params_t *params)
     {
     case CMD_CTRL_MODE:
         params->ctrl_mode = (uint8_t)f->value;
+        break;
+    case CMD_OBSERVER:
+        params->observer = (uint8_t)f->value;
         break;
     case CMD_VOUT_REF:
         params->Vout_ref = f->value;
@@ -352,17 +185,12 @@ void spi_slave_task(void *arg)
     }
 }
 
-// ── Communication ESP32: SPI master, UART forwarding ─────────────────────────
+// ── Communication ESP32: SPI master, frames to the PC links (console.c) ─────────────────────────
 
 static spi_device_handle_t s_spi;
 
 #define CMD_QUEUE_LEN 8
 static QueueHandle_t s_cmd_queue = NULL;
-
-// UART0 TX ring buffer (uart_task.c installs it). A frame is forwarded only if it fits with UART_TEXT_RESERVE bytes
-// to spare, so command answers and the INFO text still get through when the frames fill the link; frames that don't
-// fit are dropped (the PC sees the gap in seq).
-#define UART_TEXT_RESERVE 1024
 
 static void cmd_frame_finalize(frame_cmd_t *f)
 {
@@ -384,7 +212,7 @@ static void spi_master_init(void)
     };
 
     spi_device_interface_config_t devcfg = {
-        .clock_speed_hz = 2 * 1000 * 1000, // 2 MHz: default frame (51 B) ~0.2 ms, every group (211 B) ~0.85 ms
+        .clock_speed_hz = 2 * 1000 * 1000, // 2 MHz: default frame (52 B) ~0.2 ms, every group (220 B) ~0.85 ms
         .mode = 0,
         .spics_io_num = PIN_CS,
         .queue_size = 1,
@@ -424,16 +252,6 @@ static esp_err_t spi_exchange(uint8_t *rx_buf, size_t len)
         .rx_buffer = rx_buf,
     };
     return spi_device_transmit(s_spi, &t);
-}
-
-static void uart_forward(const uint8_t *buf, size_t n)
-{
-    size_t free_bytes = 0;
-    if (!uart_is_driver_installed(UART_NUM_0) ||
-        uart_get_tx_buffer_free_size(UART_NUM_0, &free_bytes) != ESP_OK ||
-        free_bytes < n + UART_TEXT_RESERVE)
-        return;
-    uart_write_bytes(UART_NUM_0, (const char *)buf, n);
 }
 
 // One exchange per control period. The frame's length follows the mask of the last frame received (the slave
@@ -483,7 +301,7 @@ void spi_master_task(void *arg)
         {
             have_seq = true;
             last_seq = seq;
-            uart_forward(rx_buf, len);
+            console_frame(rx_buf, len);
         }
 
         if (++n_iter >= CONTROL_RATE_HZ * 10) // a summary every 10 s, only if something went wrong

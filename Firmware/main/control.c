@@ -13,6 +13,7 @@ static void get_ref(control_refs_t *r, task_params_t *params)
 {
     taskENTER_CRITICAL(&params->telem_mux);
     r->ctrl_mode = params->ctrl_mode;
+    r->observer = params->observer;
     r->Vout_ref = params->Vout_ref;
     r->IL_ref = params->IL_ref;
     memcpy(r->d_cmd, (const void *)params->d_cmd, sizeof(r->d_cmd));

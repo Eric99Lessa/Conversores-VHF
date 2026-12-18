@@ -7,7 +7,8 @@ import os
 
 from telemetry_frame import Layout, StreamSplitter, derived, DERIVED_COLUMNS
 
-PORT = None  # None = auto-detect; set e.g. '/dev/ttyACM0' to force a port
+PORT = None  # None = auto-detect; set e.g. '/dev/ttyACM0' to force a port, or 'socket://127.0.0.1:5555' for the
+#              emulated bench (Matlab/bench_emulator/run_bench_emulator.m: PWL plant, firmware controller)
 BAUD = 115200  # boot / idf.py monitor baud of the communication ESP32
 # Telemetry baud, set at runtime with the B command (Firmware/main/uart_task.c). 921600 works with every USB-serial
 # bridge of the ESP32-WROOM boards (CP2102 is the slowest); raise it once the board's chip is known.
@@ -18,10 +19,13 @@ DISPLAY_PERIOD_S = 0.2  # 'Show': print at most one frame per period
 # Profiles (F command): one command per point, sent at its time. The communication ESP32 forwards one command per
 # SPI exchange, one exchange per control period (1 ms); 'D u v w' takes three. Closer points would queue up.
 MIN_PROFILE_STEP_S = 0.005
-PROFILES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Profiles')
+# Firmware/bench_data (shared with the browser console Firmware/web/bench.html): profiles/ and results/bench|emulator/
+BENCH_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'bench_data')
+PROFILES_DIR = os.path.normpath(os.path.join(BENCH_DATA, 'profiles'))
+RESULTS_DIR = os.path.normpath(os.path.join(BENCH_DATA, 'results'))
 
 # Global state
-recording = False
+recording = True  # every run is recorded from the connection (P pauses, R resumes)
 show_prints = False
 recording_lock = threading.Lock()
 print_lock = threading.Lock()
@@ -53,7 +57,7 @@ def show_help():
     print("  COMMAND MENU")
     print("=" * 50)
     print("  H                    - Show this help")
-    print("  R                    - Start recording to CSV")
+    print("  R                    - Resume recording (on from the connection)")
     print("  P                    - Pause recording")
     print("  Hide                 - Stop showing ESP32 prints")
     print("  Show                 - Show ESP32 prints")
@@ -62,11 +66,13 @@ def show_help():
     print("  M open               - Change mode to open loop")
     print("  M cascade            - Change mode to cascade (PI) control")
     print("  M idapbc             - Change mode to IDA-PBC control")
+    print("  O none|kf|mkf        - Observer: measurements, model-free KF, model-based KF")
     print("  V <float>            - Set Vout reference")
     print("  I <float>            - Set IL reference")
     print("  G                    - List the telemetry groups (* = in the frames now)")
     print("  G <id> <id> ...      - Send these selectable groups (G - : only the always-sent ones)")
-    print("  F <file.csv>         - Run a profile (duty or IL_ref, see load_profile); starts recording")
+    print("  F                    - List the profiles (bench_data/profiles)")
+    print("  F <name>             - Run a profile (duty or IL_ref, see load_profile); starts recording")
     print("  F stop               - Stop the running profile")
     print("  Q                    - Quit program")
     print("=" * 50 + "\n")
@@ -82,7 +88,7 @@ def load_profile(path):
     2026-12-16 d_top in complementary mode). Each value is held until the next point.
     """
     if not os.path.isfile(path):
-        path = os.path.join(PROFILES_DIR, path)
+        path = os.path.join(PROFILES_DIR, path if path.endswith('.csv') else path + '.csv')
     with open(path, newline='') as f:
         rows = [r for r in csv.reader(f) if r and not r[0].startswith('#')]
     header = [h.strip() for h in rows[0]]
@@ -99,8 +105,19 @@ def load_profile(path):
     return [(r[0], fmt(r[1:])) for r in data]
 
 
+def is_emulator(ser):
+    """The emulated bench (PORT 'socket://...'): no baud, profiles on simulated time."""
+    return str(ser.port).startswith('socket://')
+
+
 def run_profile(ser, points):
-    """Sends each point's command at its time (from now), one at a time."""
+    """Sends each point's command at its time (from now), one at a time. The emulator runs the profile itself on
+    simulated time: every point as 'F <t> <command>', then 'F go' (it answers [PROFILE DONE])."""
+    if is_emulator(ser):
+        for t, cmd in points:
+            send_command(ser, f'F {t!r} {cmd}')
+        send_command(ser, 'F go')
+        return
     start = time.perf_counter()
     for t, cmd in points:
         if profile_stop.wait(max(0.0, start + t - time.perf_counter())):
@@ -165,12 +182,18 @@ def user_input_thread(ser_container):
 
             ser = ser_container['ser']
 
-            # Profile: F <file.csv> | F stop
+            # Profiles: F (list) | F <name> | F stop
+            if cmd_upper == 'F':
+                names = sorted(n[:-4] for n in os.listdir(PROFILES_DIR) if n.lower().endswith('.csv'))
+                print(f"[PROFILES] {PROFILES_DIR}: " + (', '.join(names) or 'none'))
+                continue
             if cmd_upper.startswith('F '):
                 arg = user_input[2:].strip()
                 busy = profile_thread is not None and profile_thread.is_alive()
                 if arg.lower() == 'stop':
                     profile_stop.set()
+                    if ser and ser.is_open and is_emulator(ser):
+                        send_command(ser, 'F stop')
                     continue
                 if busy:
                     print("[ERROR] A profile is running. 'F stop' first.")
@@ -229,6 +252,18 @@ def user_input_thread(ser_container):
                     send_command(ser, f'M {mode_arg}')
                 else:
                     print(f"[ERROR] Unknown mode '{mode_arg}'. Use: open, cascade, idapbc")
+                continue
+
+            # Observer commands — forward to ESP32
+            if cmd_upper.startswith('O '):
+                obs_arg = user_input[2:].strip().lower()
+                if not ser or not ser.is_open:
+                    print("[ERROR] No device connected. Command ignored.")
+                    continue
+                if obs_arg in ('none', 'kf', 'mkf'):
+                    send_command(ser, f'O {obs_arg}')
+                else:
+                    print(f"[ERROR] Unknown observer '{obs_arg}'. Use: none, kf, mkf")
                 continue
 
             # Duty command — forward raw to ESP32 (D <float> or D <f0> <f1> <f2>)
@@ -293,6 +328,13 @@ def connect(dev):
     Returns the open port or None.
     """
     try:
+        if dev.startswith('socket://'):  # the emulator: INFO only (it may still be compiling the model)
+            ser = serial.serial_for_url(dev, timeout=0.1)
+            for _ in range(240):
+                if request_info(ser):
+                    return ser
+            ser.close()
+            return None
         ser = serial.Serial(dev, BAUD_FAST, timeout=0.1)
         if request_info(ser):
             return ser
@@ -344,12 +386,12 @@ def main():
     global recording, show_prints, running, cmd_log, cmd_log_file, t0, mask_now
 
     print("=" * 50)
-    csv_filename = input("Enter CSV filename (default: telemetry_log.csv): ").strip()
-    if not csv_filename:
-        csv_filename = 'telemetry_log.csv'
+    stamp = time.strftime('%Y-%m-%d_%H-%M-%S')  # the run's start, as bench.html names its runs
+    csv_filename = input(f"Enter CSV name (default: {stamp}): ").strip() or stamp
     if not csv_filename.endswith('.csv'):
         csv_filename += '.csv'
-    print(f"Logging to: Tests/{csv_filename}")
+    kind = 'emulator' if str(PORT).startswith('socket://') else 'bench'
+    print(f"Logging to: bench_data/results/{kind}/{csv_filename} (P pauses)")
     print("=" * 50 + "\n")
 
     ser_container = {'ser': None}
@@ -357,7 +399,7 @@ def main():
     input_thread = threading.Thread(target=user_input_thread, args=(ser_container,), daemon=True)
     input_thread.start()
 
-    tests_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'Tests')
+    tests_dir = os.path.join(RESULTS_DIR, kind)
     os.makedirs(tests_dir, exist_ok=True)
     csv_filepath = os.path.join(tests_dir, csv_filename)
     f, writer = None, None  # opened on the first frame (the columns come from the layout)
@@ -388,7 +430,8 @@ def main():
             ser_container['ser'] = ser
             splitter = StreamSplitter(layout)
             last_seq = None
-            print(f"\n[CONNECTED] {ser.port} at {ser.baudrate} baud, {len(layout.groups)} telemetry groups")
+            link = "(emulated bench, simulated time)" if is_emulator(ser) else f"at {ser.baudrate} baud"
+            print(f"\n[CONNECTED] {ser.port} {link}, {len(layout.groups)} telemetry groups")
 
         # ── Read ──────────────────────────────────────────────────────────────
         try:
@@ -399,7 +442,7 @@ def main():
             for ev in splitter.feed(data):
                 if ev[0] == 'text':
                     line = ev[1]
-                    if 'CMD_OK' in line or 'CMD_ERR' in line:
+                    if 'CMD_OK' in line or 'CMD_ERR' in line or '[PROFILE' in line:
                         print(f"[ESP32] {line}")
                     elif not line.startswith(('TINFO', 'TGROUP')):
                         with print_lock:
@@ -458,7 +501,8 @@ def main():
     ser = ser_container['ser']
     if ser and ser.is_open:
         try:
-            ser.write(f'B {BAUD}\n'.encode())  # back to the boot baud (idf.py monitor, next run)
+            if not is_emulator(ser):
+                ser.write(f'B {BAUD}\n'.encode())  # back to the boot baud (idf.py monitor, next run)
             ser.flush()
         except (serial.SerialException, OSError):
             pass

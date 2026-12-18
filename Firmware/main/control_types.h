@@ -13,6 +13,14 @@ typedef enum
     CTRL_IDA_PBC
 } control_mode_t;
 
+// Observer (observer.c): what turns the measurements z into x_hat and x_dot_hat, for the laws and the identifications
+typedef enum
+{
+    OBS_NONE = 0, // the measurements, derivatives by backward difference
+    OBS_KF,       // model-free Kalman filter: one per signal, value + derivative (constant derivative)
+    OBS_MODEL_KF  // model-based Kalman filter: one for [IL, V_LOW, V_HIGH, I_load] on the averaged converter model
+} observer_type_t;
+
 typedef enum
 {
     SIG_IL1 = 0,
@@ -55,11 +63,11 @@ typedef enum
 // same order). Every value is a float here; the frame encodes each as the type and scale of its column.
 typedef struct
 {
-    float state;       // G0: PWM mode (bits 0-1) | control mode (bits 2-5)
+    float state;       // G0: PWM mode (bits 0-1) | control mode (bits 2-5) | observer (bits 6-9)
     float t_exec_us;   //     control_task execution time
     float t_period_us; //     time since the previous period's start
     float z[SIG_COUNT];  // G1: measurements (+ the I_HIGH pseudo-measurement without its sensor)
-    float x[SIG_COUNT];  // G2: KF estimates
+    float x[SIG_COUNT];  // G2: the observer's estimates
     float IL_ref;        // G3: inductor current reference used (I command or voltage loop; none in open loop)
     float duty[2 * PHASES_COUNT];       // G4: applied duty read back from the MCPWM (sent as ticks): bottom U V W, top U V W
     float duty_ctrl[2 * PHASES_COUNT];  // G5: controller duty before the quantization: bottom U V W, top U V W
@@ -72,10 +80,21 @@ typedef struct
     float err_I[PHASES_COUNT];                         // G12
     float int_err_I[PHASES_COUNT];
     float adc_raw[Z_COUNT];                            // G13: ADC counts (mean of ADC_SAMPLES_PER_CH)
-    float p11[SIG_COUNT];                              // G14: KF covariances
+    float p11[SIG_COUNT];                              // G14: KF covariances (OBS_MODEL_KF: p11 = its diagonal)
     float p12[SIG_COUNT];
     float p22[SIG_COUNT];
+    float Kp_i, Ki_i;                                  // G15: gains of the current law (gains.c), 0 in open loop
 } telem_values_t;
+
+// Observer state
+typedef struct
+{
+    uint8_t type;                                          // observer_type_t running
+    float x_pred[SIG_COUNT], x_dot_pred[SIG_COUNT];        // prediction for the next period
+    float p11[SIG_COUNT], p12[SIG_COUNT], p22[SIG_COUNT];  // OBS_KF: covariance of [value, derivative] per signal
+    float P[SIG_COUNT][SIG_COUNT];                         // OBS_MODEL_KF: covariance, states in adc_signal_t order,
+    float I_load;                                          //   the last one the load current (I_HIGH; Buck: on LV)
+} observer_state_t;
 
 // Adam state for plant (RL, VD) identification
 typedef struct

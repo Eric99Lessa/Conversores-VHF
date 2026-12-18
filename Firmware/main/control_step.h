@@ -15,12 +15,14 @@ typedef struct
     float C;                       // capacitance of the load side [F]
     float RL0, VD0;                // initial plant parameters (theta_sys; identified when plant_id)
     float VI, R_igbt, R_diode;     // known device drops: IGBT threshold, IGBT / diode resistance (model.h leg_drops)
-    float Kp_pi, Ti_pi;            // CTRL_CASCADE: duty = Kp_pi (err + int / Ti_pi)
-    float Kp_fbl, Ti_fbl;          // CTRL_FBLIN: imposed IL' = Kp_fbl (err + int / Ti_fbl)
+    float Kp_i, Ti_i;              // fixed gains of the current law, for the simulation's studies; Kp_i = 0 (the
+                                   // firmware): computed when the control mode changes (gains.c)
     float Kp_V, Ti_V;              // VOLTAGE_CTRL_PI_EQ: IL_ref = IL_eq + Kp_V (err_V + int / Ti_V)
-    float R_meas[SIG_COUNT];       // Kalman filter: measurement noise
-    float Q_val[SIG_COUNT];        //               process noise of the value
-    float Q_dot[SIG_COUNT];        //               process noise of the derivative
+    float R_meas[SIG_COUNT];       // OBS_KF: measurement noise (variance)
+    float Q_val[SIG_COUNT];        //         process noise of the value (variance per period)
+    float Q_dot[SIG_COUNT];        //         process noise of the derivative
+    float mkf_r[SIG_COUNT];        // OBS_MODEL_KF: measurement noise (std; I_HIGH only with its sensor)
+    float mkf_q[SIG_COUNT];        //               process noise (std per period; the last one: the load current)
     bool plant_id;                 // run the identifications (only where PLANT_ID / LOAD_ID compile them in)
     bool load_id;
 } control_params_t;
@@ -28,7 +30,8 @@ typedef struct
 // References and commands of one period (task_params_t on the ESP32, written by the SPI commands)
 typedef struct
 {
-    uint8_t ctrl_mode;             // control_mode_t
+    uint8_t ctrl_mode;             // control_mode_t (M command)
+    uint8_t observer;              // observer_type_t (O command)
     float Vout_ref;                // voltage loop reference (V command)
     float IL_ref;                  // current reference (I command)
     float d_cmd[PHASES_COUNT];     // open-loop duty (D command): low IGBT, Buck: high IGBT
@@ -41,11 +44,13 @@ typedef struct
     float theta_load[PARAMS_LOAD_COUNT];
     plant_id_state_t plant_id_state;
     load_id_state_t load_id_state;
-    float x_pred[SIG_COUNT], x_dot_pred[SIG_COUNT];
+    observer_state_t obs;
     float x_hat[SIG_COUNT], x_dot_hat[SIG_COUNT];
-    float p11[SIG_COUNT], p12[SIG_COUNT], p22[SIG_COUNT];
     float x_dot_model[PHASES_COUNT + 1];
     float duty_bot[PHASES_COUNT], duty_top[PHASES_COUNT]; // output of the last step (to the PWM)
+    uint8_t ctrl_mode;             // control_mode_t of the last step
+    float Kp_i, Ti_i;              // its gains: CTRL_CASCADE duty, CTRL_FBLIN imposed IL' = Kp_i (err + int / Ti_i)
+    bool gains_ok;                 // false: no valid gains (gains.c), the duty stays at 0
     float err_I[PHASES_COUNT], err_I_ant[PHASES_COUNT], int_err_I[PHASES_COUNT];
     float err_V_ant, int_err_V;
     float IL_ref;                  // reference used by the last step

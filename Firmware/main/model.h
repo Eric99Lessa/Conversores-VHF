@@ -18,6 +18,35 @@ static inline void leg_drops(float VD, float VI, float R_igbt, float R_diode, fl
 #endif
 }
 
+// Fraction of the period each switch node is on HV, a
+static inline float hv_fraction(const float duty_bot[], const float duty_top[], int i)
+{
+#if PWM_MODE == PWM_MODE_BOOST
+    (void)duty_top;
+    return 1.0f - duty_bot[i];
+#else
+    (void)duty_bot;
+    return duty_top[i];
+#endif
+}
+
+// Fraction of the phase's current (control direction) that reaches the load's side: a on HV, all of it on LV (Buck)
+static inline float load_fraction(const float duty_bot[], const float duty_top[], int i)
+{
+#if PWM_MODE == PWM_MODE_BUCK
+    (void)duty_bot;
+    (void)duty_top;
+    (void)i;
+    return 1.0f;
+#else
+    return hv_fraction(duty_bot, duty_top, i);
+#endif
+}
+
+// The averaged model as one matrix, M = [A b; 0 0] with x' = A x + b (model_derivatives' equations), states
+// [IL1..3, V_LOW, V_HIGH, I_load]; the source's voltage and the load current constant (random walks in the observer)
+void model_matrix(float M[SIG_COUNT + 1][SIG_COUNT + 1], const float duty_bot[], const float duty_top[], const float L[],
+                  const float theta_sys[][PARAMS_SYS_COUNT], float C, float VI, float R_igbt, float R_diode);
 float model_estimate_i_high(const float x_hat[], const float duty_bot[], const float duty_top[], const float x_dot_vout, const float C);
 void model_derivatives(float x_dot_model[], const float x_hat[], const float duty_bot[], const float duty_top[],
                        const float L[], const float theta_sys[][PARAMS_SYS_COUNT],

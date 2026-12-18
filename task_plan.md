@@ -1,7 +1,7 @@
 # Task Plan: Conversores backlog
 
 Open work only. Finished items: `task_plan_completed.md` (same numbers #N); details and evidence: `findings.md`; done log:
-`progress.md`; changes not yet run: `findings.md` -> *Untested changes*. Phases 1-15 are the old grouping, kept there.
+`progress.md`; tests to run: `PENDING_TESTS.md` (details: `findings.md` -> *Untested changes*). Phases 1-15 are the old grouping, kept there.
 
 ## Goal
 
@@ -23,7 +23,8 @@ Phase A
 
 - [ ] #80 Control page data: full rerun of `current_control_test` on PWL with "MF discrete" (the page's runs are of
   2026-12-09, before the IGBT delays and device drops)
-- [ ] #47 FL poorly damped at 1 kHz in both codes (wanders ±2 A about the reference with noise, 0.9 A swing
+- [ ] #47 (2026-12-18: solved with the model-based KF in Boost / Bidirectional, +-1 A left in the Buck; findings *Observers in the
+  firmware*. Open: the gains with the other observers) FL poorly damped at 1 kHz in both codes (wanders ±2 A about the reference with noise, 0.9 A swing
   without; FL + plant ID unstable): gains / design check. Recheck first: measured before the device drops (#73)
 - [ ] #81 Model-free F linear with the variac runs away at the switch (duty 0.31 -> 0.77, ~72 A peak, 730-820 % overshoot;
   findings *Full control rerun at the shared point*). Last seen 2026-12-09
@@ -70,7 +71,17 @@ How to measure each value: `BENCH_MEASUREMENTS.md`.
   mean at 24); if DMA: ESP32 continuous ADC mode, ADC1, 40 kHz x 5 channels (a multiple of f_PWM, >= 2 readings per period)
 - [ ] #37 MCPWM resolution 1 MHz timer = 50 ticks (2 % duty steps, truncated): choose 10 or 160 MHz;
   quantize in the simulation too? (findings *MCPWM duty resolution*)
-- [ ] #89 Port the chosen observer (model Kalman + Kalman load ID) to the firmware, which runs the per-signal Kalman and Adam
+- [ ] #95 Safety stop (user, 2026-12-17): a firmware command that disables the MCPWM outputs (no such command today; `D 0` +
+  `M open` is not one: in complementary mode d_bot = 0 keeps the high IGBT on), a Stop button in `Firmware/web/bench.html` and
+  `serial_telemetry.py`, then interlocks (limits in the firmware, link-loss timeout). The page's limits are only a typing guard
+- [ ] #98 Firmware update over Bluetooth (OTA; flow agreed with the user 2026-12-17): the image over #97's SPP link to the
+  communication ESP32, PWM disabled first (#95). For the communication ESP32: written to its spare OTA slot (`esp_ota_write`),
+  reboot. For the control ESP32: relayed over the existing SPI link in acknowledged chunks with CRC (flash writes stall the
+  slave), written to its own spare slot, reboot; no hardware change (the board has no wire to its EN / IO0 / UART). Both:
+  partition table with `otadata` + two ~960 KB app slots (2 MB flash; app with BT to be measured), the image's role
+  (`COMMS_MODE`) checked, rollback on (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), "Update firmware" in `bench.html`. The first
+  OTA-capable firmware goes in by cable
+- [ ] #89 Kalman load identification in the firmware (it has Adam); the model-based Kalman itself is there since 2026-12-18 (#104)
 - **Status:** pending
 
 ### Phase F: Pages, figures, models

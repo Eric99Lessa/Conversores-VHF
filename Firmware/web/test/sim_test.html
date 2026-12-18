@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Bench console against the emulator</title></head>
+<body>
+<!-- Drives bench.html (in the iframe, same origin: serve Firmware/web over http) against the emulated bench
+     (Matlab/bench_emulator/run_bench_emulator.m) through window.Bench: Simulation connection, open loop, closed loop,
+     a profile on simulated time. Writes a JSON report into #result and requests /sim_test_result?<report> (headless
+     runs read it from the HTTP server's log). How to run: Firmware/web/README.md. -->
+<pre id="result">running</pre>
+<iframe id="f" src="../bench.html" width="1400" height="900"></iframe>
+<script>
+const port = new URLSearchParams(location.search).get('port') || 5555;
+const out = { errors: [] };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+document.getElementById('f').onload = async () => {
+  const w = document.getElementById('f').contentWindow, B = w.Bench, d = w.document;
+  w.addEventListener('error', e => out.errors.push(e.message));
+  w.addEventListener('unhandledrejection', e => out.errors.push(String(e.reason)));
+  try {
+    for (let i = 0; i < 300 && !B.S.baud; i++) {                    // the emulator may not be listening yet
+      await B.connect(new B.SocketPort(`ws://127.0.0.1:${port}`));  // waits while it compiles the model
+      if (!B.S.baud) await sleep(1000);
+    }
+    out.status = d.getElementById('status').textContent;
+    await B.send('M open');
+    await B.send('D 383');
+    await B.send('D 950');                                           // refused by the page limit (0.9)
+    await sleep(3000);
+    out.open = { frames: B.S.stats.frames, d_bot_ctrl_U: B.S.last.d_bot_ctrl_U, IL1: B.S.last.z_IL1 };
+    await B.send('M cascade');
+    await B.send('I 8');
+    await sleep(6000);
+    out.closed = { ctrl_mode: B.S.lastFlags.ctrl_mode, IL_ref: B.S.last.IL_ref, IL1: B.S.last.z_IL1 };
+    B.F.points = B.loadProfile('t,IL_ref\n0,6\n0.05,7\n');
+    B.F.name = 'sim_test.csv';
+    const k0 = B.S.sample;
+    await B.profileRun();
+    const t0 = Date.now();
+    while (B.F.sim && Date.now() - t0 < 60000) await sleep(100);
+    out.profile = { status: d.getElementById('profStatus').textContent, progress: d.getElementById('profProgress').value,
+                    IL_ref: B.S.last.IL_ref, periods: B.S.sample - k0 };
+    out.stats = B.S.stats;
+    out.sent = B.cmdHistory.map(c => c[1]);
+    out.cmdLog = [...d.getElementById('cmdLog').childNodes].map(n => n.textContent.replace(/^[\d.]+ /, ''));
+  } catch (e) { out.errors.push(String(e)); }
+  document.getElementById('result').textContent = JSON.stringify(out, null, 1);
+  fetch('/sim_test_result?' + encodeURIComponent(JSON.stringify(out))).catch(() => {});   // headless runs: the server log
+};
+</script>
+</body>
+</html>

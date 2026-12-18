@@ -51,12 +51,12 @@ d0 = 0.58;                  % switched IGBT's duty of the initial state at V_LV 
 f_ctrl = 1e3;               % [Hz] control and ADC rate (must divide f_sw): the firmware's CONTROL_RATE_HZ
 t_end = 0.1;                % [s]
 % Observers (each run with each): name, ObserverMethod of controller_settings ("None": the ADC
-% samples), process noise scale of the "Kalman" one (KalmanQScale, 1: calibration.h) and plant
+% samples), process noise scale of the "Kalman" one (KalmanQScale, 1: calibration.h, the 100 used here until 2026-12-18) and plant
 % identification (R_L, VD, firmware observer.c). All rows: the filter comparison of
 % compare_filters in closed loop (window estimators dropped there, 2026-12-05).
 observers = table( ...
     ["ADC"; "Kalman"; "Model Kalman"; "Model Kalman + plant ID"; "Block algebraic"], ...
-    ["None"; "Kalman"; "ModelKalman"; "ModelKalman"; "BlockAlgebraic"], [1; 100; 1; 1; 1], [false; false; false; true; false], ...
+    ["None"; "Kalman"; "ModelKalman"; "ModelKalman"; "BlockAlgebraic"], [1; 1; 1; 1; 1], [false; false; false; true; false], ...
     'VariableNames', ["name", "method", "q_scale", "plant_id"]);   % "Block algebraic": DMA only
 observers = observers(3, :);   % the model Kalman filter (PI and FL never on the raw ADC, user 2026-12-09)
 adc_modes = ["Burst", "DMA"];  % ADC sampling (p.adc_mode): "Burst" (firmware) | "DMA" (simulation only: block of

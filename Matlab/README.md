@@ -29,6 +29,7 @@ Each project keeps its Simulink models in its own `models/` when nobody else use
 | `converter_control/` | Closed-loop simulation: `current_control_test.m` (every closed-loop test of the firmware controller, any plant of `simulate_converter`: laws, model-free, observers, converters; figures of `docs/index.html`, the control page: PI and feedback-linearization equations, gains, Simulink model, closed-loop tests), `compare_filters.m` (the observers' filtering, open loop); `controller/` the controller code (`controller/firmware/`: the firmware's C control core as a MEX, `simulate_converter(..., ControllerCode="Firmware")`, any plant); `tools/` its helpers (gains, test operating point, step metrics, figures). |
 | `observers/` | Observer and filter experiments (Kalman, WyNDA, adaptive, derivative filters). Their data: `observer_dataset.m` (one simulated Boost run, component values from the data dictionaries). Pages `docs/index.html` (estimation in the controller) and `docs/experiments.html`. |
 | `bench_tests/` | Bench test tools: sensor calibration, test plots, test planning. |
+| `bench_emulator/` | The emulated bench: `run_bench_emulator` runs the PWL plant with the firmware's controller (MEX) and serves the board's protocol on localhost (commands, the firmware's telemetry frames), so the bench consoles (`Firmware/web/bench.html` *Simulation*, `serial_telemetry.py` with `socket://`) drive it as the board; profiles on simulated time. See its `README.md`. |
 
 ## Other
 

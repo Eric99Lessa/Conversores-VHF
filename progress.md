@@ -879,3 +879,77 @@ appended at the end, oldest first.
 - 2026-12-17: learnings written down (user): structural-move check and 4 px name clearance (general Simulink skill); simulate_converter's
   block paths, new-file steps, run variables set by the calling script (project skill); Plant description lists all plants;
   Triangle's three path-based options under *Untested changes*; generation_system README.
+- 2026-12-17: #96 bench console in the browser (user): `Firmware/web/` (bench.html / .css / .js, mock_serial.js, test/, README). Decoder
+  parity with telemetry_frame.py on 3 seeds (~1200 events, ~34k number formats; found and fixed: Python's .6g rounds exact ties
+  half-even); page self-test on the mock: baud fallback, refused command, 2 recordings appended under one header, profile, 0 errors;
+  screenshots light / dark looked at. Docs: Firmware/web/README.md, python README, docs/index.html (Folders). New #95 safety stop.
+  Board run pending (*Untested changes*).
+- 2026-12-18: #105 Gains in the firmware (user: the emulator a perfect copy of the firmware, the designed gains in it): new `gains.c/.h` (PI and
+  FL gains computed when the control mode changes), `RL_nom` 0.1, `VD_nom` 1.1, design values in `calibration.h`, telemetry group 15;
+  `run_bench_emulator` without `Gains`, MEX `Board=true` = `control_config.h` as it is. Checks: gains equal to `current_control_gains`
+  (3 converters x 4 voltages), syntax check clean, emulated bench ALL PASS x 3 converters (PI, FL, FL -> PI, observers), both codes
+  equal with a study's own gains (Boost PI; FL 12.48 / 12.58 A), decoder test PASS, page self-test errors [], runChecks 11/11.
+- 2026-12-18: #105 `calibration.h` `L_nom` 0.08 H -> 80 uH (user); syntax check clean, FL with the board's constants simulated: no
+  current spikes left (64-73 A before).
+- 2026-12-18: #104 Observer options in the firmware (none / model-free KF / model-based KF, `O` command, as the control modes) and KF Q x100 as
+  the default in both codes (user): observer.c, control_step, model_matrix, MEX, firmware_control_task (honours Observer / ObserverMethod),
+  emulator, page buttons, script, `check_emulator.py`. Checks: both codes equal on the same inputs and in 18 closed-loop pairs, emulated bench
+  ALL PASS x 3 converters, page self-test errors [], decoder test PASS, runChecks 11/11. Found: `L_nom` 1000x too large (#105); MATLAB
+  was stopped by earlyoom.
+- 2026-12-18: #102 cause found (user's suspicion): the per-signal KF's lag; z / x compared on the emulated bench, filter swapped in both
+  codes (findings *Buck PI and the firmware's filter*). No code changed.
+- 2026-12-18: #103 Emulated bench tested in every mode, and at real time (user): tests by `check_emulator.py` (extended), page and script;
+  `pwl_step`: `expmv` (1.5x for every PWL run, equal to 1e-11 A) and the zero-current hang fixed; emulator `StepsPerPeriod` = 3, larger
+  circuit steps for AC sources, Buck gain design within the source's reach; page clock (simulated / real / ratio). 0.14x -> 1.00x real
+  time with a DC source. Checks: runChecks 11/11, mock self-tests errors [], 4 PWL regimes against the old code. One MATLAB crash at
+  259 s with ~0.5 GB RAM left (page saved every row); the rerun with free RAM went through. Open: #47, #102.
+- 2026-12-18: `PENDING_TESTS.md` (user): the tests to run, by place and order, from *Untested changes* and the backlog.
+- 2026-12-18: #101 follow-up (user: cyclical staircase): `duty_staircase.csv` goes 0 -> 0.8 -> 0 three times (19.2 s, ends at 0).
+  Check: loaded with the script's `load_profile` and the step sizes; not run.
+- 2026-12-18: #101 follow-up (user: signals in the PNG names, one image folder per run): `<run>_images/<time>_panel.png` and
+  `<time>_<signals>.png` (`signalsName`, cut at 100 characters). Check: mock through serve.py (names, duplicate and long lists, after
+  the recording ended).
+- 2026-12-18: #101 Page plots (user: PNG without signal names; panel + single taller images; a window from the start; staircase
+  profile): `drawPanel` draws the screen and the PNG (2000x600 px per plot stacked, 2000x1300 alone), axis labels by column
+  name (`AXIS_LABELS`), *From start* (`B.run0`, history 60 -> 300 s), drawing limited to ~1/4 of the time on long windows;
+  `profiles/duty_staircase.csv`. Checks: mock self-tests (USB, Bluetooth) errors [], gaps 0; staircase run on the mock through
+  serve.py, its 5 PNGs written, stacked one and plot1 looked at; 60 s window drawn in 36 ms.
+- 2026-12-18: #100 follow-up 3 (user: it still asked for a folder and did not use the one chosen): serve.py was not running,
+  so the page was the file:// one, whose picker refused folders not named bench_data. Now: the file:// page moves to serve.py
+  when it answers (checked every 3 s, never during a run; CORS on /api/ping) and shows how to start it; the picker also takes
+  Firmware/ and shows a refusal in the status line; `run_bench_emulator` starts serve.py (Console=true). The downloaded run
+  (~/Downloads/2026-12-18_02-32-15.csv) moved to results/emulator. Checks: file:// page redirected to serve.py (folder button
+  hidden, profiles listed), banner without the server then redirect once started; mock self-test real time errors [] (the
+  virtual-time command hangs while MATLAB loads the CPU). Not run: run_bench_emulator starting serve.py (MATLAB was busy).
+- 2026-12-18: #100 follow-up 2 (user: bench_data by default, no folder to ask): `Firmware/web/serve.py` (stdlib, 127.0.0.1)
+  serves the page and a file API on `bench_data` (read profiles/ and results/, write results/ only; traversal refused); the page
+  uses it as a folder handle when served by it (no picker, rows on disk as written); `file://` keeps the picker. Checks:
+  self-test through serve.py on a scratch bench_data (`?mock=auto&server`): errors [], profiles listed, 4 files with one header
+  each; `?mock=auto` / `auto-bt` from disk still pass; curl: write to profiles/ and `%2e%2e` paths 403.
+- 2026-12-18: #100 follow-up (user: a run was downloaded instead of saved; no downloads): the page records only into
+  `bench_data` (download fallback removed, also for the PNG, now saved next to the run); Connect / Simulation open the folder
+  picker when there is no folder (only a folder named `bench_data` accepted) and do not connect without it; the demo connects
+  without it and records nothing. Self-tests `?mock=auto` / `auto-bt` errors [], files one header each. Not run: the real picker.
+- 2026-12-18: #100 Bench data folder and profile buttons (user: save every run by default, one folder for bench and emulated
+  results, date-time names, profiles as buttons with preview in one folder): `Firmware/bench_data/` (profiles/ via git mv,
+  results/bench|emulator/, README); page: folder picked once and kept in IndexedDB (permission asked again at Connect /
+  Simulation), recording at every connection (a lost link ends the file), date-time default name, profile buttons + preview +
+  `#` description; plot Pause fix (it stopped drawing: a new panel stayed blank). Script: same folders, date-time default,
+  recording on from the connection, `F` lists the profiles. Checks: self-test `?mock=auto` and `?mock=auto-bt` errors [] (auto
+  recording, a panel added while paused draws, 2 files with one header each, profile buttons, refused profile), screenshot looked
+  at (contrast of a refused selected profile fixed), script profile lookup. The virtual-time budget of the self-test is now 6 s
+  (15 s never returns). Not run: the real folder picker / permission flow, the script and page on the emulator with the new paths.
+- 2026-12-17: #99 Emulated bench (user: PWL + firmware controller driven like the board; WebSocket in MATLAB, frames from the
+  firmware's C, profiles on simulated time, logging capped + StopTime): `Firmware/main/telemetry.c/.h` (frame code moved out of
+  communication.c, host-compilable; syntax check clean on 6 variants), MEX `fw('telem')` / `fw('encode')`, `Matlab/bench_emulator/`
+  (`run_bench_emulator`, `BenchLink`, `bench_link`, `check_emulator.py`), hook in `firmware_control_task.m`, page *Simulation*
+  (`SocketPort`, profiles as `F` lines), script `socket://`. Runs: raw TCP check ALL PASS (782 frames, 0 gaps / CRC, profile steps 50
+  periods apart), page in headless Chrome (connect during compile, commands, IL 8.19 A for 8 A, profile done, 1328 frames, 0 gaps),
+  script piped (1394 frames, 0 gaps, IL_ref 6 -> 7 at 1.184 -> 1.234 s). Decoder fix: text in front of `TINFO` (frames before the
+  INFO answer) dropped the layout's info in both decoders: lines now start at their layout tag; vectors with that case, 3 seeds PASS,
+  mock self-test PASS. Normal `ControllerCode="Firmware"` run unchanged; runChecks 11/11.
+- 2026-12-17: #97 Bluetooth SPP link (user: communication ESP32 only, each link in its own files, mirror to both, shared sdkconfig,
+  fixed PIN): new `bluetooth.c/.h`, `console.c/.h` (parser moved verbatim, checked against HEAD), `uart_task.c/.h` (UART only, frame
+  sender moved from communication.c), main.c / config.h / CMakeLists / sdkconfig (resolved with IDF confgen). Syntax check clean (12 files
+  x 6 variants). Page: Bluetooth ports skip `B`; mock `?mock=auto-bt` passes, USB self-test and decoder test still pass. #98 OTA over
+  Bluetooth added to the backlog. Build and board run pending (*Untested changes*).

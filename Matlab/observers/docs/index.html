@@ -26,11 +26,11 @@
   <div class="wrap">
     <h1><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></h1>
     <p lang="en">The filters and observers the controller can run on the ADC samples before the control laws: the firmware's
-      per-signal Kalman filter, the simulation-only alternatives (model-based Kalman filter, Savitzky-Golay, algebraic estimator)
+      per-signal Kalman filter, the model-based Kalman filter, the simulation-only alternatives (Savitzky-Golay, algebraic estimator)
       and the plant and load identification. All of them are in <code>converter_control/controller/control_task.m</code>, the code
       the Simulink Controller and the CasADi plant run. This page derives each one and compares them on the same runs.</p>
     <p lang="pt-BR">Os filtros e observadores que o controlador pode rodar sobre as amostras do ADC antes das leis de controle: o
-      filtro de Kalman por sinal do firmware, as alternativas só da simulação (filtro de Kalman baseado no modelo, Savitzky-Golay,
+      filtro de Kalman por sinal do firmware, o filtro de Kalman baseado no modelo, as alternativas só da simulação (Savitzky-Golay,
       estimador algébrico) e a identificação da planta e da carga. Todos estão em <code>converter_control/controller/control_task.m</code>,
       o código que o Controller do Simulink e a planta CasADi rodam. Esta página deduz cada um e os compara nas mesmas simulações.</p>
     <div class="stats">
@@ -181,16 +181,16 @@
         <p lang="pt-BR"><b>Ganhos escalares</b> (\(H\) pega o valor, então \(S\) é um número; <code>kf_update_states</code>):</p>
         <div class="eq">\[ k_1 = \frac{p_{11}}{p_{11} + R},\quad k_2 = \frac{p_{12}}{p_{11} + R},\quad
           \begin{aligned} \hat y &\leftarrow \hat y^- + k_1 (z - \hat y^-) \\ \hat{\dot y} &\leftarrow \hat{\dot y} + k_2 (z - \hat y^-) \end{aligned} \]</div>
-        <p lang="en">Firmware values (<code>calibration.h</code>): \(R\) = <code>R_MEAS</code> = 0.01, \(q_{val}\) = <code>Q_VAL</code> = 10⁻⁴,
-          \(q_{dot}\) = <code>Q_DOT</code> = 1, per update, for every signal. <code>KalmanQScale</code> multiplies \(Q\) in the simulation only.</p>
-        <p lang="pt-BR">Valores do firmware (<code>calibration.h</code>): \(R\) = <code>R_MEAS</code> = 0,01, \(q_{val}\) = <code>Q_VAL</code> = 10⁻⁴,
-          \(q_{dot}\) = <code>Q_DOT</code> = 1, por atualização, para todo sinal. <code>KalmanQScale</code> multiplica \(Q\) só na simulação.</p>
+        <p lang="en">Firmware values (<code>calibration.h</code>): \(R\) = <code>R_MEAS</code> = 0.01, \(q_{val}\) = <code>Q_VAL</code> = 10⁻²,
+          \(q_{dot}\) = <code>Q_DOT</code> = 100, per update, for every signal (100× the first values since 2026-12-18: with those the lag made the Buck's current loop oscillate). <code>KalmanQScale</code> multiplies \(Q\) in the simulation only.</p>
+        <p lang="pt-BR">Valores do firmware (<code>calibration.h</code>): \(R\) = <code>R_MEAS</code> = 0,01, \(q_{val}\) = <code>Q_VAL</code> = 10⁻²,
+          \(q_{dot}\) = <code>Q_DOT</code> = 100, por atualização, para todo sinal (100× os primeiros valores desde 18/12/2026: com eles o atraso fazia a malha de corrente do Buck oscilar). <code>KalmanQScale</code> multiplica \(Q\) só na simulação.</p>
       </div>
     </div>
     <div>
       <div class="card widget" id="kf">
         <div class="ctl">
-          <label><code>KalmanQScale</code> <input type="range" id="kf-q" min="-1" max="4" step="0.1" value="0"> <b id="kf-qv"></b></label>
+          <label><code>KalmanQScale</code> <input type="range" id="kf-q" min="-3" max="2" step="0.1" value="0"> <b id="kf-qv"></b></label>
           <label><span lang="en">ADC noise</span><span lang="pt-BR">ruído do ADC</span> \(\sigma\) <input type="range" id="kf-s" min="0.02" max="0.3" step="0.01" value="0.1"> <b id="kf-sv"></b></label>
         </div>
         <canvas id="kf-canvas" style="height:300px" aria-label="Per-signal Kalman filter on a noisy ramp"></canvas>
@@ -203,12 +203,12 @@
         <p class="muted" style="margin:8px 0 0"><span lang="en">The per-signal filter at 1 kHz, \(R = \sigma^2\), on a phase current that
           ramps 2 A in 20 ms (the study's 0.1 duty change): ADC samples (dots), the true average (black) and the estimate (blue). Noise
           left = std of the error before the ramp; step error = RMS error during the ramp and the 10 ms after it; the noise is
-          the same seeded sequence every time. With the firmware's \(Q\) the estimate lags by milliseconds; ×100 is the study's
-          setting.</span><span lang="pt-BR">O filtro por sinal em 1 kHz, \(R = \sigma^2\), sobre uma corrente de fase que sobe 2 A em 20 ms
+          the same seeded sequence every time. ×1 is the firmware's \(Q\) and the study's setting; at ×0.01, the firmware's
+          until 2026-12-18, the estimate lags by milliseconds.</span><span lang="pt-BR">O filtro por sinal em 1 kHz, \(R = \sigma^2\), sobre uma corrente de fase que sobe 2 A em 20 ms
           (a mudança de 0,1 na razão cíclica do estudo): amostras do ADC (pontos), a média verdadeira (preto) e a estimativa (azul).
           Ruído restante = desvio do erro antes da rampa; erro de degrau = erro RMS durante a rampa e nos 10 ms seguintes; o ruído é a
-          mesma sequência com semente fixa toda vez. Com o \(Q\) do firmware a estimativa atrasa milissegundos; ×100 é o ajuste do
-          estudo.</span></p>
+          mesma sequência com semente fixa toda vez. ×1 é o \(Q\) do firmware e o ajuste do estudo; em ×0,01, o do firmware
+          até 18/12/2026, a estimativa atrasa milissegundos.</span></p>
       </div>
       <div class="callout warn"><b><span lang="en">Why it cannot win</span><span lang="pt-BR">Por que ele não pode ganhar</span></b>
         <span lang="en">A change of duty bends the current at once; the per-signal model sees it as a surprise and only learns the new
@@ -224,10 +224,10 @@
 <!-- ===================================================================== MODEL-BASED -->
 <section id="mkf">
   <h2><span class="step">3</span><span lang="en">Model-based filter: the converter as the model</span><span lang="pt-BR">Filtro baseado no modelo: o conversor como modelo</span> <span class="tag">control_task.m · mkf_update</span></h2>
-  <p class="lead" lang="en">The default observer (<code>ObserverMethod="ModelKalman"</code>, simulation only) runs the recursion of step 1
+  <p class="lead" lang="en">The default observer (<code>ObserverMethod="ModelKalman"</code>; in the firmware since 2026-12-18, command <code>O mkf</code>) runs the recursion of step 1
     on the averaged converter: it knows the duty it wrote, so it predicts each change instead of discovering it. One filter for the whole
     converter, not one per signal.</p>
-  <p class="lead" lang="pt-BR">O observador padrão (<code>ObserverMethod="ModelKalman"</code>, só na simulação) roda a recursão do passo
+  <p class="lead" lang="pt-BR">O observador padrão (<code>ObserverMethod="ModelKalman"</code>; no firmware desde 18/12/2026, comando <code>O mkf</code>) roda a recursão do passo
     1 sobre o conversor médio: ele conhece a razão cíclica que escreveu, então prevê cada mudança em vez de descobri-la. Um filtro para
     o conversor inteiro, não um por sinal.</p>
   <div class="split">
@@ -347,9 +347,9 @@
   </div>
   <div class="card derive" id="mkfload" style="counter-reset: step 8; margin-top:14px">
     <div class="st">
-      <p lang="en"><b>Load current</b> (<code>ModelKalmanLoad</code>, simulation only, 2026-12-08). The load-side capacitor needs the
+      <p lang="en"><b>Load current</b> (<code>ModelKalmanLoad</code>, 2026-12-08; the firmware's filter has <code>"RandomWalk"</code>). The load-side capacitor needs the
         load current; three choices:</p>
-      <p lang="pt-BR"><b>Corrente de carga</b> (<code>ModelKalmanLoad</code>, só na simulação, 08/12/2026). O capacitor do lado da carga
+      <p lang="pt-BR"><b>Corrente de carga</b> (<code>ModelKalmanLoad</code>, 08/12/2026; o filtro do firmware usa <code>"RandomWalk"</code>). O capacitor do lado da carga
         precisa da corrente de carga; três escolhas:</p>
       <div class="eq">\[ C\,V_{HV}' = \sigma \sum_i a_i I_{L,i} - I_{load} \]
         \[ I_{load} = \begin{cases} G\,V_{HV} + I_{DC} & \texttt{"LoadId"} \\ x_{load},\ \ x_{load}' = w_{load} & \texttt{"RandomWalk"} \\
@@ -522,7 +522,7 @@
     <tr><th><code>ObserverMethod</code></th><th><span lang="en">What it does</span><span lang="pt-BR">O que faz</span></th><th><span lang="en">Step</span><span lang="pt-BR">Passo</span></th><th><span lang="en">Where</span><span lang="pt-BR">Onde</span></th></tr>
     <tr><td><span lang="en">(off)</span><span lang="pt-BR">(desligado)</span></td><td><span lang="en">the ADC sample; derivative by backward difference</span><span lang="pt-BR">a amostra do ADC; derivada por diferença para trás</span></td><td>–</td><td><span class="tag green">firmware</span></td></tr>
     <tr><td><code>"Kalman"</code></td><td><span lang="en">one constant-velocity Kalman filter per signal; <code>KalmanQScale</code> scales \(Q\) (default 1 = the firmware)</span><span lang="pt-BR">um filtro de Kalman de velocidade constante por sinal; <code>KalmanQScale</code> escala \(Q\) (padrão 1 = o firmware)</span></td><td><a href="#perkf">2</a></td><td><span class="tag green">firmware</span></td></tr>
-    <tr><td><code>"ModelKalman"</code> <span lang="en">(default)</span><span lang="pt-BR">(padrão)</span></td><td><span lang="en">Kalman filter on the averaged converter, exact discretization every period; options <code>ModelKalmanSensor</code> (sensor RC states, default on), <code>ModelKalmanSource</code> ("Auto": the rectifier model with a generator or variac on LV), <code>ModelKalmanQ</code>, <code>ModelKalmanSourceQ</code></span><span lang="pt-BR">filtro de Kalman sobre o conversor médio, discretização exata a cada período; opções <code>ModelKalmanSensor</code> (estados do RC dos sensores, ligado por padrão), <code>ModelKalmanSource</code> ("Auto": o modelo do retificador com gerador ou variac em LV), <code>ModelKalmanQ</code>, <code>ModelKalmanSourceQ</code></span></td><td><a href="#mkf">3</a></td><td><span class="tag amber"><span lang="en">simulation</span><span lang="pt-BR">simulação</span></span></td></tr>
+    <tr><td><code>"ModelKalman"</code> <span lang="en">(default)</span><span lang="pt-BR">(padrão)</span></td><td><span lang="en">Kalman filter on the averaged converter, exact discretization every period; options <code>ModelKalmanSensor</code> (sensor RC states, default on), <code>ModelKalmanSource</code> ("Auto": the rectifier model with a generator or variac on LV), <code>ModelKalmanQ</code>, <code>ModelKalmanSourceQ</code></span><span lang="pt-BR">filtro de Kalman sobre o conversor médio, discretização exata a cada período; opções <code>ModelKalmanSensor</code> (estados do RC dos sensores, ligado por padrão), <code>ModelKalmanSource</code> ("Auto": o modelo do retificador com gerador ou variac em LV), <code>ModelKalmanQ</code>, <code>ModelKalmanSourceQ</code></span></td><td><a href="#mkf">3</a></td><td><span class="tag green">firmware</span><br><span lang="en">(load <code>"RandomWalk"</code>, no sensor states, no rectifier model)</span><span lang="pt-BR">(carga <code>"RandomWalk"</code>, sem estados dos sensores, sem modelo do retificador)</span></td></tr>
     <tr><td><code>"SavitzkyGolay"</code></td><td><span lang="en">least-squares line on \(2m + 1\) samples (<code>savgol_coeffs</code>, \(m\) = <code>ObserverWindow</code>, default 6 ms of samples)</span><span lang="pt-BR">reta por mínimos quadrados em \(2m + 1\) amostras (<code>savgol_coeffs</code>, \(m\) = <code>ObserverWindow</code>, padrão 6 ms de amostras)</span></td><td><a href="#window">4</a></td><td><span class="tag amber"><span lang="en">simulation</span><span lang="pt-BR">simulação</span></span></td></tr>
     <tr><td><code>"AlgebraicEstimator"</code></td><td><span lang="en">algebraic estimator on the same window (<code>alg_est_coeffs</code>, exact on ramps)</span><span lang="pt-BR">estimador algébrico na mesma janela (<code>alg_est_coeffs</code>, exato em rampas)</span></td><td><a href="#window">4</a></td><td><span class="tag amber"><span lang="en">simulation</span><span lang="pt-BR">simulação</span></span></td></tr>
     <tr><td><code>"BlockAlgebraic"</code></td><td><span lang="en">the algebraic kernel on each channel's DMA block (degree <code>ObserverOrder</code>); needs <code>p.adc_mode = "DMA"</code>. With the DMA the other observers, the raw samples and the model-free law take the block mean</span><span lang="pt-BR">o núcleo algébrico sobre o bloco DMA de cada canal (grau <code>ObserverOrder</code>); exige <code>p.adc_mode = "DMA"</code>. Com o DMA os outros observadores, as amostras brutas e a lei livre de modelo usam a média do bloco</span></td><td><a href="#window">4</a></td><td><span class="tag amber"><span lang="en">simulation</span><span lang="pt-BR">simulação</span></span></td></tr>
@@ -1071,13 +1071,13 @@
       noise that the ADC sees, not follow them. Metrics, mean over the 8 changes: noise = std of the error in the 10 ms
       before a change; step = RMS error during the ramp and the 10 ms after it (lag + noise); delay = how much later than
       the true average the estimate covers 63 % of the change (negative: earlier). Filters: the ADC sample, the per-signal
-      Kalman with 100× the process noise of <code>calibration.h</code> (<code>KalmanQScale</code> = 100; with the firmware's
-      values it lagged 3–4 ms) and the model-based Kalman (nominal \(R_L\), \(V_D\): the plant identification is a separate
+      Kalman with 100× the process noise of <code>calibration.h</code> (today's values, <code>KalmanQScale</code> = 1; with the firmware's
+      values of then it lagged 3–4 ms) and the model-based Kalman (nominal \(R_L\), \(V_D\): the plant identification is a separate
       algorithm, evaluated on its own). The window
       estimators (Savitzky-Golay, algebraic) were dropped on 2026-12-05: at 1 kHz their window lags about 2 ms.
       Run: <code>converter_control/results/filters_20261206_121040</code>; metrics and figures: <code>filters_20261207_151610</code> (the runs before it fed the
       filters the averaged waveform, without the ripple: same ranking, numbers within 10 %).</p>
-    <p lang="pt-BR" style="margin:0">A referência é \(y_{dc}\), a média no período de PWM: os filtros precisam remover a ondulação de PWM e o ruído que o ADC vê, não segui-los. Métricas, média sobre as 8 mudanças: ruído = desvio do erro nos 10 ms antes de uma mudança; degrau = erro RMS durante a rampa e nos 10 ms seguintes (atraso + ruído); atraso = quanto depois da média verdadeira a estimativa cobre 63 % da mudança (negativo: antes). Filtros: a amostra do ADC, o Kalman por sinal com 100× o ruído de processo de <code>calibration.h</code> (<code>KalmanQScale</code> = 100; com os valores do firmware atrasava 3–4 ms) e o Kalman baseado no modelo (\(R_L\), \(V_D\) nominais: a identificação da planta é um algoritmo separado, avaliado à parte). Os estimadores de janela (Savitzky-Golay, algébrico) saíram em 05/12/2026: em 1 kHz a janela atrasa cerca de 2 ms. Simulação: <code>converter_control/results/filters_20261206_121040</code>; métricas e figuras: <code>filters_20261207_151610</code> (as simulações antes dela alimentavam os filtros com a forma de onda média, sem a ondulação: mesma classificação, números dentro de 10 %).</p>
+    <p lang="pt-BR" style="margin:0">A referência é \(y_{dc}\), a média no período de PWM: os filtros precisam remover a ondulação de PWM e o ruído que o ADC vê, não segui-los. Métricas, média sobre as 8 mudanças: ruído = desvio do erro nos 10 ms antes de uma mudança; degrau = erro RMS durante a rampa e nos 10 ms seguintes (atraso + ruído); atraso = quanto depois da média verdadeira a estimativa cobre 63 % da mudança (negativo: antes). Filtros: a amostra do ADC, o Kalman por sinal com 100× o ruído de processo de <code>calibration.h</code> (os valores de hoje, <code>KalmanQScale</code> = 1; com os do firmware de então atrasava 3–4 ms) e o Kalman baseado no modelo (\(R_L\), \(V_D\) nominais: a identificação da planta é um algoritmo separado, avaliado à parte). Os estimadores de janela (Savitzky-Golay, algébrico) saíram em 05/12/2026: em 1 kHz a janela atrasa cerca de 2 ms. Simulação: <code>converter_control/results/filters_20261206_121040</code>; métricas e figuras: <code>filters_20261207_151610</code> (as simulações antes dela alimentavam os filtros com a forma de onda média, sem a ondulação: mesma classificação, números dentro de 10 %).</p>
   </div>
   <div class="switch" data-key="rate" style="margin-top:14px">
     <b style="align-self:center"><span lang="en">Control rate:</span><span lang="pt-BR">Taxa de controle:</span></b>
@@ -1433,7 +1433,7 @@
       <tr><td><code>converter_control/controller/controller_settings.m</code></td><td><code>Observer</code>, <code>ObserverMethod</code>, windows, <code>KalmanQScale</code>, <code>PlantID</code>, <code>LoadID</code>, model-based filter noise</td></tr>
       <tr><td><code>converter_control/compare_filters.m</code></td><td><span lang="en">the filter study above</span><span lang="pt-BR">o estudo dos filtros acima</span></td></tr>
       <tr><td><code>observers/derivative_filters/savgol_coeffs.m</code>, <code>alg_est_coeffs.m</code></td><td><span lang="en">window kernels (value and derivative)</span><span lang="pt-BR">núcleos de janela (valor e derivada)</span></td></tr>
-      <tr><td><code>Firmware/main/observer.c</code>, <code>calibration.h</code></td><td><span lang="en">the firmware's Kalman filter and identification</span><span lang="pt-BR">o filtro de Kalman e a identificação do firmware</span></td></tr>
+      <tr><td><code>Firmware/main/observer.c</code>, <code>calibration.h</code></td><td><span lang="en">the firmware's observers (<code>O none | kf | mkf</code>) and identification</span><span lang="pt-BR">os observadores (<code>O none | kf | mkf</code>) e a identificação do firmware</span></td></tr>
     </table>
   </div>
 </section>
@@ -1504,12 +1504,12 @@
   const cross = (s, lvl) => { for (let k = k0; k < N; k++) if (s[k] >= lvl) return k - 1 + (lvl - s[k - 1]) / (s[k] - s[k - 1]); return NaN; };
   function draw() {
     const qs = 10 ** +$('kf-q').value, sig = +$('kf-s').value;
-    const z = truth.map((v, k) => v + sig * w[k]), [est, k1, k2] = filter(z, sig, qs);
+    const z = truth.map((v, k) => v + sig * w[k]), [est, k1, k2] = filter(z, sig, 100 * qs);   // 1 = calibration.h (Q_VAL 1e-2, Q_DOT 100)
     const e = est.map((v, k) => v - truth[k]), pre = e.slice(20, k0), m = pre.reduce((a, b) => a + b) / pre.length;
     const noise = Math.sqrt(pre.reduce((a, b) => a + (b - m) ** 2, 0) / pre.length);
     const step = Math.sqrt(e.slice(k0, k0 + 30).reduce((a, b) => a + b * b, 0) / 30);
     const lvl = I0 + 0.63 * dI, delay = cross(est, lvl) - cross(truth, lvl);
-    $('kf-qv').textContent = '×' + (qs < 10 ? fmt(qs, 1) : fmt(qs, 0)); $('kf-sv').textContent = fmt(sig, 2) + ' A';
+    $('kf-qv').textContent = '×' + (qs < 0.1 ? fmt(qs, 3) : qs < 10 ? fmt(qs, 1) : fmt(qs, 0)); $('kf-sv').textContent = fmt(sig, 2) + ' A';
     $('kf-n').textContent = fmt(noise, 3) + ' A'; $('kf-e').textContent = fmt(step, 2) + ' A';
     $('kf-d').textContent = isNaN(delay) ? '–' : fmt(delay, 1) + ' ms'; $('kf-k').textContent = fmt(k1, 2) + ', ' + fmt(k2, 0) + ' s⁻¹';
     const cv = $('kf-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;

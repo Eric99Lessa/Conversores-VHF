@@ -21,7 +21,8 @@ Chrome): `docs/README.md`.
   silently).
 - Test what the task needs (the cases the user runs and the checks below), not every path a change
   opens: a change in a case nobody asked for (e.g. a circuit on a side the tests never use) goes
-  untested into `findings.md` → *Untested changes* (what, which cases, how to check it).
+  untested into `findings.md` → *Untested changes* (what, which cases, how to check it), and what should be run into
+  `PENDING_TESTS.md` (tick it with the date and result).
 - Commit only when asked (the user pushes to `main`). Docs (READMEs, `docs/index.html`) updated with each
   change. Docs and comments in English.
 
@@ -75,6 +76,10 @@ Details in `Matlab/README.md` and the `conversores-simulink` skill.
   (simulation only, outside the Controller) of the effective dead time (`t_dead_comp`, 1.42 us); not in the firmware.
 - Integrator start: bumpless preload only in `control_task.m`; the firmware starts at 0 (as on the bench,
   user 2026-12-10). Anti-windup in both: conditional integration (`integrator_free`), never a strict range test.
+- Observers (firmware `observer.c`, `observer_type_t`, command `O none|kf|mkf`; simulation `Observer` / `ObserverMethod`): none,
+  model-free Kalman per signal (boot default, Q = 100x the first values in both codes: user 2026-12-18), model-based Kalman.
+- Firmware gains: computed in `gains.c` when the control mode changes, from `calibration.h` and the source voltage; equal to
+  `current_control_gains`. The emulated bench runs the firmware as flashed: nothing of it set from MATLAB (user, 2026-12-18).
 - The GSSAM gets the measured load current (or the side circuits' averages), never load parameters.
 - Placeholder values awaiting the bench: `BENCH_MEASUREMENTS.md` (update it when one is measured).
 - Measurements: noiseless `meas` for logging; the controller sees `sensor_noise` (discrete RC at

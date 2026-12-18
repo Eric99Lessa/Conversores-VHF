@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bench console – Conversores</title>
+<link rel="stylesheet" href="bench.css">
+</head>
+<body>
+<header>
+  <h1>Bench console</h1>
+  <button id="btnConnect" class="primary">Connect</button>
+  <button id="btnSim" title="The emulated bench: run_bench_emulator in MATLAB (PWL plant, firmware controller)">Simulation</button>
+  <input id="simPort" type="number" value="5555" min="1" max="65535" class="port" title="run_bench_emulator's Port">
+  <button id="btnDisconnect" disabled>Disconnect</button>
+  <span id="status" class="status off">Not connected</span>
+  <span id="clock" class="health clock" title="From the first frame of this connection: the time counted by the control periods (simulated, or the board's), the PC's clock, and their ratio (total; over the last 2 s)"></span>
+  <span id="health" class="health"></span>
+</header>
+
+<p id="noServer" class="warn" hidden>Runs are saved in <code>Firmware/bench_data</code> by the page's server: run
+  <code>python3 Firmware/web/serve.py</code> (<code>run_bench_emulator</code> starts it by itself) and this page moves there.</p>
+<p id="noSerial" class="warn" hidden>This browser has no Web Serial API: open the page in Chrome or Edge
+  (desktop) to reach the board (Simulation works in any browser through <code>serve.py</code>).</p>
+
+<div class="layout">
+<aside>
+  <section class="card">
+    <h2>Control mode</h2>
+    <div class="row">
+      <button data-mode="open">Open loop</button>
+      <button data-mode="cascade" title="M cascade: PI on the current">Cascade (PI)</button>
+      <button data-mode="ipi" title="M ipi: feedback linearization (CTRL_FBLIN)">FBLIN</button>
+    </div>
+    <p class="note">Now: <b id="modeNow">–</b> · PWM: <b id="pwmNow">–</b></p>
+  </section>
+
+  <section class="card">
+    <h2>Observer <span class="note">(gives <code>x</code> to the laws)</span></h2>
+    <div class="row">
+      <button data-observer="none" title="O none: the measurements, no filter">None</button>
+      <button data-observer="kf" title="O kf: model-free Kalman filter, one per signal">KF (per signal)</button>
+      <button data-observer="mkf" title="O mkf: Kalman filter on the averaged converter model">Model KF</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Duty <span class="note">(switched IGBT, as <code>p.d0</code>)</span></h2>
+    <div class="row">
+      <label><input type="radio" name="dutyMode" value="all" checked> All phases</label>
+      <label><input type="radio" name="dutyMode" value="phase"> Per phase</label>
+    </div>
+    <div id="dutyAll" class="duty">
+      <input type="range" id="dAll" min="0" max="1" step="0.001" value="0">
+      <input type="number" id="dAllN" min="0" max="1" step="0.001" value="0">
+    </div>
+    <div id="dutyPhase" class="duty" hidden>
+      <label>U <input type="number" id="dU" min="0" max="1" step="0.001" value="0"></label>
+      <label>V <input type="number" id="dV" min="0" max="1" step="0.001" value="0"></label>
+      <label>W <input type="number" id="dW" min="0" max="1" step="0.001" value="0"></label>
+    </div>
+    <div class="row"><button id="btnDuty">Send D</button><span class="note" id="dutyLimits"></span></div>
+  </section>
+
+  <section class="card">
+    <h2>References</h2>
+    <div class="row"><label>IL_ref [A per phase] <input type="number" id="ilRef" step="0.1" value="0"></label>
+      <button id="btnIL">Send I</button></div>
+    <div class="row"><label>Vout_ref [V] <input type="number" id="vRef" step="0.1" value="0"></label>
+      <button id="btnV">Send V</button></div>
+    <div class="row"><input type="text" id="rawCmd" placeholder="Raw command (M, D, V, I, G, INFO, ?)">
+      <button id="btnRaw">Send</button></div>
+    <div id="cmdLog" class="cmdlog"></div>
+  </section>
+
+  <section class="card">
+    <h2>Page limits <span class="note">(not a safety measure)</span></h2>
+    <div class="row"><label>Duty max <input type="number" id="limDuty" step="0.01" value="0.9"></label></div>
+    <div class="row"><label>|IL_ref| max [A] <input type="number" id="limIL" step="1" value="20"></label></div>
+    <div class="row"><label>Vout_ref max [V] <input type="number" id="limV" step="1" value="100"></label></div>
+  </section>
+
+  <section class="card">
+    <h2>Recording <span class="note">(starts at each connection)</span></h2>
+    <div class="row"><button id="btnFolder" title="Firmware/bench_data: profiles/ and results/ (asked once, remembered)">Bench data folder…</button></div>
+    <p class="note" id="dataStatus">No bench data folder: start the page with <code>python3 Firmware/web/serve.py</code>
+      (saves in <code>Firmware/bench_data</code>), or choose that folder.</p>
+    <div class="row"><label>Name <input type="text" id="recName" placeholder="date_time of the start"></label></div>
+    <div class="row">
+      <button id="btnRec">Record</button>
+      <button id="btnPause" disabled>Pause</button>
+    </div>
+    <p class="note" id="recStatus"></p>
+  </section>
+
+  <section class="card">
+    <h2>Profile <button id="btnProfRefresh" class="small" title="Read bench_data/profiles again">↻</button></h2>
+    <div id="profList" class="proflist"><p class="note">Profiles are listed from <code>bench_data/profiles/</code>.</p></div>
+    <canvas id="profPreview" class="preview" width="340" height="90"></canvas>
+    <p class="note" id="profInfo"></p>
+    <div class="row">
+      <button id="btnProfRun" disabled>Run</button>
+      <button id="btnProfStop" disabled>Stop</button>
+      <progress id="profProgress" value="0" max="1"></progress>
+    </div>
+    <p class="note" id="profStatus">Header <code>t,d</code> | <code>t,d_u,d_v,d_w</code> | <code>t,IL_ref</code>;
+      <code>#</code> lines: description.</p>
+  </section>
+
+  <section class="card">
+    <h2>Telemetry groups <span class="note">(bold: in the frames now)</span></h2>
+    <div id="groups" class="groups"><p class="note">Known after connecting (INFO).</p></div>
+    <div class="row"><button id="btnGroups" disabled>Send G</button><span class="note" id="groupRate"></span></div>
+  </section>
+</aside>
+
+<main>
+  <section class="card">
+    <div class="row plotbar">
+      <h2>Plots</h2>
+      <label>Window <select id="winSel">
+        <option value="0.05">50 ms</option><option value="0.2">200 ms</option><option value="1">1 s</option>
+        <option value="2" selected>2 s</option><option value="5">5 s</option><option value="10">10 s</option>
+        <option value="30">30 s</option><option value="60">60 s</option>
+        <option value="start">From start</option>
+      </select></label>
+      <button id="btnPlotPause">Pause</button>
+      <button id="btnAddPanel">+ Panel</button>
+      <button id="btnSnap" title="Saves all the plots in one image and each plot alone, next to the run">PNG</button>
+    </div>
+    <div id="panels"></div>
+  </section>
+
+  <section class="card">
+    <h2>Live values <span class="note" id="flags"></span></h2>
+    <div id="values" class="values"></div>
+  </section>
+
+  <section class="card">
+    <div class="row">
+      <h2>ESP32 log</h2>
+      <label><input type="checkbox" id="logShow" checked> Show</label>
+      <input type="text" id="logFilter" placeholder="Filter">
+      <button id="btnLogClear">Clear</button>
+    </div>
+    <pre id="log" class="log"></pre>
+  </section>
+</main>
+</div>
+
+<script>
+  // Demo / test mode: bench.html?mock loads a simulated ESP32 (mock_serial.js) in place of Web Serial
+  if (new URLSearchParams(location.search).has('mock'))
+    document.write('<script src="mock_serial.js"><\/script>');
+</script>
+<script src="bench.js"></script>
+</body>
+</html>

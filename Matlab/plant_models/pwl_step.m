@@ -57,7 +57,7 @@ function s = advance(s, t1, d, leg)
             [st(k), s] = conduction(s, k, leg);
         end
         A = interval_matrix(st, s.V_src, s.I_load, leg);
-        z1 = expm_small(A*dt)*s.z;
+        z1 = expmv(A, dt, s.z);
         % zero crossings: the first one ends the interval
         tc = dt;  kc = 0;
         for k = 1:n
@@ -68,7 +68,7 @@ function s = advance(s, t1, d, leg)
         end
         if kc > 0
             dt = tc;  t_next = s.t + dt;
-            z1 = expm_small(A*dt)*s.z;
+            z1 = expmv(A, dt, s.z);
             z1(kc) = 0;
             if gate_of(s, kc, s.t + 0.5*dt) == 0        % no gate: the diode blocks, idle
                 s.idle(kc) = true;
@@ -148,7 +148,8 @@ function [c, s] = conduction(s, k, leg)
     elseif g == 2
         if i > 0 || (i == 0 && fwd)
             c = leg.HIGH_POS;
-        elseif i < 0 || V_LV - V_HV < 0
+        elseif i < 0 || V_LV - V_HV + leg.VL(leg.HIGH_NEG, 4)*leg.VD < 0   % beyond the IGBT's threshold VI: else the
+            % current stays at 0 (without VI: reversed and back at once, an endless loop; 2026-12-18)
             c = leg.HIGH_NEG;
         else
             c = leg.IDLE;
@@ -189,7 +190,7 @@ function tau = crossing_time(A, z0, zk_end, h, k)
     tau = h*z0(k)/(z0(k) - zk_end);
     lo = 0;  hi = h;
     for it = 1:30
-        zt = expm_small(A*tau)*z0;
+        zt = expmv(A, tau, z0);
         v = zt(k);
         if sign(v) == sign(z0(k)), lo = tau; else, hi = tau; end
         tau_new = tau - v/(A(k, :)*zt);
@@ -199,21 +200,17 @@ function tau = crossing_time(A, z0, zk_end, h, k)
     end
 end
 
-function E = expm_small(M)
-    % scaling and squaring with a degree-18 Taylor series (truncation below 1e-16 once the norm is
-    % scaled under 1): MATLAB's expm to rounding, faster on these 5 x 5 matrices
-    nrm = norm(M, 1);
-    sq = 0;
-    if nrm > 0
-        sq = max(0, ceil(log2(nrm)) + 1);
-    end
-    M = M/2^sq;
-    E = eye(size(M, 1));  P = E;
-    for k = 1:18
-        P = P*M/k;
-        E = E + P;
-    end
-    for k = 1:sq
-        E = E*E;
+function z = expmv(A, h, z)
+    % e^{A h} z to rounding: the Taylor series on the vector (5 x 5 products only with z, not the matrix
+    % exponential), in sub-steps with norm(A*h) <= 1, stopped when a term no longer changes the sum
+    ns = max(1, ceil(norm(A, 1)*h));
+    h = h/ns;
+    for m = 1:ns
+        term = z;
+        for k = 1:25
+            term = A*term*(h/k);
+            z = z + term;
+            if sum(abs(term)) <= 1e-17*sum(abs(z)), break, end
+        end
     end
 end

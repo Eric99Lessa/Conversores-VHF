@@ -20,7 +20,7 @@ the method here (move the row to *Done*), and rerun the studies it affects. Rela
 | 9 | Generator: EMF constant, pole pairs (electrical frequency at a known rpm), R, L vs current | K_e 5.4 V/krpm phase, R 1.94 mΩ, L 77 µH (~60 µH at 45–70 A), 5 pole pairs assumed (2023 test report) | `components/generator.sldd` | Generator runs, controller's rectifier model |
 | 10 | Engine speed range: real idle and the speed held under load | idle 1800 rpm (`p.rpm_min`), tests at 3000 rpm | `common/converter_params.m`, `current_control_test.m` `rpm_gen` | Generator voltage of every test |
 | 11 | Sensor chain: analog RC cutoff per channel, gains and offsets | 1 kHz RC (`p.f_sensor`), `calibration.h` slopes | `common/converter_params.m`, `Firmware/main/calibration.h` (tools: `Matlab/bench_tests/`) | Observers, control delay |
-| 12 | Load resistor actual value (hot) | 2.5 Ω in the control test (bench limit ≤ 5 Ω) | `current_test_point` (from V_HV_of) | Operating point of the tests |
+| 12 | Load resistor actual value (hot) | 2.5 Ω in the control test (bench limit ≤ 5 Ω) | `current_test_point` (from V_HV_of); `Firmware/main/calibration.h` `R_LOAD_nom` (1 Ω) | Operating point of the tests; the firmware's PI gains |
 
 ## How to measure
 

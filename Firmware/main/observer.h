@@ -1,11 +1,16 @@
 #pragma once
 
-#include "control_types.h"
+#include "control_step.h" // control_state_t, control_params_t
 
-void kf_update_states(const float x_pred[], const float x_dot_pred[], float p11[], float p12[], float p22[],
-                      const float z[], const float R[], float x_val[], float x_dot[], const int count);
-void kf_predict_states(float x_pred[], float x_dot_pred[], const float x_val[], const float x_dot[],
-                       float p11[], float p12[], float p22[], const float q_val[], const float q_dot[], const float Ts, const int count);
+// The observer selected by the O command (observer_type_t). A new one: a value in observer_type_t, its functions in
+// observer.c, a case in each of these three, its name in console.c.
+// observer_start: (re)starts the state at the measurements, in the first period and when the selection changes
+// observer_update: s->x_hat, s->x_dot_hat from the measurements z; start: observer_start was just called
+// observer_predict: the prediction for the next period (s->obs.x_pred), after the laws set the duty
+void observer_start(control_state_t *s, const control_params_t *p, observer_type_t type, const float z[SIG_COUNT]);
+void observer_update(control_state_t *s, const control_params_t *p, const float z[SIG_COUNT], bool start);
+void observer_predict(control_state_t *s, const control_params_t *p);
+
 
 #if PLANT_ID == PLANT_ID_ON
 // MRAC-based (Adam) update for RL and VD

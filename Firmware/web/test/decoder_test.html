@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>bench.js decoder test</title></head>
+<body>
+<pre id="result">running</pre>
+<script src="vectors.js"></script>
+<script src="../bench.js"></script>
+<script>
+(() => {
+// Feeds make_vectors.py's chunks to bench.js's StreamSplitter; every event, flag and number format must equal Python's.
+const { Layout, StreamSplitter, derived, crc16_x25, fmtG } = window.BenchDecoder;
+const V = window.VECTORS, fails = [];
+const eq = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) fails.push(`${what}: got ${JSON.stringify(a)} want ${JSON.stringify(b)}`); };
+eq(crc16_x25(new TextEncoder().encode('123456789')), V.crc_check, 'crc check value');
+const layout = new Layout(), sp = new StreamSplitter(layout), got = [];
+for (const c of V.chunks) {
+  const bytes = Uint8Array.from(atob(c), ch => ch.charCodeAt(0));
+  for (const ev of sp.feed(bytes)) {
+    if (ev.kind === 'text') got.push(['text', ev.line]);
+    else got.push(['frame', ev.seq, ev.mask, Object.entries(ev.values), ev.sat, derived(ev.values, layout.info)]);
+  }
+}
+eq(got.length, V.events.length, 'event count');
+V.events.forEach((e, i) => eq(got[i], e, `event ${i}`));
+eq(sp.crcErrors, V.crc_errors, 'CRC errors');
+eq(layout.allColumns(), V.all_columns, 'columns');
+for (const [v, s] of V.fmt) eq(fmtG(v, 6), s, `fmtG(${v})`);
+document.getElementById('result').textContent = fails.length ? `FAIL ${fails.length}\n` + fails.slice(0, 30).join('\n')
+  : `PASS ${got.length} events, ${V.fmt.length} number formats, ${sp.crcErrors} CRC errors`;
+})();
+</script>
+</body></html>
