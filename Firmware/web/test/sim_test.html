@@ -27,7 +27,7 @@ document.getElementById('f').onload = async () => {
     await B.send('D 950');                                           // refused by the page limit (0.9)
     await sleep(3000);
     out.open = { frames: B.S.stats.frames, d_bot_ctrl_U: B.S.last.d_bot_ctrl_U, IL1: B.S.last.z_IL1 };
-    await B.send('M cascade');
+    await B.send('M pi');
     await B.send('I 8');
     await sleep(6000);
     out.closed = { ctrl_mode: B.S.lastFlags.ctrl_mode, IL_ref: B.S.last.IL_ref, IL1: B.S.last.z_IL1 };

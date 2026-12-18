@@ -461,7 +461,7 @@
 
 <!-- ===================================================================== RESULTS -->
 <section id="results">
-  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/rectifier_20261215_075328</span></h2>
+  <h2><span lang="en">Results</span><span lang="pt-BR">Resultados</span> <span class="tag">results/rectifier_20261218_184452</span></h2>
   <table>
     <tr><th><span lang="en">Source</span><span lang="pt-BR">Fonte</span></th><th><span lang="en">Model that fits</span><span lang="pt-BR">Modelo que se ajusta</span></th><th><span lang="en">Mean voltage error</span><span lang="pt-BR">Erro da tensão média</span></th><th><span lang="en">Ripple</span><span lang="pt-BR">Ondulação</span></th></tr>
     <tr><td><span lang="en">Generator</span><span lang="pt-BR">Gerador</span> (\(L_s\) = 77 µH, 1800–8400 rpm, 150–700 Hz)</td>
@@ -670,21 +670,21 @@
     medidos (<code>variac.sldd</code>). 32,4 V de linha em vazio, 60 Hz, \(C\) = 12 mF.</p>
   <div class="split l60">
     <figure style="margin:0"><img src="img/rectifier_variac.png" alt="Variac: bus voltage, power and currents through the load staircase">
-      <figcaption><span lang="en">As a dynamic model (\(C\,dV/dt = I_g(V) - I\), \(I_g\) the inverse of the static curve) the
-        ideal-source model stays 0.6–1.0 V above the simulated mean; the resistive one crosses it. Middle: power.</span><span lang="pt-BR">Como
-        modelo dinâmico (\(C\,dV/dt = I_g(V) - I\), \(I_g\) a inversa da curva estática) o modelo de fonte ideal fica 0,6–1,0 V
-        acima da média simulada; o resistivo a cruza. Meio: potência.</span></figcaption></figure>
+      <figcaption><span lang="en">Top: bus voltage (gray: simulation, black: its mean over \(1/(6f)\), dashed: the generator's
+        continuous-conduction model); middle: power; bottom: bridge and load current.</span><span lang="pt-BR">Em cima: tensão do
+        barramento (cinza: simulação, preto: a sua média em \(1/(6f)\), tracejado: o modelo de condução contínua do gerador); meio:
+        potência; embaixo: corrente da ponte e da carga.</span></figcaption></figure>
     <div class="callout warn"><b><span lang="en">With 30 µH no model fits within 0.1 V</span><span lang="pt-BR">Com 30 µH nenhum modelo se ajusta dentro de 0,1 V</span></b>
       <span lang="en">The ideal-source peak charging (with \((2R + 2R_{on})I\)) reads 0.6–1.0 V high from 9 to 180 A and its ripple is
         1.7–3.1× too high; the resistive model is +0.2 to −0.9 V off; the generator's continuous-conduction model (dashed in the
-        figure, whose title the script still labels "Generator") 0.15–0.25 V low from 27 to 90 A and 0.9 V at 180 A;
+        figure) 0.15–0.25 V low from 27 to 90 A and 0.9 V at 180 A;
         \(V_{pk} - I/(12fC)\) up to 9.4 V low. The bridge conducts
         continuously from ≈ 36 A (ideal variac: from 90–99 A), the generator's behaviour. With the ideal variac (2026-12-07) the
         peak-charging model was within 0.015 V; the variac's real impedance decides which model the Controller should use, so it
         waits for the bench measurement.</span>
       <span lang="pt-BR">A carga de pico com fonte ideal (com \((2R + 2R_{on})I\)) lê 0,6–1,0 V acima de 9 a 180 A e a sua ondulação fica
         1,7–3,1× alta demais; o modelo resistivo erra de +0,2 a −0,9 V; o modelo de condução contínua do gerador (tracejado na
-        figura, cujo título o script ainda chama de "Generator") 0,15–0,25 V abaixo de 27 a 90 A e 0,9 V em 180 A;
+        figura) 0,15–0,25 V abaixo de 27 a 90 A e 0,9 V em 180 A;
         \(V_{pk} - I/(12fC)\) até 9,4 V abaixo. A ponte conduz
         continuamente a partir de ≈ 36 A (variac ideal: de 90–99 A), o comportamento do gerador. Com o variac ideal (07/12/2026) o
         modelo de carga de pico ficava a 0,015 V; a impedância real do variac decide que modelo o Controller deve usar, então isso
@@ -898,7 +898,7 @@ run("generation_system/scripts/rectifier_average_model.m")   % ~2 min: five Sims
 </main>
 </div>
 
-<footer><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span> · <span lang="en">figures from</span><span lang="pt-BR">figuras de</span> <code>generation_system/results/rectifier_20261215_075328</code></footer>
+<footer><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span> · <span lang="en">figures from</span><span lang="pt-BR">figuras de</span> <code>generation_system/results/rectifier_20261218_184452</code></footer>
 
 <div class="lightbox" id="lb"><img alt=""></div>
 

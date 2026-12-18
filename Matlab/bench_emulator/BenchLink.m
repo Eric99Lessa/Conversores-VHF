@@ -17,7 +17,7 @@ classdef BenchLink < handle
     properties (SetAccess = private)
         Port
         observer = 1        % observer (OBS_NONE / OBS_KF / OBS_MODEL_KF, O command): the board boots with the KF
-        mode = 0            % control mode (CTRL_OPEN / CTRL_CASCADE / CTRL_FBLIN): the board boots in open loop
+        mode = 0            % control mode (CTRL_OPEN / CTRL_PI / CTRL_FBLIN): the board boots in open loop
         d_cmd = [0; 0; 0]   % open-loop duty per phase (D command), fraction
         IL_ref = 0          % current reference (I command), per phase, control direction
         Vout_ref = 24       % voltage reference (V command; the board's boot value, main.c)
@@ -298,10 +298,10 @@ classdef BenchLink < handle
                     obj.mask = bitor(m, obj.always);
                 end
             elseif c == 'M' && ~isempty(arg)
-                modes = ["open", "cascade", "ipi", "idapbc"];  vals = [0, 1, 2, 2];
+                modes = ["open", "pi", "fblin"];  vals = [0, 1, 2];
                 hit = find(arrayfun(@(s) strncmpi(arg, s, strlength(s)), modes), 1);
                 if isempty(hit)
-                    obj.say('CMD_ERR: Unknown mode. Use open|cascade|ipi|idapbc');
+                    obj.say('CMD_ERR: Unknown mode. Use open|pi|fblin');
                 else
                     obj.ok(1, 0, vals(hit));
                     obj.mode = vals(hit);
@@ -334,7 +334,7 @@ classdef BenchLink < handle
                     obj.say('CMD_ERR: D requires 1 or 3 values');
                 end
             elseif l(1) == '?'
-                obj.say(['Commands: M open|cascade|ipi|idapbc, O none|kf|mkf, V <f>, I <f>, D <permille> | D <u> <v> <w>, ' ...
+                obj.say(['Commands: M open|pi|fblin, O none|kf|mkf, V <f>, I <f>, D <permille> | D <u> <v> <w>, ' ...
                          'G <mask>, B <baud> (UART only), INFO; emulator: F <t> <command>, F go, F stop']);
             elseif c == 'F'
                 obj.profile_command(arg);

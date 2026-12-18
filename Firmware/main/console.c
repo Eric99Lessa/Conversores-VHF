@@ -36,7 +36,7 @@ static void make_cmd(frame_cmd_t *f, cmd_id_t id, uint8_t idx, uint8_t idx2, flo
 
 // ─── Command parsers ──────────────────────────────────────────────────────────
 
-/** "M open|cascade|ipi|idapbc" → CMD_CTRL_MODE */
+/** "M open|pi|fblin" → CMD_CTRL_MODE */
 static bool parse_m_command(const char *line, frame_cmd_t *out)
 {
     while (*line && isspace((unsigned char)*line))
@@ -52,15 +52,13 @@ static bool parse_m_command(const char *line, frame_cmd_t *out)
     control_mode_t mode;
     if (strncasecmp(line, "open", 4) == 0)
         mode = CTRL_OPEN;
-    else if (strncasecmp(line, "cascade", 7) == 0)
-        mode = CTRL_CASCADE;
-    else if (strncasecmp(line, "ipi", 3) == 0)
-        mode = CTRL_FBLIN;
-    else if (strncasecmp(line, "idapbc", 6) == 0)
+    else if (strncasecmp(line, "pi", 2) == 0)
+        mode = CTRL_PI;
+    else if (strncasecmp(line, "fblin", 5) == 0)
         mode = CTRL_FBLIN;
     else
     {
-        console_printf("CMD_ERR: Unknown mode. Use open|cascade|ipi|idapbc\n");
+        console_printf("CMD_ERR: Unknown mode. Use open|pi|fblin\n");
         return false;
     }
 
@@ -291,7 +289,7 @@ void console_line(const char *line, link_id_t src)
         ;
     else if (line[0] == '?')
     {
-        console_printf("Commands: M open|cascade|ipi|idapbc, O none|kf|mkf, V <f>, I <f>, "
+        console_printf("Commands: M open|pi|fblin, O none|kf|mkf, V <f>, I <f>, "
                        "D <permille> | D <u> <v> <w>, G <mask>, B <baud> (UART only), INFO\n");
     }
     else

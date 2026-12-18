@@ -10,7 +10,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est, tv] = f
 %               buck), as control_task's adc_read_states (the firmware's adc.c reads the sensors as they are)
 %     d_cmd     the switched IGBT's duty (p.d0), the firmware's D command (low IGBT; buck: high IGBT)
 %     IL_ref    ctrl.ref_sign*IL_ref, one value (the firmware has one reference for every phase)
-%     ctrl.mode 0 open, 1 PI, 2 feedback linearization (CTRL_OPEN / CTRL_CASCADE / CTRL_FBLIN)
+%     ctrl.mode 0 open, 1 PI, 2 feedback linearization (CTRL_OPEN / CTRL_PI / CTRL_FBLIN)
 %     gains     PI: duty = Kp_i err + Ki_i int, firmware Kp (err + int/Ti): Kp = Kp_i, Ti = Kp_i/Ki_i; the
 %               same for the feedback linearization's imposed IL'
 %     observer  ctrl.observer false: none (OBS_NONE); "Kalman": the model-free filter (OBS_KF), ctrl.R_meas, Q_val, Q_dot;

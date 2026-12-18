@@ -110,7 +110,7 @@ check(until(lambda: abs(frames[-1][3][d_col] - 0.9) < 1e-3, 60, 'D 950 applied')
 send('D 383')
 
 # PI with the boot observer (model-free KF), feedback linearization with the model-based one (the others oscillate: #47)
-for mode, ctrl_mode, obs, label in (('cascade', 1, 'kf', 'PI'), ('ipi', 2, 'mkf', 'feedback linearization')):
+for mode, ctrl_mode, obs, label in (('pi', 1, 'kf', 'PI'), ('fblin', 2, 'mkf', 'feedback linearization')):
     send('M open')
     send(f'O {obs}')
     send('D 200')
@@ -122,7 +122,7 @@ for mode, ctrl_mode, obs, label in (('cascade', 1, 'kf', 'PI'), ('ipi', 2, 'mkf'
     check(f['ctrl_mode'] == ctrl_mode, f"M {mode}: ctrl_mode {f['ctrl_mode']}")
     follows(show(f'{label}, I {I1:g}'), I1, f'{label}, I {I1:g}')
     Kp, Ki = frames[-1][3]['Kp_i'], frames[-1][3]['Ki_i']
-    check(Kp > 0 and Ki > 0 and (mode == 'cascade' or abs(Kp - 8/0.03) < 0.1), f'{label}: gains of the firmware Kp {Kp:.6g}, Ki {Ki:.6g}')
+    check(Kp > 0 and Ki > 0 and (mode == 'pi' or abs(Kp - 8/0.03) < 0.1), f'{label}: gains of the firmware Kp {Kp:.6g}, Ki {Ki:.6g}')
     n0 = len(frames)
     send(f'I {I2:g}')
     wait_frames(600, label)
@@ -131,12 +131,12 @@ for mode, ctrl_mode, obs, label in (('cascade', 1, 'kf', 'PI'), ('ipi', 2, 'mkf'
     follows(show(f'{label}, I {I2:g}'), I2, f'{label}, I {I2:g}')
 
 # from one law to the other without open loop between: the gains change, the integral restarts, the current comes back
-send('M cascade')
-wait_frames(400, 'ipi -> cascade')
-check(frames[-1][3]['Kp_i'] < 1, f"ipi -> cascade: Kp {frames[-1][3]['Kp_i']:.6g}")
+send('M pi')
+wait_frames(400, 'fblin -> pi')
+check(frames[-1][3]['Kp_i'] < 1, f"fblin -> pi: Kp {frames[-1][3]['Kp_i']:.6g}")
 follows(show('PI after the feedback linearization'), I2, 'PI after the feedback linearization')
 # the observers switched with the PI running: the current stays
-send('M cascade')
+send('M pi')
 for k, obs in enumerate(('none', 'kf', 'mkf', 'none', 'mkf', 'kf')):
     send(f'O {obs}')
     n0 = len(frames)

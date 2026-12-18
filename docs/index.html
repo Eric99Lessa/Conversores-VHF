@@ -545,7 +545,7 @@
 
 <!-- ======================================================================= status -->
 <section id="status">
-  <h2><span lang="en">Status</span><span lang="pt-BR">Situação</span> <span class="tag amber"><span lang="en">snapshot 2026-12-08</span><span lang="pt-BR">retrato de 08/12/2026</span></span></h2>
+  <h2><span lang="en">Status</span><span lang="pt-BR">Situação</span> <span class="tag amber"><span lang="en">snapshot 2026-12-18</span><span lang="pt-BR">retrato de 18/12/2026</span></span></h2>
   <div class="card">
     <p style="margin-top:0" lang="en">The backlog is <code>task_plan.md</code> (open items #N), with details in <code>findings.md</code>
       and the done log in <code>progress.md</code> (repository root); this table is a copy of its open phases on the date above.</p>
@@ -555,32 +555,33 @@
     <table>
       <tr><th><span lang="en">Area</span><span lang="pt-BR">Área</span></th><th><span lang="en">Open</span><span lang="pt-BR">Em aberto</span></th></tr>
       <tr><td><span lang="en">Estimation and firmware port</span><span lang="pt-BR">Estimação e porte para o firmware</span></td>
-        <td><span lang="en">filter chosen (model-based Kalman + Kalman load ID); next: AC-source runs not starting at rest, the
-          load ID's ~7 % low load current, the ADC sampling (burst / DMA) for the firmware, then the port; the firmware's
-          C control core already runs in the simulation and matches <code>control_task.m</code> (open loop, PI); feedback
-          linearization poorly damped at 1 kHz with the current gains</span>
-          <span lang="pt-BR">filtro escolhido (Kalman baseado no modelo + identificação da carga por Kalman); próximo: simulações
-          com fonte CA que não partem do repouso, corrente de carga ~7 % baixa na identificação, a amostragem do ADC (burst /
-          DMA) para o firmware, depois o porte; o núcleo de controle em C do firmware já roda na simulação e coincide com o
-          <code>control_task.m</code> (malha aberta, PI); linearização por realimentação pouco amortecida em 1 kHz com os ganhos
-          atuais</span></td></tr>
+        <td><span lang="en">done: the firmware has the model-based Kalman filter (<code>O mkf</code>) and computes the gains of its laws itself;
+          its C control core runs in the simulation and on the emulated bench. Open: first run on the ESP32s, the safety stop, the
+          ADC sampling (burst / DMA), the load ID's ~7 % low load current and its Kalman version in the firmware; feedback linearization
+          is usable only with the model-based Kalman filter (&#177;1 A left in the Buck)</span>
+          <span lang="pt-BR">feito: o firmware tem o filtro de Kalman baseado no modelo (<code>O mkf</code>) e calcula ele mesmo os ganhos das
+          suas leis; o seu núcleo de controle em C roda na simulação e na bancada emulada. Em aberto: primeira execução nos ESP32, a parada
+          de segurança, a amostragem do ADC (burst / DMA), a corrente de carga ~7 % baixa na identificação e a sua versão por Kalman no
+          firmware; a linearização por realimentação só é utilizável com o filtro de Kalman baseado no modelo (sobra &#177;1 A no Buck)</span></td></tr>
       <tr><td><span lang="en">GSSAM at zero current</span><span lang="pt-BR">GSSAM com corrente zero</span></td>
-        <td><span lang="en">zero current / DCM not modelled (main averaged error after the step); DCM study; dead-time edges with zero crossings</span>
-          <span lang="pt-BR">corrente zero / DCM não modelados (principal erro médio após o degrau); estudo de DCM; bordas do tempo morto com cruzamentos por zero</span></td></tr>
+        <td><span lang="en">the averaged GSSAM stays continuous-conduction only; PWL (the default plant), Triangle and GSSAM_DCM model DCM. Open: GSSAM_DCM's
+          load-side voltage ripple (~30 % error) and its order study after that</span>
+          <span lang="pt-BR">o GSSAM médio continua só em condução contínua; PWL (a planta padrão), Triangle e GSSAM_DCM modelam o DCM. Em aberto: a
+          ondulação da tensão no lado da carga do GSSAM_DCM (~30 % de erro) e, depois, o seu estudo de ordem</span></td></tr>
       <tr><td><span lang="en">GSSAM order and residuals</span><span lang="pt-BR">Ordem do GSSAM e resíduos</span></td>
-        <td><span lang="en">residuals (the order is 36 since 2026-12-15)</span>
-          <span lang="pt-BR">resíduos (a ordem é 36 desde 15/12/2026)</span></td></tr>
+        <td><span lang="en">order per converter since 2026-12-16 (GSSAM_expint 21 boost, 39 buck, 33 bidirectional); open: small CCM residuals of GSSAM_DCM</span>
+          <span lang="pt-BR">ordem por conversor desde 16/12/2026 (GSSAM_expint 21 boost, 39 buck, 33 bidirecional); em aberto: pequenos resíduos do GSSAM_DCM em CCM</span></td></tr>
       <tr><td><span lang="en">Parameters from the bench</span><span lang="pt-BR">Parâmetros da bancada</span></td>
         <td><span lang="en">gate-driver delay (the SKYPER 42 LJ's own document), ADC noise (12 counts, placeholder), variac impedance
           (with its placeholder 30 µH the rectifier model reads 0.6–1.0 V high). Done: IGBT, diode and rectifier from their datasheets, generator</span>
           <span lang="pt-BR">atraso do driver (o documento do próprio SKYPER 42 LJ), ruído do ADC (12 contagens, provisório), impedância do
           variac (com os 30 µH provisórios o modelo do retificador lê 0,6–1,0 V acima). Feito: IGBT, diodo e retificador pelas folhas de dados, gerador</span></td></tr>
       <tr><td><span lang="en">Simulation and controller</span><span lang="pt-BR">Simulação e controlador</span></td>
-        <td><span lang="en">reruns of set-aside GSSAM runs; the studies after the 2026-12-15 device, delay and dead-time changes. Done
-          2026-12-15: dead-time compensation outside the Controller (plant comparisons only, one sign from the total current); the
+        <td><span lang="en">voltage loop design. Done 2026-12-18: the control tests rerun on PWL with
+          the datasheet devices and switching delays. Done 2026-12-15: dead-time compensation outside the Controller (plant comparisons only, one sign from the total current); the
           model-based laws know every device drop; start-up bump left as is</span>
-          <span lang="pt-BR">refazer simulações do GSSAM postas de lado; os estudos depois das mudanças de 15/12/2026 nos dispositivos, atrasos
-          e tempo morto. Feito em 15/12/2026: compensação de tempo morto fora do Controller (só nas comparações de plantas, um sinal só,
+          <span lang="pt-BR">projeto da malha de tensão. Feito em 18/12/2026: os testes de
+          controle refeitos na PWL com os dispositivos das folhas de dados e os atrasos de chaveamento. Feito em 15/12/2026: compensação de tempo morto fora do Controller (só nas comparações de plantas, um sinal só,
           da corrente total); as leis com modelo conhecem todas as quedas dos dispositivos; pico na partida deixado como está</span></td></tr>
     </table>
   </div>

@@ -1,13 +1,19 @@
 function h = plot_signals(ax, S, options)
 %PLOT_SIGNALS Draw signals on one axes with the project's line styles and colours.
-%   h = PLOT_SIGNALS(ax, S) draws each row of the cell array S = {x, y, name, key, style}
-%   (key and style optional) and returns the line handles. y may have several columns (one line
+%   h = PLOT_SIGNALS(ax, S) draws each row of the cell array S = {x, y, name, key, style, err}
+%   (key, style and err optional) and returns the line handles. y may have several columns (one line
 %   each; name then a string array, one per column). key sets the colour and width:
 %     "ref"         black, thick: the reference (Simscape, a measured or exact curve)
 %     a plant name  that plant's fixed colour (plant_color: its position in plant_names), so a
 %                   plant looks the same in every figure; variants of one plant: same key, other style
+%     "black"       black, thin: a set point, a designed response, the mean of a ripple
+%     "gray"        light gray, thin: what lies behind the result (a waveform's ripple)
+%     a number k    the k-th default colour: variants of one series (same k, other style), or the
+%                   same series in several axes; it does not advance the turn
 %     "" / absent   MATLAB's default colour order, in turn over the lines drawn on these axes
-%   style: line style and marker ("-", "--", ":", "o-", "o", ...), default "-". Names and labels are
+%   style: line style and marker ("-", "--", ":", "o-", "o", ...), default "-"; "stairs", "stairs--",
+%   ...: each value held until the next (controller signals); "mark": a large circle around a point.
+%   err: error bars of +- err (the size of y). Names and labels are
 %   TeX (i_{L1}); a bare underscore in a name (GSSAM_expint) is kept as an underscore.
 %   Options: XLabel, YLabel, Title, XLim, YLim, XScale / YScale ("linear" | "log"),
 %   Legend ("best", a location, a tile name of the layout, "none"; default "best"), LegendColumns.
@@ -29,6 +35,7 @@ function h = plot_signals(ax, S, options)
         options.LegendColumns (1,1) double = 1
     end
     W_REF = 2.6;  W_LINE = 1.2;                    % reference and model line widths
+    GRAY = [0.75 0.75 0.75];
     hold(ax, 'on'); grid(ax, 'on'); box(ax, 'on');
     ax.FontSize = 10;
     co = ax.ColorOrder;
@@ -37,21 +44,38 @@ function h = plot_signals(ax, S, options)
 
     h = gobjects(0);
     for i = 1:size(S, 1)
-        row = [S(i, :), repmat({""}, 1, 5 - size(S, 2))];
-        [x, y, name, key, style] = row{:};
+        row = [S(i, :), repmat({""}, 1, 6 - size(S, 2))];
+        [x, y, name, key, style, err] = row{:};
+        held = startsWith(style, "stairs");
+        style = erase(style, "stairs");
         if style == "", style = "-"; end
+        msize = 6;  w_mark = [];
+        if style == "mark", style = "o";  msize = 12;  w_mark = 2; end
         name = string(name);
         for j = 1:size(y, 2)
-            if key == "ref"
+            if isnumeric(key)
+                c = co(mod(key - 1, size(co, 1)) + 1, :);  w = W_LINE;
+            elseif key == "ref"
                 c = [0 0 0];  w = W_REF;
+            elseif key == "black"
+                c = [0 0 0];  w = W_LINE;
+            elseif key == "gray"
+                c = GRAY;  w = W_LINE;
             elseif key ~= ""
                 c = plant_color(key, co);  w = W_LINE;
             else
                 c = co(mod(n_turn, size(co, 1)) + 1, :);  w = W_LINE;  n_turn = n_turn + 1;
             end
             nm = regexprep(name(min(j, numel(name))), '(?<!\\)_(?!\{)', '\\_');   % TeX: a bare _ (GSSAM_expint) stays a _
-            h(end + 1) = plot(ax, x, y(:, j), style, 'Color', c, 'LineWidth', w, 'MarkerSize', 6, ...
-                              'DisplayName', nm); %#ok<AGROW>
+            if ~isempty(w_mark), w = w_mark; end
+            look = {style, 'Color', c, 'LineWidth', w, 'MarkerSize', msize, 'DisplayName', nm};
+            if isnumeric(err)
+                h(end + 1) = errorbar(ax, x, y(:, j), err(:, j), look{:}); %#ok<AGROW>
+            elseif held
+                h(end + 1) = stairs(ax, x, y(:, j), look{:}); %#ok<AGROW>
+            else
+                h(end + 1) = plot(ax, x, y(:, j), look{:}); %#ok<AGROW>
+            end
             if nm == "", h(end).HandleVisibility = 'off'; end
         end
     end
@@ -79,7 +103,7 @@ function c = plant_color(key, co)
     names = plant_names();
     k = find(names(2:end) == key, 1);
     if isempty(k)
-        error("plot_signals:key", "Colour key ""%s"" is neither ""ref"" nor a plant of plant_names().", key);
+        error("plot_signals:key", "Colour key ""%s"" is not ""ref"", ""black"", ""gray"", a number or a plant of plant_names().", key);
     end
     c = co(mod(k - 1, size(co, 1)) + 1, :);
 end

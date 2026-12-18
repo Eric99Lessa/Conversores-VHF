@@ -8,9 +8,8 @@
 typedef enum
 {
     CTRL_OPEN = 0,
-    CTRL_CASCADE,
-    CTRL_FBLIN,
-    CTRL_IDA_PBC
+    CTRL_PI,
+    CTRL_FBLIN
 } control_mode_t;
 
 // Observer (observer.c): what turns the measurements z into x_hat and x_dot_hat, for the laws and the identifications

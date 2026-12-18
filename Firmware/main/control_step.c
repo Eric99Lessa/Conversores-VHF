@@ -58,7 +58,7 @@ static void duty_open(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT]
     }
 }
 
-static void duty_cascade(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT], const float err_I[PHASES_COUNT],
+static void duty_pi(float duty_bot[PHASES_COUNT], float duty_top[PHASES_COUNT], const float err_I[PHASES_COUNT],
                          const float int_err_I[PHASES_COUNT], float Kp_I, float Ti_I)
 {
     for (int i = 0; i < PHASES_COUNT; i++)
@@ -316,8 +316,8 @@ void control_step(control_state_t *s, const control_params_t *p, const control_r
     case CTRL_OPEN:
         duty_open(s->duty_bot, s->duty_top, r->ctrl_mode == CTRL_OPEN ? r->d_cmd : d_zero);
         break;
-    case CTRL_CASCADE:
-        duty_cascade(s->duty_bot, s->duty_top, s->err_I, s->int_err_I, s->Kp_i, s->Ti_i);
+    case CTRL_PI:
+        duty_pi(s->duty_bot, s->duty_top, s->err_I, s->int_err_I, s->Kp_i, s->Ti_i);
         break;
     case CTRL_FBLIN:
         duty_fb_lin(s->duty_bot, s->duty_top, s->x_hat, p->L, s->theta_sys, s->err_I, s->int_err_I,

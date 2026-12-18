@@ -33,8 +33,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
 %   pwm_mode    the firmware's PWM mode (config.h PWM_MODE_*): 0 boost (low IGBTs), 1 buck
 %               (high IGBTs), 2 complementary (both); workspace variable pwm_mode (converter_mode)
 %   ctrl        controller settings (controller_settings, default: open loop):
-%               .mode 0 open (duty_open), 1 PI (duty_cascade), 2 feedback linearization
-%               (duty_fb_lin) (firmware CTRL_OPEN / CTRL_CASCADE / CTRL_FBLIN), 3 model-free
+%               .mode 0 open (duty_open), 1 PI (duty_pi), 2 feedback linearization
+%               (duty_fb_lin) (firmware CTRL_OPEN / CTRL_PI / CTRL_FBLIN), 3 model-free
 %               feedback linearization (duty_model_free, simulation only, DMA only: F of IL_dot =
 %               F + alpha*u estimated on each phase's DMA block of the last period, .mf_blk_c_der,
 %               minus alpha times the duty held over it; raw readings for F and the error;
@@ -83,7 +83,7 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     % ===== config.h / types.h =====
     PWM_MODE_BUCK = 1;
     CTRL_OPEN = 0;
-    CTRL_CASCADE = 1;
+    CTRL_PI = 1;
     CTRL_FBLIN = 2;
     CTRL_MODELFREE = 3;
     OBS_KALMAN = 0;
@@ -202,8 +202,8 @@ function [D_bot, D_top, x_est, x_dot_est, theta_load_est, theta_sys_est] = contr
     else
         % the laws are affine in the integral of the error: d = f0 + g*int_err_I
         f0 = zeros(n, 1);  g = zeros(n, 1);
-        if ctrl.mode == CTRL_CASCADE
-            [f0, g] = duty_cascade(err_I, ctrl);
+        if ctrl.mode == CTRL_PI
+            [f0, g] = duty_pi(err_I, ctrl);
         elseif ctrl.mode == CTRL_FBLIN
             [f0, g] = duty_fb_lin(x_hat, ctrl, theta_sys, err_I, pwm_mode, load_hv, s);
             if ctrl.discrete_inv && started && closed   % not while the integrator is preloaded (open loop)
@@ -271,7 +271,7 @@ end
 
 function [duty_bot, duty_top] = switch_duties(d, pwm_mode)
 %SWITCH_DUTIES The firmware's #if PWM_MODE assignment of the main switch's duty d (column)
-%   (in duty_open, duty_cascade, duty_fb_lin): boost duty_bot = d; buck duty_top = d;
+%   (in duty_open, duty_pi, duty_fb_lin): boost duty_bot = d; buck duty_top = d;
 %   complementary duty_bot = d, duty_top = 1 - d (until 2026-12-16 duty_top = d); an unknown mode
 %   keeps both at 0.
     duty_bot = zeros(size(d));
@@ -293,10 +293,10 @@ function [duty_bot, duty_top] = duty_open(d_cmd, pwm_mode, duty_min, duty_max)
     [duty_bot, duty_top] = switch_duties(clamp_val(d_cmd, duty_min, duty_max), pwm_mode);
 end
 
-function [f0, g] = duty_cascade(err_I, ctrl)
-%DUTY_CASCADE PI of the phase currents (control.c duty_cascade, CTRL_CASCADE; generated
+function [f0, g] = duty_pi(err_I, ctrl)
+%DUTY_PI PI of the phase currents (control.c duty_pi, CTRL_PI; generated
 %   controlLawPICurrentExpr): main switch duty d = f0 + g*int_err_I.
-%   Firmware: the gains are constants in duty_cascade (Kp_I, Ti_I), here ctrl.Kp_i, ctrl.Ki_i
+%   Firmware: the gains are constants in duty_pi (Kp_I, Ti_I), here ctrl.Kp_i, ctrl.Ki_i
 %   (current_control_gains). Complementary: the low IGBT's duty, as the boost.
     f0 = ctrl.Kp_i*err_I;
     g = ctrl.Ki_i*ones(size(err_I));
@@ -839,8 +839,7 @@ function [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat, theta_sys, ctrl,
 %   (IL_blk: phase x reading, control direction), all of it under the duty u_prev:
 %   F_hat = .mf_blk_c_der*block - alpha*u_prev; alpha .mf_alpha, or measured when NaN
 %   (dIL_dot/du of the model, ModelFree_alpha_*). Burst (one reading): F_hat = -alpha*u_prev
-%   (the model-free law needs the DMA, controller_settings). .mf_f_model (diagnostic): F of the
-%   averaged model from the observer's state (the terms of duty_fb_lin without u_IL).
+%   (the model-free law needs the DMA, controller_settings).
     n = size(u_prev, 1);
     V_HV = x_hat(n + 2);
     alpha_IL = ctrl.mf_alpha*ones(n, 1);
@@ -852,16 +851,6 @@ function [F_hat, alpha_IL] = model_free_estimate(u_prev, x_hat, theta_sys, ctrl,
         end
     end
     F_hat = sum(ctrl.mf_blk_c_der.*IL_blk, 2) - alpha_IL.*u_prev;
-    if ctrl.mf_f_model
-        IL = x_hat(1:n);  V_LV = x_hat(n + 1);  R_L = theta_sys(:, 1);  VD = theta_sys(:, 2);
-        if pwm_mode == 0          % boost: L IL_dot = V_LV - IL R_L - (1 - u)(V_HV + VD)
-            F_hat = (V_LV - IL.*R_L - V_HV - VD)/ctrl.L;
-        elseif pwm_mode == 1      % buck: L IL_dot = u (V_HV + VD) - VD - V_LV - IL R_L
-            F_hat = -(VD + V_LV + IL.*R_L)/ctrl.L;
-        else                      % complementary (VD neglected): L IL_dot = V_LV - IL R_L - (1 - u) V_HV
-            F_hat = (V_LV - IL.*R_L - V_HV)/ctrl.L;
-        end
-    end
 end
 
 function [f0, g] = duty_model_free(F_hat, alpha_IL, err_I, ctrl)

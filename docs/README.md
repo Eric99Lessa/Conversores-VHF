@@ -11,7 +11,8 @@ except for the blocks noted under *Generated blocks*. Open them in a browser.
 | Conversores (home) | `docs/index.html` | platform, one leg, interleaving, loop map (block diagram linking every page) |
 | GSSAM | `Matlab/plant_models/docs/gssam.html` | GSSAM derivation, exact step, order, validation |
 | Observers | `Matlab/observers/docs/index.html` | estimators the controller runs, filter study, identification |
-| Current Control Laws | `Matlab/converter_control/docs/index.html` | control laws, gains, closed-loop tests |
+| Current Control Laws | `Matlab/converter_control/docs/index.html` | the loop and the leg model, one card per controller (link to its page), what the laws share, the best of each compared, firmware code |
+| (not in the bar) | `Matlab/converter_control/docs/pi.html`, `fblin.html`, `model_free.html` | one page per controller: derivation, gains, plots and tables of every variation (`pi_study.m`, `fblin_study.m`, `model_free_study.m`); opened from the cards of Current Control Laws |
 | Generation Subsystem | `Matlab/generation_system/docs/index.html` | rectified AC sources: average models vs switching circuit |
 | Load Identification | `Matlab/observers/docs/load_id.html` | load models, load-current regression, Adam / Kalman identification |
 | (not in the bar) | `Matlab/observers/docs/experiments.html` | offline observer experiments; unlinked from the others for now (user, 2026-12-08) |
@@ -71,6 +72,7 @@ shortest):
   with a lead paragraph (`p.lead`) and a `.card.derive` made of `.st` steps. Each step has a bold
   first phrase saying what is done, one or two sentences, and the equation in `div.eq`.
 - A derivation that continues in a second card resets the counter: `style="counter-reset: step N"`.
+- A card that opens a page: `.bcard` (header band `.top`, `.body`, a `.btn` link at the bottom), in a `.grid.g3w` (Current Control Laws).
 - Put the text beside its derivation or figure (`.split`; `.l60` / `.r60` for uneven columns). Use the
   side column for callouts (`.callout`, `.callout.ok`, `.callout.warn`) that say *why* or *watch out*.
 - Equations must fit their column. Split long ones into several `\[ \]` lines, or use `aligned`.
@@ -123,6 +125,10 @@ shortest):
   publishing it.
 - Random noise uses a fixed seed (mulberry32 + Box-Muller), so the plot does not change between
   redraws.
+
+- Closed-loop runs (control pages): `<div id="ct"></div>` + a data file + `converter_control/docs/tests_widget.js`, which builds the
+  switches, the plot and the table (`window.CT_PICK`: the runs shown first). The data files (`tests_data.js`, `pi_data.js`, `fblin_data.js`,
+  `model_free_data.js`) are written by `current_control_test.m` / the studies with `docs = true`.
 
 ## Generated blocks
 

@@ -10,8 +10,8 @@ controller) that matches the bench, ready to move control laws to the firmware.
 
 ## Next Step
 
-1. #80, the control page's full rerun (its data predates the IGBT delays and the device drops).
-2. On the bench: ADC noise (#9), which decides the sampling (#86), and the first telemetry run (#85).
+1. Build and first run on the ESP32s (#85; `PENDING_TESTS.md` F1, B1-B10), with the safety stop (#95) before any power.
+2. On the bench: ADC noise (#9), which decides the sampling (#86).
 
 ## Current Phase
 
@@ -21,13 +21,11 @@ Phase A
 
 ### Phase A: Control
 
-- [ ] #80 Control page data: full rerun of `current_control_test` on PWL with "MF discrete" (the page's runs are of
-  2026-12-09, before the IGBT delays and device drops)
-- [ ] #47 (2026-12-18: solved with the model-based KF in Boost / Bidirectional, +-1 A left in the Buck; findings *Observers in the
-  firmware*. Open: the gains with the other observers) FL poorly damped at 1 kHz in both codes (wanders ±2 A about the reference with noise, 0.9 A swing
-  without; FL + plant ID unstable): gains / design check. Recheck first: measured before the device drops (#73)
-- [ ] #81 Model-free F linear with the variac runs away at the switch (duty 0.31 -> 0.77, ~72 A peak, 730-820 % overshoot;
-  findings *Full control rerun at the shared point*). Last seen 2026-12-09
+- [ ] #47 Feedback linearization at 1 kHz: solved with the model-based KF (`mkf`): both codes hold the reference on the three
+  converters after 0.2 s (2026-12-18, findings *Control page rerun*). Open: with `kf` / none the current wanders (Boost 4.7-7.8 A for
+  7.7 A): gains / design check, or refuse the combination; the +-1 A seen in the Buck at 8 / 12 A (E1); FL + plant ID not rechecked
+- [ ] #106 Simulation's bumpless start with FL + `mkf` closed at t = 0: the preload takes the first sample as settled and the current jumps
+  (Bidirectional ~17 A, Buck to 0; 0.1-0.2 s to recover; same cause as #25). `OpenLoopStart=true` avoids it. Make it the default for FL?
 - [ ] #43 Voltage loop design (VOLTAGE_CTRL_PI_EQ gains are placeholders, Kp_V = 0: feed-forward only); the
   simulation's Controller has no voltage loop (matches the firmware with VOLTAGE_CTRL_OFF)
 - **Status:** pending
@@ -86,8 +84,6 @@ How to measure each value: `BENCH_MEASUREMENTS.md`.
 
 ### Phase F: Pages, figures, models
 
-- [ ] #69 Other figure scripts on the standard plot functions (compare_filters, compare_dma_noise,
-  current_control_test with plot_control_results, pi_design_sweep, rectifier_average_model)
 - [ ] #90 Signal conditioning page `docs/signal_conditioning.html`: empty skeleton (user, 2026-12-08); to cover the sensors,
   the resistor / op-amp / RC conditioning circuit, the microcontroller and the PWM generation circuit
 - [ ] #91 Photo labels to confirm with the user: capacitor (6) = LV bus at the rectifier output, blue parts = current sensors

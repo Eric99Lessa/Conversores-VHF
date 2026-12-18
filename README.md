@@ -45,22 +45,23 @@ Results of 2026-12-15 / 16: datasheet devices and switching delays, 21 mΩ bus E
 
 ### Current control
 
-Boost at 32.5 V LV / 60.5 V HV, current reference step from 8.7 to 16 A per phase, with three sources (DC, generator +
-rectifier, variac + rectifier), ADC noise and the Kalman observer; designed response 30 ms, 4.3 % overshoot
-([page](Matlab/converter_control/docs/index.html)):
+Boost at 32.8 V LV (45 V HV before the step, about 60 V after), current reference step from 8.8 to 16 A per phase, PWL plant, with three sources (DC, generator +
+rectifier, variac + rectifier), ADC noise and the model-based Kalman observer; designed response 30 ms, 4.3 % overshoot
+([page](Matlab/converter_control/docs/index.html), with one per controller):
 
 | Law | In firmware | Overshoot | 2 % settling | Notes |
 |---|---|---|---|---|
-| PI (180 Hz, −60°) | yes | ≤ 0.1 % | 59–73 ms | robust, slower than designed |
-| Feedback linearization, discrete inversion | yes | 12–30 % | 32–79 ms | closest to the design (RMS 0.44–0.76 A) |
-| Feedback linearization, continuous inversion | yes | 32–47 % | – | settles above the reference |
-| Model-free (ultra-local model) | no | 31–67 % | – | phase imbalance up to 2 A; F-linear runs away with the variac |
+| PI (180 Hz, −60°) | yes | ≤ 0.2 % (2.3 % variac, burst) | 58–70 ms | robust, slower than designed; not settled in 100 ms with the variac, burst |
+| Feedback linearization, discrete inversion | no | 16–33 % | 34–53 ms | closest to the design (RMS 0.51–0.83 A); not settled with the generator, or the variac with burst sampling |
+| Feedback linearization, continuous inversion | yes | 33–44 % | 78 ms (generator only) | ends 0.5–1.2 A above the reference |
 
-The generator is the hardest source (largest overshoot, slowest settling). Observers and load identification:
+Runs of 2026-12-18; the feedback linearization rows are with the reference prefilter. The firmware computes the gains of its two
+laws itself (`Firmware/main/gains.c`). The variations of each law are run by
+`pi_study.m`, `fblin_study.m` and `model_free_study.m` (`Matlab/converter_control/`); the best model-free law (simulation only) overshoots 29–89 % and settles with DC only. The generator is the hardest source (largest overshoot, slowest settling). Observers and load identification:
 [observers page](Matlab/observers/docs/index.html), [load identification](Matlab/observers/docs/load_id.html).
 
 ## Next
 
-Rerun the studies with the datasheet device values, fix the model-free runaway with the variac, measure the bench
-placeholders ([`BENCH_MEASUREMENTS.md`](BENCH_MEASUREMENTS.md)), and port the chosen laws to the firmware.
+Run the firmware on the ESP32s (observers, gains, telemetry) and measure the bench
+placeholders ([`BENCH_MEASUREMENTS.md`](BENCH_MEASUREMENTS.md)).
 Tests still to run: [`PENDING_TESTS.md`](PENDING_TESTS.md).

@@ -4,7 +4,7 @@ Interleaved 3-phase DC-DC converter (IGBT half-bridge legs, ESP32 controller): M
 GSSAM study, control design, firmware. Start from `Matlab/README.md`. HTML pages: project page `docs/index.html`
 (shared `docs/style.css`, `docs/site.js`, site bar in every page) and one per study: `Matlab/plant_models/docs/index.html` (Plant Models: every plant's
 accuracy and time, links to `gssam.html`, `sossam.html`, `dcm.html`, `triangle.html` in the same folder),
-`Matlab/observers/docs/index.html` (Observers), `Matlab/converter_control/docs/` (Current Control Laws),
+`Matlab/observers/docs/index.html` (Observers), `Matlab/converter_control/docs/` (Current Control Laws; one page per controller: `pi.html`, `fblin.html`, `model_free.html`),
 `Matlab/generation_system/docs/` (Generation Subsystem), `Matlab/observers/docs/load_id.html` (Load Identification);
 not in the site bar: `Matlab/observers/docs/experiments.html`,
 `docs/signal_conditioning.html` (skeleton). Keep them up
@@ -35,7 +35,8 @@ Chrome): `docs/README.md`.
 - Every saved image through the standard plot functions (`Matlab/common/plot/`: `new_figure`, `plot_signals`,
   `save_figure`; widths, colours, sizes only there, labels and titles as inputs): Simscape / references black,
   each plant its fixed colour (position in `plant_names`), other series in MATLAB's default order. No
-  dedicated figure scripts: a study draws its own figures (user, 2026-12-14; older scripts: #69).
+  dedicated figure scripts: a study draws its own figures (user, 2026-12-14). Choices of #69 (user, 2026-12-18): filters a row each
+  over the whole run, one image per ADC sampling, dashed = no prefilter, ripple in gray.
 - Speed in MATLAB Function blocks: compiled code, not `coder.extrinsic` in a per-sample path (fixed-size arrays,
   no strings in parameter structs); large state in a `persistent` inside the called function, never passed through
   the block; the model's `SimCompilerOptimization` is on (PWL 2.2x faster, results identical). Time A/B in one

@@ -3,15 +3,14 @@ function ctrl = controller_settings(p, options)
 %   ctrl = CONTROLLER_SETTINGS(p) is the open-loop controller (firmware duty_open), the
 %   default of simulate_converter. CONTROLLER_SETTINGS(p, Mode="PI", Kp_i=.., Ki_i=..,
 %   IL_ref=5) is a closed-loop current controller (Mode "PI" or "FeedbackLinearization",
-%   firmware CTRL_CASCADE / CTRL_FBLIN); the gains come from the generated gain functions
+%   firmware CTRL_PI / CTRL_FBLIN); the gains come from the generated gain functions
 %   of control_design (see current_control_test). Mode="ModelFree" (simulation only):
 %   model-free feedback linearization (control_design/script_modelFree), the FL's gains;
 %   needs the DMA (p.adc_mode = "DMA"; the burst windows dropped 2026-12-09, user): F of
 %   IL_dot = F + alpha*d estimated on each phase's DMA block of the last control period, all
 %   its readings under one duty (algebraic estimator, alg_est_coeffs): ModelFreeF "Constant"
 %   (default, the ultra-local model: degree 1) or "Linear" (F = a + b*t: degree 2, F predicted
-%   to the middle of the next hold) or "Model" (diagnostic: F from the averaged model with the
-%   observer's state, as the feedback linearization: isolates the estimate). F and the current error use the raw readings (a
+%   to the middle of the next hold). F and the current error use the raw readings (a
 %   model-based estimate would make the law model-based); alpha from the voltages
 %   (ModelFreeAlpha="Measured": the observer's V_HV when Observer is on, the raw sample
 %   otherwise) or fixed at the nominal V_HV (ModelFreeAlpha="Fixed", ModelFreeVHV=V_HV). The reference is a profile,
@@ -98,7 +97,7 @@ function ctrl = controller_settings(p, options)
     arguments
         p (1,1) struct
         options.Mode (1,1) string {mustBeMember(options.Mode, ["Open", "PI", "FeedbackLinearization", "FeedbackLinearizationDiscrete", "ModelFree", "ModelFreeDiscrete"])} = "Open"
-        options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear", "Model"])} = "Constant"
+        options.ModelFreeF (1,1) string {mustBeMember(options.ModelFreeF, ["Constant", "Linear"])} = "Constant"
         options.ModelFreeAlpha (1,1) string {mustBeMember(options.ModelFreeAlpha, ["Measured", "Fixed"])} = "Measured"
         options.ModelFreeVHV (1,1) double = NaN
         options.Kp_i (1,1) double = 0
@@ -201,7 +200,6 @@ function ctrl = controller_settings(p, options)
     % the duty u_prev) by the algebraic estimator (any number of readings) of degree 1 (F
     % constant) or 2 (F linear, evaluated at the middle of the next hold); alpha NaN: measured
     ctrl.mf_blk_c_der = zeros(p.n_phases, ctrl.adc_block);
-    ctrl.mf_f_model = options.ModelFreeF == "Model";   % F of the averaged model (diagnostic, 2026-12-09)
     if ctrl.mode == 3
         assert(~ctrl.discrete_inv || options.ModelFreeF == "Constant", ...
                "controller_settings: ""ModelFreeDiscrete"" predicts the next hold itself: ModelFreeF ""Constant"".");

@@ -8,7 +8,7 @@
  * console_line() (console.c, shared with the Bluetooth link, bluetooth.c).
  *
  * Commands (case-insensitive, console.c):
- *   M open|cascade|ipi|idapbc — set control mode
+ *   M open|pi|fblin — set control mode
  *   O none|kf|mkf — set observer (measurements, model-free KF, model-based KF)
  *   V <float>                — set Vout reference
  *   I <float>                — set IL reference

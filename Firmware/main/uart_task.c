@@ -75,7 +75,7 @@ void uart_task(void *arg)
     esp_vfs_dev_uart_use_driver(U);
 
     ESP_LOGI(TAG, "Console ready. Commands:");
-    ESP_LOGI(TAG, "  M open|cascade|ipi|idapbc — control mode");
+    ESP_LOGI(TAG, "  M open|pi|fblin — control mode");
     ESP_LOGI(TAG, "  V <float>              — Vout reference");
     ESP_LOGI(TAG, "  I <float>              — IL reference");
     ESP_LOGI(TAG, "  D <float>              — all phases duty (permille; low IGBT, Buck: high IGBT)");

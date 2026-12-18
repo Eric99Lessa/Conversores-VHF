@@ -22,7 +22,7 @@ the page), `mock_serial.js` (simulated ESP32 for the demo and the self-test), `t
    `B 921600`; the frame layout (groups, columns, scales) comes from the firmware's answer. The status line shows the
    port's USB ids, the baud and the `TINFO` fields. **Disconnect** sends `B 115200` (back to the boot baud, for
    `idf.py monitor`). A lost device is reconnected when it comes back.
-2. **Control mode**: `M open | cascade | ipi` (ipi = FBLIN). The mode in the frames is shown (state word).
+2. **Control mode**: `M open | pi | fblin` (PI on the current, feedback linearization). The mode in the frames is shown (state word).
    **Observer**: `O none | kf | mkf` (measurements, model-free Kalman filter per signal, model-based Kalman filter); boots in `kf`.
 3. **Duty**: a fraction in the `p.d0` convention (the switched IGBT: low in Boost and complementary, high in Buck), all
    phases or per phase, sent as `D <permille>` / `D u v w`. The firmware clamps to `duty_min`–`duty_max`.

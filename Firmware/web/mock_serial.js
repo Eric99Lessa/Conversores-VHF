@@ -88,8 +88,8 @@
       if (C === 'B') { this.print(`I (0) UART_TASK: CMD_OK: baud ${n[0]}`); setTimeout(() => { this.espBaud = n[0]; }, 5); return; }
       if (C === 'G') { this.mask = (n[0] | ALWAYS) & 0xffff; this.ok(5, 0, this.mask); return; }
       if (C === 'M') {
-        const m = { open: 0, cascade: 1, ipi: 2, idapbc: 2 }[(a[0] || '').toLowerCase()];
-        if (m === undefined) { this.print('CMD_ERR: Unknown mode. Use open|cascade|ipi|idapbc'); return; }
+        const m = { open: 0, pi: 1, fblin: 2 }[(a[0] || '').toLowerCase()];
+        if (m === undefined) { this.print('CMD_ERR: Unknown mode. Use open|pi|fblin'); return; }
         this.ctrl = m; this.ok(1, 0, m); return;
       }
       if (C === 'O') {
@@ -248,7 +248,7 @@
       document.getElementById('recName').value = 'selftest';
       await Bn.recordStart();
       await sleep(500);
-      await Bn.send('M cascade');
+      await Bn.send('M pi');
       rep.observer_buttons = [];   // each observer's button lights when the frames report it
       for (const o of ['none', 'mkf', 'kf']) {
         const btn = document.querySelector(`[data-observer=${o}]`);

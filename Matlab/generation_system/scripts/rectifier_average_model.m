@@ -32,16 +32,19 @@
 % The variac (variac.sldd: R, L placeholders, the load far below its short-circuit current): only the peak-charging models apply to it. The
 % generator (placeholder L_s) cannot deliver more than its DC short-circuit current
 % sqrt(2) E/(2 w L_s) (~95 A, independent of the speed): past it the bus collapses.
-% Figures and metrics.csv to generation_system/results/rectifier_<stamp>/.
+% Figures and metrics.csv to generation_system/results/rectifier_<stamp>/ (docs = true: the figures also to docs/img).
 
 clear
 rpms = [1800 3464 6000 8400];       % [rpm] generator speeds: engine idle, the filter study's 43.9 V, nominal, engine maximum
 V_variac = 43.9;                    % [V] no-load bus voltage of the variac (compare_filters)
 I_levels = [0, 9:9:180];            % [A] load current staircase: 20 steps up to the bench maximum, 180 A
 T_hold = 50e-3;                     % [s] time at each level
+docs = false;                       % true: copy the figures to docs/img (the page)
 results_dir = fullfile(fileparts(fileparts(mfilename('fullpath'))), "results", ...
                        "rectifier_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 mkdir(results_dir);
+img = "";
+if docs, img = fullfile(fileparts(fileparts(mfilename('fullpath'))), "docs", "img"); end
 
 % cases: the generator at each speed (its no-load voltage sqrt(6) K_e rpm - 2 Vf: converter_params sets
 % the speed from V_src), then the variac
@@ -118,63 +121,40 @@ for c = cases
     I_t = I_levels(min(numel(I_levels), floor(t/T_hold + 1e-9) + 1)).';
     I_m = arrayfun(I_of, tm);
 
-    fig = figure('Visible', 'off', 'Position', [100 100 900 900]);
-    tiledlayout(3, 1, 'TileSpacing', 'compact');
-    nexttile; hold on; grid on;
-    plot(t*1e3, v, 'Color', [0.75 0.75 0.75], 'DisplayName', 'simulation');
-    plot(t*1e3, v_avg, 'k', 'LineWidth', 1.2, 'DisplayName', 'simulation, mean over 1/(6f)');
-    plot(tm*1e3, vm, 'b--', 'LineWidth', 1.2, 'DisplayName', model_name);
+    ms = 1e3*t;  mean_name = "simulation, mean over 1/(6f)";
+    name = src;
+    if src == "Generator", name = name + ", " + c.rpm + " rpm"; end
+    ttl = sprintf("%s: E = %.1f V_{ll,rms}, f = %.0f Hz, L_s = %.0f \\muH, C = %.0f mF", ...
+                  name, ac.V_ll_rms, ac.f, ac.L*1e6, p.C_LV*1e3);
+    [f, tl] = new_figure(3, 1, Title=ttl);
+    L = {ms, v, "simulation", "gray", "-"; ms, v_avg, mean_name, "black", "-"; 1e3*tm, vm, model_name, 1, "--"};
     if m.L_eq == 0
-        plot(tp*1e3, vp, 'r--', 'LineWidth', 1.2, 'DisplayName', 'peak charging, resistive (CasADi until 2026-12-07)');
+        L(end + 1, :) = {1e3*tp, vp, "peak charging, resistive (CasADi until 2026-12-07)", 2, "--"};
     end
-    ylabel('V_{dc} [V]');
-    legend('Location', 'southwest');
-    if m.L_eq > 0
-        legend('Location', 'northeast');           % the collapse at high current is bottom right
-        title(sprintf('Generator, %d rpm: E = %.1f V_{ll,rms}, f = %.0f Hz, L_s = %.0f \\muH, C = %.0f mF', c.rpm, ...
-              ac.V_ll_rms, ac.f, ac.L*1e6, p.C_LV*1e3));
-    else
-        title(sprintf('Variac: E = %.1f V_{ll,rms}, f = %.0f Hz, ideal source, C = %.0f mF', ac.V_ll_rms, ac.f, p.C_LV*1e3));
-    end
-    nexttile; hold on; grid on;
-    plot(t*1e3, v_avg.*I_t/1e3, 'k', 'LineWidth', 1.2, 'DisplayName', 'simulation (mean V_{dc} \times load current)');
-    plot(tm*1e3, vm.*I_m/1e3, 'b--', 'LineWidth', 1.2, 'DisplayName', model_name);
-    ylabel('P [kW]'); legend('Location', 'northwest');
-    nexttile; hold on; grid on;
-    plot(t*1e3, ib, 'Color', [0.75 0.75 0.75], 'DisplayName', 'bridge current');
-    stairs(t_lev*1e3, I_levels, 'k', 'LineWidth', 1.2, 'DisplayName', 'load current');
-    xlabel('t [ms]'); ylabel('I [A]'); legend('Location', 'northwest');
-    exportgraphics(fig, fullfile(results_dir, "rectifier_" + c.tag + ".png"), 'Resolution', 110);
-    close(fig);
+    plot_signals(nexttile(tl), L, YLabel="V_{dc} (V)", Legend="southwest", XLim=[0 1e3*t_end]);
+    plot_signals(nexttile(tl), {ms, v_avg.*I_t/1e3, "simulation (mean V_{dc} \times load current)", "black", "-"
+                                1e3*tm, vm.*I_m/1e3, model_name, 1, "--"}, YLabel="P (kW)", Legend="northwest", XLim=[0 1e3*t_end]);
+    plot_signals(nexttile(tl), {ms, ib, "bridge current", "gray", "-"
+                                1e3*[t_lev; t_end], I_levels([1:end, end]).', "load current", "black", "stairs"}, ...
+                 YLabel="i (A)", XLabel="t (ms)", Legend="northwest", XLim=[0 1e3*t_end]);
+    save_figure(f, fullfile(results_dir, "rectifier_" + c.tag + ".png"), Copy=img);
 end
 close_system(model, 0);
 
 % generator summary: V(I) and P(I) at every speed, simulation (markers) and continuous conduction (lines)
-fig = figure('Visible', 'off', 'Position', [100 100 1000 420]);
-tiledlayout(1, 2, 'TileSpacing', 'compact');
-colors = lines(numel(rpms));
-for tile = 1:2
-    nexttile; hold on; grid on;
-    for k = 1:numel(rpms)
-        cv = curves.("generator_" + rpms(k) + "rpm");
-        I_f = linspace(0, max(I_levels), 200);
-        V_f = max(cv.m.V0 - cv.m.R_eq*I_f, 0);
-        y_sim = cv.V;  y_mod = V_f;
-        if tile == 2
-            y_sim = cv.V.*I_levels/1e3;  y_mod = V_f.*I_f/1e3;
-        end
-        plot(I_levels, y_sim, 'o-', 'Color', colors(k, :), 'LineWidth', 1.2, 'DisplayName', rpms(k) + " rpm");
-        plot(I_f, y_mod, '--', 'Color', colors(k, :), 'HandleVisibility', 'off');
-    end
-    xlabel('I_{load} [A]');
-    if tile == 1
-        ylabel('V_{dc} [V]'); title('Bus voltage (lines: continuous conduction)');
-    else
-        ylabel('P [kW]'); title('Power'); legend('Location', 'northwest');
-    end
+[f, tl] = new_figure(1, 2, Size=[1100 450]);
+LV = cell(0, 5);  LP = LV;
+I_f = linspace(0, max(I_levels), 200);
+for k = 1:numel(rpms)
+    cv = curves.("generator_" + rpms(k) + "rpm");
+    V_f = max(cv.m.V0 - cv.m.R_eq*I_f, 0);
+    LV = [LV; {I_levels, cv.V(:), rpms(k) + " rpm", k, "o-"; I_f, V_f(:), "", k, "--"}]; %#ok<AGROW>
+    LP = [LP; {I_levels, cv.V(:).*I_levels(:)/1e3, rpms(k) + " rpm", k, "o-"; I_f, V_f(:).*I_f(:)/1e3, "", k, "--"}]; %#ok<AGROW>
 end
-exportgraphics(fig, fullfile(results_dir, "rectifier_generator_summary.png"), 'Resolution', 110);
-close(fig);
+plot_signals(nexttile(tl), LV, XLabel="I_{load} (A)", YLabel="V_{dc} (V)", Legend="none", ...
+             Title="Bus voltage (dashed: continuous conduction)");
+plot_signals(nexttile(tl), LP, XLabel="I_{load} (A)", YLabel="P (kW)", Legend="northwest", Title="Power");
+save_figure(f, fullfile(results_dir, "rectifier_generator_summary.png"), Copy=img);
 
 writetable(rows, fullfile(results_dir, "metrics.csv"));
 disp(rows(:, ["source", "rpm", "I_load", "V_sim", "P_sim", "V_cc", "V_peak_ideal_R", "pp_sim", "Ib_min"]))

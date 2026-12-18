@@ -10,33 +10,38 @@
 % gives the same loaded mean V_op; d0 (scaled from the 12 V point for the same start current) and
 % V_HV (2.5 ohm load equivalent) follow from V_op. The AC sources start at their loaded mean
 % voltage (loaded_start: open-loop pre-runs), at rest. Runs (only_runs: a subset, the others taken from
-% an earlier results folder, merge_from: one law rerun updates the page without the whole study), each with
-% every ADC sampling in adc_modes and every observer in observers (default the model Kalman filter):
+% an earlier results folder, merge_from), each with every observer in observers (default the model Kalman filter). Runs: the best variation of each control
+% method (user 2026-12-18; by rms_design_A, mean of the sources; FL discrete: burst and DMA tie, the
+% firmware's burst kept):
 %   PI                 controlLawPICurrentExpr (control_design)
-%   FL, FL discrete    feedback linearization (controlLawFeedbackLinearizationExpr), and with the
-%                      discrete-time inversion over the hold (simulation only)
-%   MF                 (DMA only) model-free, F constant and F linear on the raw DMA block of the
-%                      last period, alpha from the observer's V_HV (burst windows dropped, user 2026-12-09)
-% FL, FL discrete and MF with the reference prefilter (cancels the PI's zero) and, with no_prefilter,
-% also without it (", no prefilter": the same gains, the zero stays; user 2026-12-09).
+%   FL discrete        feedback linearization (controlLawFeedbackLinearizationExpr) with the discrete-time
+%                      inversion over the hold (simulation only; the firmware has the continuous one)
+% The variations of each method (ADC sampling, inversion, with and without the reference prefilter that cancels
+% the PI's zero; the model-free laws, not in the firmware) have a study each, this script with another run list:
+% pi_study.m, fblin_study.m, model_free_study.m (PI gains: pi_design_sweep.m).
 % Gains: current_control_gains (design below; "FrequencyResponse": crossover + phase margin on
 % each law's own plant, see README.md), at the DC source's point for every source (user 2026-12-09). Metrics: tools/step_metrics (the plant's true current and
 % what the controller used) and rms_design_A (RMS of the plant's phase-mean current minus the
 % designed FL response, expected_current, from the step to t_end). Saves runs.mat (switching plants
 % resampled to 20 points per PWM period), metrics.csv, best.csv (the best run of each method by
 % each metric of rank_by) and the figures to results/<run names>_<stamp>/ (not tracked). Figures
-% of each case (several runs: the plant's averages as the metrics, PlantAverage): one per run, one per method (<src>_PI / _FL / _MF_compare_*: its variants) and
-% one per distinct set of best runs (<src>_best<k>_compare_*). docs = true: docs/tests_data.js, the
-% control page's test widget (metrics, best sets and the time series it plots: write_tests_data).
+% of each case (several runs: the plant's averages as the metrics, PlantAverage): one per run, one per method and ADC sampling
+% (<src>_PI / _FL / _MF_<burst | DMA>_compare_*: its variants), every run by sampling (current_*, voltage_*.png) and
+% one per distinct set of best runs (<src>_best<k>_compare_*). docs = true: the data of the
+% pages' test widget (metrics and time series: write_tests_data), one file per run list: docs/tests_data.js (index.html),
+% pi_data.js, fblin_data.js, model_free_data.js (the controllers' pages).
 % To add a controller: a law in control_task (duty_* functions), a mode in controller_settings, its gains
 % in current_control_gains and its runs below.
 
-clear; clc; close all;
+% Run list: "Control", or the study of one method ("PI" | "FL" | "ModelFree"), set by its script
+if exist('study', 'var'), test_set = study; else, test_set = "Control"; end
+clearvars -except test_set
+clc; close all;
 here = fileparts(mfilename('fullpath'));
 t_total = tic;
 
 %% Settings
-plant = "GSSAM_expint";     % simulate_converter Plant: "Simscape" | "SPS" | "GSSAM" | "GSSAM_expint" | "CasADi"
+plant = "PWL";              % simulate_converter Plant (the page's runs: "PWL" since 2026-12-18, "GSSAM_expint" before)
 controller_code = "MATLAB";  % simulate_converter ControllerCode: "MATLAB" (control_task.m) | "Firmware" (the C code)
 convs = "Boost";            % "Boost" | "Buck" | "Bidirectional", several: one run set each
 sides = struct('LV', ["DC", "Generator", "Variac"], 'HV', "");   % side circuits (converter_params LV=, HV=;
@@ -59,15 +64,12 @@ observers = table( ...
     ["None"; "Kalman"; "ModelKalman"; "ModelKalman"; "BlockAlgebraic"], [1; 1; 1; 1; 1], [false; false; false; true; false], ...
     'VariableNames', ["name", "method", "q_scale", "plant_id"]);   % "Block algebraic": DMA only
 observers = observers(3, :);   % the model Kalman filter (PI and FL never on the raw ADC, user 2026-12-09)
-adc_modes = ["Burst", "DMA"];  % ADC sampling (p.adc_mode): "Burst" (firmware) | "DMA" (simulation only: block of
-                            %   f_dma/f_ctrl readings per channel; "ADC" = the block mean). Model-free: DMA only
 load_id = false;            % load identification (G, IDC)
 adc_noise = true;           % ADC noise (p.var_*/p.adc_samples); false: none
-docs = false;               % true: docs/tests_data.js (the control page's test widget)
-only_runs = "";             % runs to make: labels, e.g. "FL discrete (burst)", or methods, e.g. "PI" ("": every run)
+docs = false;               % true: the page's data, docs/tests_data.js or the study's (pi_data.js, fblin_data.js, model_free_data.js)
+only_runs = "";             % runs to make: labels, e.g. "FL discrete (DMA)", or methods, e.g. "PI" ("": every run)
 merge_from = "latest";      % with only_runs: the other runs from this results folder ("latest": the newest one of
                             %   the same cases; "": none), so best sets, figures and docs cover every run
-no_prefilter = true;        % also every FL / MF law without the reference prefilter (same gains: the PI's zero stays)
 rank_by = ["rms_design_A", "rise_ms", "settling_ms", "overshoot_pct", "ss_error_A", ...
            "pre_step_error_A", "phase_spread_A", "est_duty_var"];   % metrics.csv columns, smaller |value| is better
 % PI: "FrequencyResponse" (crossover fc_pi, PI phase pi_phase) or "PolePlacement" (ts, zeta).
@@ -78,22 +80,33 @@ design = struct('method', "FrequencyResponse", ...
                 'pi_discrete', true, 'fc_pi', 180, 'pi_phase', -60, ...   % PI: discrete design, [Hz], [deg] (sweep, user 2026-12-09; was 100 / -88)
                 'ts', 0.03, 'zeta', sqrt(2)/2, 'IL_ref', IL_ref);
 
-%% Runs: law, label, method, ADC sampling and extra controller_settings options of each
-defs = struct('law', {}, 'name', {}, 'method', {}, 'adc', {}, 'opts', {});
-for a = adc_modes
-    defs = [defs, struct('law', "PI", 'name', "PI", 'method', "PI", 'adc', a, 'opts', {{}}), ...
-            struct('law', "FeedbackLinearization", 'name', "FL", 'method', "FL", 'adc', a, 'opts', {{}}), ...
-            struct('law', "FeedbackLinearizationDiscrete", 'name', "FL discrete", 'method', "FL", 'adc', a, 'opts', {{}})]; %#ok<AGROW>
-    if a == "DMA"                               % the model-free law needs the DMA
-        defs = [defs, struct('law', "ModelFree", 'name', "MF, F constant", 'method', "MF", 'adc', a, 'opts', {{}}), ...
-                struct('law', "ModelFree", 'name', "MF, F linear", 'method', "MF", 'adc', a, 'opts', {{"ModelFreeF", "Linear"}}), ...
-                struct('law', "ModelFreeDiscrete", 'name', "MF discrete", 'method', "MF", 'adc', a, 'opts', {{}})]; %#ok<AGROW>
-    end
+%% Runs: law, label, method and ADC sampling ("Burst": the firmware's | "DMA": simulation only, block of f_dma/f_ctrl
+%  readings per channel, "ADC" = the block mean; the model-free F needs it), then extra controller_settings options
+run_def = @(law, name, method, adc, varargin) struct('law', law, 'name', name, 'method', method, 'adc', adc, 'opts', {varargin});
+FLd = "FeedbackLinearizationDiscrete";
+alg = {"ObserverMethod", "BlockAlgebraic"};     % instead of observers: each signal's DMA block fitted by y = a + b*t,
+                                                %   evaluated at the control instant (user 2026-12-18)
+switch test_set
+    case "Control"
+        defs = [run_def("PI", "PI", "PI", "Burst"), run_def(FLd, "FL discrete", "FL", "Burst")];
+    case "PI"
+        defs = [run_def("PI", "PI", "PI", "Burst"), run_def("PI", "PI", "PI", "DMA"), ...
+                run_def("PI", "PI, alg. estimator", "PI", "DMA", alg{:})];
+    case "FL"
+        defs = [run_def("FeedbackLinearization", "FL", "FL", "Burst"), run_def(FLd, "FL discrete", "FL", "Burst"), ...
+                run_def("FeedbackLinearization", "FL", "FL", "DMA"), run_def(FLd, "FL discrete", "FL", "DMA"), ...
+                run_def("FeedbackLinearization", "FL, alg. estimator", "FL", "DMA", alg{:}), ...
+                run_def(FLd, "FL discrete, alg. estimator", "FL", "DMA", alg{:})];
+    case "ModelFree"                            % and the FL laws, the references
+        defs = [run_def("ModelFree", "MF, F constant", "MF", "DMA"), ...
+                run_def("ModelFree", "MF, F linear", "MF", "DMA", "ModelFreeF", "Linear"), ...
+                run_def("ModelFreeDiscrete", "MF discrete", "MF", "DMA"), ...
+                run_def("FeedbackLinearization", "FL", "FL", "DMA"), run_def(FLd, "FL discrete", "FL", "DMA")];
 end
 for k = 1:numel(defs)
     defs(k).prefilter = defs(k).law ~= "PI";
 end
-if no_prefilter                                 % each FL / MF run again without the prefilter, next to it
+if test_set ~= "Control"                        % studies: each FL / MF run again without the prefilter, next to it
     out = defs([]);
     for d = defs
         out(end + 1) = d; %#ok<SAGROW>
@@ -106,17 +119,19 @@ if no_prefilter                                 % each FL / MF run again without
 end
 [O, J] = ndgrid(1:height(observers), 1:numel(defs));   % every run with every observer (the
 O = O(:).';  J = J(:).';                                 % model-free law: alpha only from it)
-keep = ~startsWith([defs(J).law], "ModelFree") | O == 1;            % model-free once (the first observer)
+own_obs = arrayfun(@(d) any(cellfun(@(x) isequal(x, "BlockAlgebraic"), d.opts)), defs(J));   % the run's own observer
+keep = ~(startsWith([defs(J).law], "ModelFree") | own_obs) | O == 1;   % those once (the first observer)
 O = O(keep);  J = J(keep);
 D = defs(J);
+obs_names = observers.name(O).';  obs_names(own_obs(keep)) = "Block algebraic";
 labels = [D.name] + " (" + replace([D.adc], "Burst", "burst") + ")";
 if height(observers) > 1
-    labels = labels + ", " + observers.name(O).';
+    labels = labels + ", " + obs_names;
 end
 methods = [D.method];
 if any(only_runs ~= "")
     keep = ismember(labels, only_runs) | ismember(methods, only_runs);
-    O = O(keep);  J = J(keep);  D = D(keep);  labels = labels(keep);  methods = methods(keep);
+    O = O(keep);  J = J(keep);  D = D(keep);  obs_names = obs_names(keep);  labels = labels(keep);  methods = methods(keep);
 end
 
 %% Operating point: every source at the generator's loaded LV voltage (user 2026-12-09)
@@ -207,7 +222,7 @@ for c = 1:n_c
         end
         for k = 1:numel(refs)
             rows = [rows; [table(c, run_name(pr), string(pr.lv_circuit), labels(r), methods(r), D(r).adc, ...
-                                 observers.name(O(r)), refs(k), Kp, Ki, ...
+                                 obs_names(r), refs(k), Kp, Ki, ...
                                  'VariableNames', ["case", "converter", "source", "controller", "method", "sampling", ...
                                                    "observer", "average_over", "Kp_i", "Ki_i"]), ...
                            step_metrics(res, pr, T_avg(k)), ...
@@ -216,10 +231,13 @@ for c = 1:n_c
     end
 end
 
+prefix = lower(test_set) + "_";              % results folder: results/pi_*, fl_*, modelfree_* for the studies
+if test_set == "Control", prefix = ""; end
+
 %% Only some runs made: the others from an earlier results folder (merge_from)
 merged = "";
 if any(only_runs ~= "") && merge_from ~= ""
-    [runs, rows, labels, methods, merged] = merge_runs(here, merge_from, P, runs, rows, labels, methods);
+    [runs, rows, labels, methods, merged] = merge_runs(here, prefix, merge_from, P, runs, rows, labels, methods);
     n_r = numel(labels);
     fprintf("Other runs from %s\n", merged);
 end
@@ -252,17 +270,17 @@ end
 
 %% Save
 run_names = unique(string(cellfun(@run_name, P, "UniformOutput", false)), 'stable');
-out_dir = fullfile(here, "results", strjoin(run_names, "+") + "_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
+out_dir = fullfile(here, "results", prefix + strjoin(run_names, "+") + "_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 mkdir(out_dir);
 writetable(rows, fullfile(out_dir, "metrics.csv"));
 writetable(removevars(best, "runs"), fullfile(out_dir, "best.csv"));
 settings = struct('plant', plant, 'convs', convs, 'sides', sides, 'V_LV', V_op, 'V_HV', V_HV_c, ...
-                  'IL_ref', IL_ref, 'd0', d0_op, 'rpm_gen', rpm_gen, 'sources', src, 'f_ctrl', f_ctrl, 'adc_modes', adc_modes, 'observers', observers,  ...
+                  'IL_ref', IL_ref, 'd0', d0_op, 'rpm_gen', rpm_gen, 'sources', src, 'f_ctrl', f_ctrl, 'observers', observers,  ...
                   'load_id', load_id, 'adc_noise', adc_noise, 'design', design, 'labels', labels, 'methods', methods, ...
                   'merged_from', merged);
 save(fullfile(out_dir, "runs.mat"), "runs", "P", "rows", "best", "settings", "-v7.3");
 
-%% Figures (results folder) and with docs the page's data (docs/tests_data.js: metrics and time series)
+%% Figures (results folder) and with docs the page's data (metrics and time series)
 t_range = [0.01 t_end];   % [s] around the reference step (20 ms)
 srcs = cellfun(@(p) string(lower(p.lv_circuit)), P).';   % dc | generator | variac
 if numel(convs) > 1
@@ -275,11 +293,14 @@ for c = 1:n_c                                       %   the variac over its 360 
     end
 end
 if docs
-    write_tests_data(fullfile(here, "docs", "tests_data.js"), rows, best, srcs, ...
+    data_file = struct('Control', "tests_data.js", 'PI', "pi_data.js", 'FL', "fblin_data.js", 'ModelFree', "model_free_data.js");
+    write_tests_data(fullfile(here, "docs", data_file.(test_set)), rows, srcs, ...
                      struct('date', string(datetime('today', 'Format', 'yyyy-MM-dd')), 'plant', plant, 't_end', t_end, ...
                             'f_ctrl', f_ctrl, 'IL_ref', IL_ref, 'observer', observers.name(1), 'rank_by', rank_by), ...
                      runs, T_avg, fl_gains, t_range);
 end
+smp = extractBetween(labels, "(", ")");               % "burst" | "DMA"
+names = erase(labels, " (" + smp + ")");
 for c = 1:n_c
     p = P{c};
     src = srcs(c);
@@ -290,9 +311,14 @@ for c = 1:n_c
         plot_control_results(runs(c, r), labels(r), fullfile(out_dir, src + "_" + ...
                              strip(regexprep(lower(labels(r)), "[^a-z0-9]+", "_"), "_")), plot_opts{:});
     end
-    for g = unique(methods, 'stable')                   % each method: its variants
-        in = methods == g;
-        plot_control_results(runs(c, in), labels(in), fullfile(out_dir, src + "_" + g), plot_opts{:});
+    for g = unique(methods, 'stable')                   % each method: its variants, one image per ADC
+        for a = unique(smp, 'stable')                   %   sampling (user 2026-12-18)
+            in = methods == g & smp == a;
+            if nnz(in) > 1                              % one variant: its own figure, above
+                plot_control_results(runs(c, in), names(in), fullfile(out_dir, src + "_" + g + "_" + a), ...
+                                     plot_opts{:}, "Title", ttl + ", " + a);
+            end
+        end
     end
     b = best(best.case == c, :);
     for s = unique(b.set).'                             % best of each method: one figure per distinct set
@@ -300,19 +326,19 @@ for c = 1:n_c
         plot_control_results(runs(c, pick), labels(pick), fullfile(out_dir, src + "_best" + s), plot_opts{:});
     end
 end
-for f = plot_comparison(runs, P, labels, IL_ref, fl_gains)   % true plant signals of every run
-    save_figure_fullscreen(f, fullfile(out_dir, string(f.UserData) + ".png"));
+for a = unique(smp, 'stable')                         % true plant signals of every run
+    plot_comparison(runs(:, smp == a), P, names(smp == a), IL_ref, fl_gains, a, out_dir);
 end
 bdclose('all');
 fprintf("Results saved to %s\nTotal time: %.1f min\n", out_dir, toc(t_total)/60);
 
 %% Local functions
-function [runs, rows, labels, methods, folder] = merge_runs(here, from, P, runs, rows, labels, methods)
+function [runs, rows, labels, methods, folder] = merge_runs(here, prefix, from, P, runs, rows, labels, methods)
 %MERGE_RUNS The runs just made (labels) put in place of their namesakes among those of results folder
 %   from (or of the newest folder of the same cases: "latest"), the others kept; rows in the old order.
     names = string(cellfun(@run_name, P, 'UniformOutput', false));
     if from == "latest"
-        d = dir(fullfile(here, "results", strjoin(names, "+") + "_*", "runs.mat"));
+        d = dir(fullfile(here, "results", prefix + strjoin(names, "+") + "_*", "runs.mat"));
         assert(~isempty(d), "merge_from: no results folder of these cases");
         [~, k] = max([d.datenum]);
         from = d(k).folder;
@@ -382,44 +408,40 @@ function e_rms = rms_vs_design(res, p, T_avg, gains)
     e_rms = sqrt(mean((I(after) - I_exp(after)).^2));
 end
 
-function figs = plot_comparison(runs, P, labels, IL_ref, fl_gains)
-%PLOT_COMPARISON Phase-averaged current and load-side voltage (true, PWM-period averages) of every run;
-%   with the current, the designed FL response (fl_gains(c, :) = [Kp Ki] of case c, expected_current).
-    colors = lines(numel(labels));
-    figs = gobjects(1, 2);
-    names = ["current", "voltage"];
-    for s = 1:2
-        figs(s) = figure('Name', "Current control - " + names(s), 'UserData', names(s), 'Visible', 'off');
-        tl = tiledlayout(numel(P), 1, 'TileSpacing', 'compact');
-        title(tl, sprintf("Current reference step to %g A per phase (PWM-period averages)", IL_ref));
+function plot_comparison(runs, P, labels, IL_ref, fl_gains, sampling, out_dir)
+%PLOT_COMPARISON Phase-averaged current and load-side voltage (true, PWM-period averages) of every run of one ADC
+%   sampling, a plot per case (current_<sampling>.png, voltage_<sampling>.png); with the current, the designed FL
+%   response (fl_gains(c, :) = [Kp Ki] of case c, expected_current). Dashed: without the reference prefilter.
+    [~, ~, colour] = unique(erase(labels, ", no prefilter"), 'stable');
+    style = repmat("-", size(labels));  style(contains(labels, "no prefilter")) = "--";
+    for s = ["current", "voltage"]
+        [f, tl] = new_figure(numel(P), 1, ...
+                             Title=sprintf("Reference step to %g A per phase, %s (PWM-period averages)", IL_ref, sampling));
         for c = 1:numel(P)
             p = P{c};
             [~, load_side] = bus_sides(p);
-            ax = nexttile; hold(ax, 'on'); grid(ax, 'on');
             t = (p.T:p.T/4:p.t_end - p.T).';
+            L = cell(0, 5);  yl = "V_{" + load_side + "} (V)";
+            if s == "current"
+                e = runs{c, 1}.est;  yl = "i_L, phase mean (A)";
+                ref = interp1(e.t, e.IL_ref(:, 1), t, 'previous', 'extrap');   % as the controller held it
+                L = {1e3*t, expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2)), "FL design", "black", ":"
+                     1e3*t, ref, "reference", "black", "--"};
+            end
             for l = 1:numel(labels)
                 r = runs{c, l};
-                if s == 1
+                if s == "current"
                     y = mean(period_average(r.t, r.IL, p.T, t + p.T/2), 2);
                 else
                     y = period_average(r.t, r.("V_" + load_side), p.T, t + p.T/2);
                 end
-                plot(ax, 1e3*t, y, 'Color', colors(l, :), 'LineWidth', 1.5, 'DisplayName', labels(l));
+                L(end + 1, :) = {1e3*t, y, labels(l), colour(l), style(l)}; %#ok<AGROW>
             end
-            if s == 1
-                e = runs{c, 1}.est;
-                ref = interp1(e.t, e.IL_ref(:, 1), t, 'previous', 'extrap');   % as the controller held it
-                plot(ax, 1e3*t, ref, 'k--', 'LineWidth', 1, 'DisplayName', 'Reference');
-                plot(ax, 1e3*t, expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2)), 'k:', ...
-                     'LineWidth', 1.5, 'DisplayName', 'Expected (FL design)');
-                ylabel(ax, "I_L (phase mean) [A]");
-            else
-                ylabel(ax, "V_{" + load_side + "} [V]");
-            end
-            title(ax, replace(run_name(p), "_", " "));
+            leg = "none";  xl = "";
+            if c == 1, leg = "east"; end
+            if c == numel(P), xl = "t (ms)"; end
+            plot_signals(nexttile(tl), L, Title=replace(run_name(p), "_", " "), YLabel=yl, XLabel=xl, Legend=leg);
         end
-        lg = legend(ax);               % one legend, outside the plots (the same runs in every tile)
-        lg.Layout.Tile = 'east';
-        xlabel(ax, 't [ms]');
+        save_figure(f, fullfile(out_dir, s + "_" + sampling + ".png"));
     end
 end

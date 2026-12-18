@@ -49,7 +49,7 @@ typedef struct
     float x_dot_model[PHASES_COUNT + 1];
     float duty_bot[PHASES_COUNT], duty_top[PHASES_COUNT]; // output of the last step (to the PWM)
     uint8_t ctrl_mode;             // control_mode_t of the last step
-    float Kp_i, Ti_i;              // its gains: CTRL_CASCADE duty, CTRL_FBLIN imposed IL' = Kp_i (err + int / Ti_i)
+    float Kp_i, Ti_i;              // its gains: CTRL_PI duty, CTRL_FBLIN imposed IL' = Kp_i (err + int / Ti_i)
     bool gains_ok;                 // false: no valid gains (gains.c), the duty stays at 0
     float err_I[PHASES_COUNT], err_I_ant[PHASES_COUNT], int_err_I[PHASES_COUNT];
     float err_V_ant, int_err_V;

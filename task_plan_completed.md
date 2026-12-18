@@ -413,3 +413,9 @@ colour per plant (position in `plant_names`), black the reference.
   script, emulator, telemetry; user, 2026-12-18; findings *Observers in the firmware*)
 - [x] #105 Firmware constants and gains (user, 2026-12-18): `L_nom` 80 uH, `RL_nom` 0.1, `VD_nom` 1.1; the designed gains computed in the
   firmware when the control mode changes (`gains.c`); the emulated bench runs the firmware as flashed (findings *Gains in the firmware*)
+- [x] #80 Control page data: full rerun of `current_control_test` on PWL with "MF discrete", the PI sweep and the two-codes table rerun too
+  (user, 2026-12-18; findings *Control page rerun*)
+- [x] #81 Model-free F linear runs away with the variac: closed without a fix (user, 2026-12-18). F linear is a 2026-12-09 trial, not the default, not in
+  the firmware; "MF discrete" (#26, F constant) replaces it. It still runs away (57-63 A peak, PWL), only in its own two `current_control_test` runs per source
+- [x] #69 Other figure scripts on the standard plot functions: compare_filters, compare_dma_noise, current_control_test + plot_control_results,
+  pi_design_sweep, rectifier_average_model; page images redrawn, `save_figure_fullscreen` removed (user, 2026-12-18; findings *Figures on the standard plot functions*)

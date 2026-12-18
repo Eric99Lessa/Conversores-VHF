@@ -1,19 +1,17 @@
-function write_tests_data(file, rows, best, srcs, info, runs, T_avg, fl_gains, t_range)
-%WRITE_TESTS_DATA Data of current_control_test for the control page's test widget (docs/index.html #tests).
-%   WRITE_TESTS_DATA(file, rows, best, srcs, info, runs, T_avg, fl_gains, t_range) writes file
+function write_tests_data(file, rows, srcs, info, runs, T_avg, fl_gains, t_range)
+%WRITE_TESTS_DATA Data of current_control_test for the test widget of the control pages (docs/tests_widget.js).
+%   WRITE_TESTS_DATA(file, rows, srcs, info, runs, T_avg, fl_gains, t_range) writes file
 %   (a .js: the page opens from disk, where fetch() of a .json is blocked) as
 %   window.CONTROL_TESTS = {...};  with info (struct, written as is) and, per case c (key srcs(c),
 %   e.g. "dc"):
 %     runs     the rows of metrics.csv of current_control_test with case = c (with a variac only
-%              its "360 Hz ripple" rows), plus prefilter (false: FL / model-free without the
-%              reference prefilter)
-%     best     per metric of best: the labels of the best run of each method
+%              its "360 Hz ripple" rows)
 %     series   t (ms, every 0.1 ms over t_range), per run (runs(c, :), in the order of the rows) the
 %              plant's phase-U current IL and V_LV, V_HV averaged over T_avg(c) (plant_average, as the
 %              metrics) and the envelope of the true signal per 0.1 ms bin (IL_lo / IL_hi, ...:
 %              min and max, ripple included), the controller's times t_ctrl (ms) with each run's phase-U duty and the
-%              reference ref, and the designed FL responses with (exp) and without (exp_nopf) the
-%              prefilter (expected_current, gains fl_gains(c, :)). 4 significant digits.
+%              reference ref, and the designed FL response, with the prefilter (exp:
+%              expected_current, gains fl_gains(c, :)). 4 significant digits.
     sig = @(x) round(x(:).', 4, 'significant');
     data = struct('info', info, 'sources', struct());
     for c = 1:numel(srcs)
@@ -22,15 +20,9 @@ function write_tests_data(file, rows, best, srcs, info, runs, T_avg, fl_gains, t
             m = m(m.average_over == "360 Hz ripple", :);
         end
         R = runs(c, :);
-        m.prefilter = cellfun(@(r) r.ctrl.ref_beta > 0 || ~ismember(r.ctrl.mode, [2 3]), R).';
-        b = best(best.case == c, :);
         s = struct('average_over', m.average_over(1), ...
                    'runs', table2struct(removevars(m, ["case", "converter", "source", "observer", ...
-                                                       "average_over", "Kp_i", "Ki_i"])), ...
-                   'best', struct());
-        for k = 1:height(b)
-            s.best.(b.metric(k)) = struct('set', b.set(k), 'labels', {cellstr(split(b.labels(k), " | ")).'});
-        end
+                                                       "average_over", "Kp_i", "Ki_i"])));
         % time series
         t = (t_range(1):1e-4:t_range(2)).';
         e = R{1}.est;
@@ -40,8 +32,7 @@ function write_tests_data(file, rows, best, srcs, info, runs, T_avg, fl_gains, t
             ref(e.t(in) < R{1}.ctrl.IL_ref_profile.t(2)) = NaN;
         end
         ser = struct('t', sig(1e3*t), 't_ctrl', sig(1e3*e.t(in)), 'ref', sig(ref), ...
-                     'exp', sig(expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2))), ...
-                     'exp_nopf', sig(expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2), false)));
+                     'exp', sig(expected_current(t, e.t, e.IL_ref(:, 1), fl_gains(c, 1), fl_gains(c, 2))));
         ser.runs = cell(1, numel(R));
         for j = 1:numel(R)
             er = R{j}.est;

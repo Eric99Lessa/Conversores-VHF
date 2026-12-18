@@ -42,9 +42,10 @@
 %   rms_run       sqrt(ise_norm), in the signal's unit
 % Saves data.mat (waveforms and true averages, reusable with load_data), metrics.csv (means) and
 % metrics_steps.csv (per step) to converter_control/results/filters_<stamp>/, and figures
-% <rate>/filters_<run_name(p)>_<signal>[_dot]_<sampling tag>.png (estimates, error, the ramp
-% 0.6 -> 0.7; every filter but "KF + balance") and load_current_<rate>_<sampling tag>.png (the load current of the KF: option 1, the
+% <rate>/filters_<run_name(p)>_<signal>[_dot]_<sampling tag>.png (a row per filter: the estimate and its
+% error over the whole run; every filter but "KF + balance") and load_current_<rate>_<sampling tag>.png (the load current of the KF: option 1, the
 % capacitor balance as a known input, against option 2, the load current as a state; both sources).
+% docs = true: the figures also to the observers page (observers/docs/img/obs_*).
 
 clear; clc; close all;
 
@@ -56,6 +57,7 @@ R_load = 5;                 % [Ohm] HV load resistor (the largest available)
 plant = "GSSAM_expint";     % simulate_converter Plant (order 12, its default)
 rates = [1e3, 2e3];         % [Hz] control rates (1 kHz: the firmware's). Must divide f_sw
 load_data = "";             % "" simulates; or a data.mat of an earlier run (2026-12-08 and later)
+docs = false;               % true: copy the figures to the observers page
 
 % Filters: name, ObserverMethod ("None" = the ADC sample, derivative by backward difference) and,
 % for the model-based Kalman filter (control_task mkf_update, "KF"), its load current
@@ -113,7 +115,10 @@ else
     assert(isfield(data.(rate_tag(rates(1))).(sources(1)), 'wave'), "compare_filters: %s has no waveforms.", load_data);
     for f_ctrl = rates                                  % references rebuilt from the waveform (#61, 2026-12-14)
         for src = sources
-            data.(rate_tag(f_ctrl)).(src) = period_references(data.(rate_tag(f_ctrl)).(src));
+            d = period_references(data.(rate_tag(f_ctrl)).(src));
+            % runs saved before the controller's model had the IGBT / diode drops (p.VI, 2026-12-15): without them, as published
+            if ~isfield(d.p, 'VI'), [d.p.VI, d.p.R_closed, d.p.R_open] = deal(0); end
+            data.(rate_tag(f_ctrl)).(src) = d;
         end
     end
 end
@@ -192,71 +197,56 @@ disp(rows(rows.signal == "IL1" & rows.average_over == "PWM period", :));
 writetable(rows, fullfile(results_dir, "metrics.csv"));
 writetable(steps, fullfile(results_dir, "metrics_steps.csv"));
 
-%% Plots: per rate, source, signal (value and derivative) and sampling (3x1): the estimates over the
-% staircase, their error against the reference (with the variac only its 360 Hz average, the
-% quantity the filters should give) and the ramp 0.6 -> 0.7
-% colors: MATLAB's default order, in turn for the plotted series; black only for the reference (user)
-colors = get(groot, 'defaultAxesColorOrder');
+%% Plots: per rate, source, signal (value and derivative) and sampling: a row per filter, its estimate
+% and its error over the whole run (user 2026-12-18), against the reference (with the variac only its
+% 360 Hz average, the quantity the filters should give)
+img = fullfile(fileparts(mfilename('fullpath')), "..", "observers", "docs", "img");
+page = @(name) ifelse(docs, fullfile(img, "obs_" + name + ".png"), "");
 shown = filters.name ~= "KF + balance";        % option 1 only in its own figure (load_current_*, user 2026-12-08)
 for f_ctrl = rates
-    rt = rate_tag(f_ctrl);
+    rt = rate_tag(f_ctrl);  k = "_" + f_ctrl/1e3 + "k";
     mkdir(fullfile(results_dir, rt));
     for src = sources
         d = data.(rt).(src);  p = d.p;
-        [x_ref, dx_ref] = deal(d.true, d.dtrue);  ref_name = "true (PWM-period average, y_{dc})";
-        if isfield(d, 'true_rf')
-            [x_ref, dx_ref] = deal(d.true_rf, d.dtrue_rf);  ref_name = "true (y_{dc} averaged over the 360 Hz ripple)";
-        end
+        [x_ref, dx_ref] = references(d);
         for s = 1:height(samplings)
             for r = 1:numel(sigs)
                 for der = [false, true]
                     sig = sigs(r);  fld = sig + ifelse(der, "_dot", "");
                     ref = x_ref.(sig);  lab = labels(r);
                     if der, ref = dx_ref.(sig);  lab = dlabels(r); end
-                    fig = figure('Name', "Filters - " + src + " - " + fld + " - " + samplings.name(s), 'Position', [50 50 1100 950], 'Visible', 'off');
-                    tl = tiledlayout(fig, 3, 1, 'TileSpacing', 'compact');
-                    title(tl, {sprintf("%s, source %s (V_{LV} %.1f V), R_{load} %g \\Omega, open loop, %s", conv, src, ...
-                               p.V_LV, p.R_load, strrep(d.plant, "_", "\_")), ...
-                               sprintf("f_{ctrl} = %g kHz, ADC noise %g counts per reading, sampling: %s", ...
-                               p.f_ctrl/1e3, p.adc_noise_counts, samplings.name(s))});
-                    plot_estimates(tl, d, p, est.(rt).(src)(s, shown), fld, ref, ref_name, lab, filters.name(shown), colors(1:nnz(shown), :));
-                    exportgraphics(fig, fullfile(results_dir, rt, "filters_" + run_name(p) + "_" + fld + "_" + samplings.tag(s) + ".png"), ...
-                                   'Resolution', 110);
-                    close(fig);
+                    [f, tl] = new_figure(nnz(shown), 2, Size=[1300 1000], Title=figure_title(conv + ", " + lower(src), p, samplings.name(s)), ...
+                                         Subtitle="black: the true value, PWM-period average" + ifelse(src == "Variac", ", 360 Hz ripple averaged out", ""));
+                    plot_rows(tl, d, est.(rt).(src)(s, shown), fld, ref, lab, filters.name(shown), 1:nnz(shown));
+                    save_figure(f, fullfile(results_dir, rt, "filters_" + run_name(p) + "_" + fld + "_" + samplings.tag(s) + ".png"), ...
+                                Copy=page(lower(src) + "_" + fld + "_" + samplings.tag(s) + k));
                 end
             end
         end
     end
-    % The load current of the KF: option 1, the capacitor balance as a known input (drawn first,
-    % behind), against option 2, one more state (random walk), both sources, per sampling;
+    % The load current of the KF: option 1, the capacitor balance as a known input, against
+    % option 2, one more state (random walk), both sources, per sampling
     opts = ["KF + balance", "KF"];
-    opt_names = ["Option 1: capacitor balance", "Option 2: load current as a KF state"];
+    opt_names = ["capacitor balance", "KF state"];
     pick = arrayfun(@(o) find(filters.name == o), opts);
     for s = 1:height(samplings)
-        fig = figure('Name', "Load current - " + rt + " - " + samplings.name(s), 'Position', [50 50 1500 950], 'Visible', 'off');
-        tl = tiledlayout(fig, 3, numel(sources), 'TileSpacing', 'compact', 'TileIndexing', 'columnmajor');
-        title(tl, {"Load current of the KF: option 1, the capacitor balance \Sigma a I_L - C dV_{HV}/dt, vs option 2, a state (random walk)", ...
-                   sprintf("%s, R_{load} %g \\Omega, open loop, f_{ctrl} = %g kHz, sampling: %s", conv, R_load, f_ctrl/1e3, samplings.name(s))});
+        [f, tl] = new_figure(numel(sources)*numel(opts), 2, Size=[1300 1000], ...
+                             Title=figure_title("Load current of the KF, " + conv, p, samplings.name(s)), ...
+                             Subtitle="black: the true value, PWM-period average (variac: 360 Hz ripple averaged out)");
         for src = sources
-            d = data.(rt).(src);  p = d.p;
-            ref = d.true.I_load;  ref_name = "true (V_{HV}/R_{load}, PWM-period average)";
-            if isfield(d, 'true_rf'), ref = d.true_rf.I_load;  ref_name = "true (averaged over the 360 Hz ripple)"; end
-            ax = plot_estimates(tl, d, p, est.(rt).(src)(s, pick), "I_load", ref, ref_name, labels(4), opt_names, colors(1:2, :));
-            title(ax(1), src + ": " + ax(1).Title.String);
-            % metrics in the error tile: noise before the changes / RMS during the ramps
-            over = "PWM period";
-            if isfield(d, 'true_rf'), over = "360 Hz ripple"; end
-            k = rows.f_ctrl_kHz == f_ctrl/1e3 & rows.source == src & rows.sampling == samplings.name(s) & ...
-                rows.signal == "I_load" & rows.quantity == "value" & rows.average_over == over;
-            txt = strings(numel(opts), 1);
+            d = data.(rt).(src);
+            x_ref = references(d);
+            over = ifelse(src == "Variac", "360 Hz ripple", "PWM period");
+            txt = strings(size(opts));              % noise before the changes / RMS during the ramps
             for j = 1:numel(opts)
-                r = rows(k & rows.filter == opts(j), :);
-                txt(j) = sprintf("%s: noise %.2f A, ramp RMS %.2f A", opt_names(j), r.noise_std, r.step_rmse);
+                r = rows(rows.f_ctrl_kHz == f_ctrl/1e3 & rows.source == src & rows.sampling == samplings.name(s) & ...
+                         rows.signal == "I_load" & rows.quantity == "value" & rows.average_over == over & rows.filter == opts(j), :);
+                txt(j) = sprintf("; noise %.2f A, ramps %.2f A", r.noise_std, r.step_rmse);
             end
-            text(ax(2), 0.01, 0.97, txt, 'Units', 'normalized', 'VerticalAlignment', 'top', 'FontSize', 9, 'BackgroundColor', 'w');
+            plot_rows(tl, d, est.(rt).(src)(s, pick), "I_load", x_ref.I_load, labels(4), src + ", " + opt_names, 1:2, txt, src == sources(end));
         end
-        exportgraphics(fig, fullfile(results_dir, "load_current_" + rt + "_" + samplings.tag(s) + ".png"), 'Resolution', 110);
-        close(fig);
+        save_figure(f, fullfile(results_dir, "load_current_" + rt + "_" + samplings.tag(s) + ".png"), ...
+                    Copy=page("load_current_" + samplings.tag(s) + k));
     end
 end
 fprintf("Results saved to %s\n", results_dir);
@@ -320,38 +310,34 @@ function dtrue = period_derivative(d)
     dtrue = struct('IL1', dW(:, 1), 'V_LV', dW(:, 2), 'V_HV', dW(:, 3), 'I_load', dW(:, 3)/p.R_load);
 end
 
-function ax = plot_estimates(tl, d, p, e, fld, ref, ref_name, lab, names, colors)
-%PLOT_ESTIMATES Three tiles of tl: the estimates e{f}.(fld) with the reference over the staircase,
-%   their error, and the ramp 0.6 -> 0.7. Returns the axes.
-    t_s = d.t_steps(4);                             % the change 0.6 -> 0.7
-    zoom = [t_s - 5e-3, t_s + p.duty_profile.t_ramp + 20e-3];
-    ax = gobjects(3, 1);
-    for w = 1:3                                     % top: staircase; middle: error; bottom: the ramp
-        ax(w) = nexttile(tl); hold(ax(w), 'on'); grid(ax(w), 'on');
-        err = w == 2;
-        if ~err
-            plot(ax(w), 1e3*d.tk, ref, 'k', 'LineWidth', 1.5, 'DisplayName', ref_name);
-        end
-        for f = 1:numel(e)
-            stairs(ax(w), 1e3*d.tk, e{f}.(fld) - err*ref, 'Color', colors(f, :), 'LineWidth', 1, 'DisplayName', names(f));
-        end
-        ylabel(ax(w), lab);
-        switch w
-            case 1
-                xlim(ax(w), [0, 1e3*p.t_end]);
-                title(ax(w), sprintf("Duty %.1f \\rightarrow %.1f \\rightarrow %.1f, ramps of %g ms", p.duty_profile.d(1), ...
-                      max(p.duty_profile.d), p.duty_profile.d(end), 1e3*p.duty_profile.t_ramp));
-                legend(ax(w), 'Location', 'northwest', 'FontSize', 8);
-            case 2
-                xlim(ax(w), [0, 1e3*p.t_end]);  ylabel(ax(w), "error [" + extractBetween(lab, "[", "]") + "]");
-                title(ax(w), "Estimate - " + extractBetween(ref_name, "(", ")"));
-                lim = max(abs(ylim(ax(w))));
-                yr = prctile(abs(cell2mat(cellfun(@(x) x.(fld) - ref, e, 'UniformOutput', false))), 99, 'all');
-                if isfinite(yr) && yr > 0, ylim(ax(w), [-1, 1]*min(lim, 1.5*yr)); end
-            case 3
-                xlim(ax(w), 1e3*zoom);  title(ax(w), 'Ramp 0.6 \rightarrow 0.7');
-        end
-        xlabel(ax(w), 't [ms]');
+function [x, dx] = references(d)
+%REFERENCES The true averages and their derivatives the figures compare with: the variac's without its 360 Hz ripple.
+    [x, dx] = deal(d.true, d.dtrue);
+    if isfield(d, 'true_rf'), [x, dx] = deal(d.true_rf, d.dtrue_rf); end
+end
+
+function txt = figure_title(what, p, sampling)
+    txt = sprintf("%s, R_{load} %g \\Omega, open loop, %g kHz, %s, ADC noise %g counts", ...
+                  what, p.R_load, p.f_ctrl/1e3, sampling, p.adc_noise_counts);
+end
+
+function plot_rows(tl, d, e, fld, ref, lab, names, colors, extra, last)
+%PLOT_ROWS A row of tl per estimate e{f}.(fld): with the reference (left) and its error (right) over the
+%   whole run, the same scales in every row; extra: text added to the error's title; last: the time label
+%   under the last row.
+    if nargin < 9, extra = strings(size(e)); end
+    if nargin < 10, last = true; end
+    t = 1e3*d.tk;  xl = [0, 1e3*d.p.t_end];
+    err = cell2mat(cellfun(@(x) x.(fld) - ref, e, 'UniformOutput', false));
+    lim = 1.5*prctile(abs(err), 99, 'all');          % the start-up may leave the scale
+    unit = extractBetween(lab, "[", "]");
+    for f = 1:numel(e)
+        xn = "";
+        if last && f == numel(e), xn = "t (ms)"; end
+        plot_signals(nexttile(tl), {t, e{f}.(fld), "", colors(f), "stairs"; t, ref, "", "black", "-"}, Title=names(f), ...
+                     YLabel=replace(lab, ["[", "]"], ["(", ")"]), XLabel=xn, XLim=xl, YLim=[min(ref) - lim, max(ref) + lim]);
+        plot_signals(nexttile(tl), {t, err(:, f), "", colors(f), "stairs"}, XLabel=xn, XLim=xl, YLim=[-lim, lim], ...
+                     YLabel="error (" + unit + ")", Title=sprintf("RMS %.3g ", rms(err(:, f), 'omitnan')) + unit + extra(f));
     end
 end
 

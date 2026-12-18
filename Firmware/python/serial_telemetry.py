@@ -64,10 +64,9 @@ def show_help():
     print("  D <duty>             - Set all 3 phases to <duty> (0-1000 permille)")
     print("  D <u> <v> <w>        - Set U, V, W duty cycles individually")
     print("  M open               - Change mode to open loop")
-    print("  M cascade            - Change mode to cascade (PI) control")
-    print("  M idapbc             - Change mode to IDA-PBC control")
+    print("  M pi                 - Change mode to PI control of the current")
+    print("  M fblin              - Change mode to feedback linearization (use with O mkf)")
     print("  O none|kf|mkf        - Observer: measurements, model-free KF, model-based KF")
-    print("  V <float>            - Set Vout reference")
     print("  I <float>            - Set IL reference")
     print("  G                    - List the telemetry groups (* = in the frames now)")
     print("  G <id> <id> ...      - Send these selectable groups (G - : only the always-sent ones)")
@@ -242,16 +241,16 @@ def user_input_thread(ser_container):
                 send_command(ser, f'G {layout.group_bits(ids)}')
                 continue
 
-            # Mode commands — forward to ESP32 (open|cascade|idapbc)
+            # Mode commands — forward to ESP32 (open|pi|fblin)
             if cmd_upper.startswith('M '):
                 mode_arg = user_input[2:].strip().lower()
                 if not ser or not ser.is_open:
                     print("[ERROR] No device connected. Command ignored.")
                     continue
-                if mode_arg in ('open', 'cascade', 'idapbc'):
+                if mode_arg in ('open', 'pi', 'fblin'):
                     send_command(ser, f'M {mode_arg}')
                 else:
-                    print(f"[ERROR] Unknown mode '{mode_arg}'. Use: open, cascade, idapbc")
+                    print(f"[ERROR] Unknown mode '{mode_arg}'. Use: open, pi, fblin")
                 continue
 
             # Observer commands — forward to ESP32

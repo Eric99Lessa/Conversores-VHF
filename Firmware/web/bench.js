@@ -232,7 +232,7 @@ function fmtG(v, p = 6) {
 }
 
 const PWM_MODES = ['Boost', 'Buck', 'Bidirectional']; // PWM_MODE_* (control_config.h): low, high, complementary
-const CTRL_MODES = ['open loop', 'cascade (PI)', 'FBLIN'];  // control_mode_t (control_types.h)
+const CTRL_MODES = ['open loop', 'PI', 'FBLIN'];  // control_mode_t (control_types.h)
 const OBSERVERS = ['none', 'kf', 'mkf'];  // observer_type_t (control_types.h), as the O command
 
 // Exposed for the decoder test (test/decoder_test.html)
@@ -925,7 +925,7 @@ function updateValues() {
   $('modeNow').textContent = CTRL_MODES[f.ctrl_mode] ?? `#${f.ctrl_mode}`;
   $('pwmNow').textContent = PWM_MODES[f.pwm_mode] ?? `#${f.pwm_mode}`;
   document.querySelectorAll('[data-mode]').forEach(b =>
-    b.classList.toggle('on', ['open', 'cascade', 'ipi'].indexOf(b.dataset.mode) === f.ctrl_mode));
+    b.classList.toggle('on', ['open', 'pi', 'fblin'].indexOf(b.dataset.mode) === f.ctrl_mode));
   document.querySelectorAll('[data-observer]').forEach(b => b.classList.toggle('on', OBSERVERS[f.observer] === b.dataset.observer));
   $('flags').innerHTML = (f.overrun ? '<span class="flag">overrun</span>' : '') +
     (f.duty_clamped ? '<span class="flag">duty clamped</span>' : '') +

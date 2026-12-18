@@ -19,11 +19,15 @@ seeds = 0:4;
 samplings = table(["burst"; "DMA mean"], [0; 40e3], ["burst"; "mean"], 'VariableNames', ["name", "rate", "tag"]);
 sigs = ["IL1", "V_LV", "V_HV", "I_load"];
 
+docs = false;               % true: copy the figure to the observers page (obs_dma_noise.png)
+
 results_dir = fullfile(fileparts(mfilename('fullpath')), "results", ...
                        "dma_noise_" + string(datetime('now', 'Format', 'yyyyMMdd_HHmmss')));
 mkdir(results_dir);
 S = load(load_data, 'data');
 d0 = S.data.("r" + f_ctrl/1e3 + "kHz").(src);
+% runs saved before the controller's model had the IGBT / diode drops (p.VI, 2026-12-15): without them, as published
+if ~isfield(d0.p, 'VI'), [d0.p.VI, d0.p.R_closed, d0.p.R_open] = deal(0); end
 
 %% Runs
 rows = table();
@@ -68,24 +72,23 @@ writetable(rows, fullfile(results_dir, "metrics.csv"));
 G = groupsummary(rows, ["counts", "sampling", "signal"], ["mean", "std"], ["step_rmse", "rms_run", "noise_std"]);
 disp(G(G.signal == "IL1" | G.signal == "V_HV", ["counts", "sampling", "signal", "mean_step_rmse", "std_step_rmse", "mean_rms_run", "std_rms_run"]));
 
-colors = get(groot, 'defaultAxesColorOrder');
-fig = figure('Name', "Burst vs DMA vs ADC noise", 'Position', [50 50 1500 450], 'Visible', 'off');
-tl = tiledlayout(fig, 1, 3, 'TileSpacing', 'compact');
-title(tl, sprintf("%s, KF + load ID, f_{ctrl} = %g kHz: mean \\pm std over %d noise seeds", src, f_ctrl/1e3, numel(seeds)));
-panels = ["IL1", "step_rmse", "I_{L1} step error [A]"; "IL1", "rms_run", "I_{L1} RMS error over the run [A]"; ...
-          "V_HV", "rms_run", "V_{HV} RMS error over the run [V]"];
+[f, tl] = new_figure(1, 3, Size=[1300 420], Title=sprintf("%s, KF + load ID, f_{ctrl} = %g kHz: mean \\pm std over %d noise seeds", ...
+                                                          src, f_ctrl/1e3, numel(seeds)));
+panels = ["IL1", "step_rmse", "i_{L1} step error (A)"; "IL1", "rms_run", "i_{L1} RMS error, whole run (A)"; ...
+          "V_HV", "rms_run", "V_{HV} RMS error, whole run (V)"];
 for j = 1:size(panels, 1)
-    ax = nexttile(tl); hold(ax, 'on'); grid(ax, 'on');
+    L = cell(0, 6);
     for s = 1:height(samplings)
-        g = G(G.signal == panels(j, 1) & G.sampling == samplings.name(s), :);
-        g = sortrows(g, "counts");
-        dx = (s - 1.5)*0.25;                        % side by side, so the error bars do not overlap
-        errorbar(ax, g.counts + dx, g.("mean_" + panels(j, 2)), g.("std_" + panels(j, 2)), '-o', ...
-                 'Color', colors(s, :), 'LineWidth', 1.2, 'DisplayName', samplings.name(s));
+        g = sortrows(G(G.signal == panels(j, 1) & G.sampling == samplings.name(s), :), "counts");
+        L(s, :) = {g.counts, g.("mean_" + panels(j, 2)), samplings.name(s), "", "o-", g.("std_" + panels(j, 2))};
     end
-    xticks(ax, counts);  xlabel(ax, "ADC noise of one reading [counts]");  ylabel(ax, panels(j, 3));
-    if j == 1, legend(ax, 'Location', 'northwest'); end
+    leg = "none";
+    if j == 1, leg = "northwest"; end
+    ax = nexttile(tl);
+    plot_signals(ax, L, XLabel="ADC noise of one reading (counts)", YLabel=panels(j, 3), XLim=[0, max(counts) + 3], Legend=leg);
+    xticks(ax, counts);
 end
-exportgraphics(fig, fullfile(results_dir, "dma_noise.png"), 'Resolution', 110);
-close(fig);
+img = "";
+if docs, img = fullfile(fileparts(mfilename('fullpath')), "..", "observers", "docs", "img", "obs_dma_noise.png"); end
+save_figure(f, fullfile(results_dir, "dma_noise.png"), Copy=img);
 fprintf("Results: %s\n", results_dir);

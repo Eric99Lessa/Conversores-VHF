@@ -143,7 +143,7 @@ bool current_gains(control_mode_t mode, const control_params_t *p, float V_sourc
     *Ti = 0.0f;
     switch (mode)
     {
-    case CTRL_CASCADE:
+    case CTRL_PI:
         return gains_pi(p, V_source, Kp, Ti);
     case CTRL_FBLIN:
         return gains_fbl(Kp, Ti);

@@ -252,3 +252,17 @@ main a:not(.cardlink):not(.bx) { color: var(--accent); }
 
 /* math in upper-case table headers keeps its case */
 th mjx-container { text-transform: none; }
+
+/* card that opens a page (as Bootstrap's card): a header band, the text and a button at the bottom */
+.bcard { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+         overflow: hidden; scroll-margin-top: 20px; }
+.bcard .top { background: var(--accent-soft); border-bottom: 1px solid var(--line); padding: 6px 16px; min-height: 92px;
+              display: flex; align-items: center; justify-content: center; }
+.bcard .body { display: flex; flex-direction: column; flex: 1; padding: 16px 20px 20px; }
+.bcard h3 { margin: 0 0 6px; font-size: 1.2rem; }
+.bcard p { margin: 0 0 12px; }
+.bcard table { margin: auto 0 16px; font-size: 0.88rem; }
+a.btn, main a.btn { display: inline-block; align-self: flex-start; background: #2f6fdb; color: #fff !important; text-decoration: none; font-weight: 600;
+       font-size: 0.93rem; padding: 8px 18px; border-radius: 8px; }
+a.btn:hover { background: #2459b3; }
+.callout code { overflow-wrap: anywhere; }   /* long file names break inside the box */

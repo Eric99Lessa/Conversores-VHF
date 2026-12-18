@@ -724,9 +724,9 @@ The list to run, in order: `PENDING_TESTS.md`. Here the details.
 - 2026-12-18 #104 Observers: syntax check clean (3 PWM modes x sensor on / off), not run on an ESP32. To check on the board: `O` commands,
   `t_exec_us` with `O mkf` (12 sparse 7x7 products + covariance; must stay well under 1 ms), `state` as u16 in page and script. Also not run:
   mkf with the generator / variac, with `IL_OUT_WITH_SENSOR` (I_HIGH measured), plant ID in closed loop with mkf.
-- 2026-12-18 #105 Gains computed in the firmware: syntax check clean, not run on an ESP32. To check: `t_exec_us` of the period of an `M cascade`
+- 2026-12-18 #105 Gains computed in the firmware: syntax check clean, not run on an ESP32. To check: `t_exec_us` of the period of an `M pi`
   (about 35 4x4 matrix products: must stay under 1 ms; with the source off only the voltage test runs), `Kp_i` / `Ki_i` of group 15 against
-  `current_control_gains`. Also not run: the source switched on after `M cascade`, a generator / variac (the ripple of the voltage read).
+  `current_control_gains`. Also not run: the source switched on after `M pi`, a generator / variac (the ripple of the voltage read).
 - 2026-12-17 #99 Emulated bench: run in every mode 2026-12-18 (*Emulated bench: every mode and its speed*). Not run: an AC source on HV,
   `V` (no effect in the current modes).
   The decoder fix (lines start at their layout tag) also changes the bench path: check with #85 that INFO is read on the first try.
@@ -951,7 +951,7 @@ Simscape boost_variac / boost_gen (open loop, 10 ms, scratch zc77b..e), rectifie
 
 `control_task.m` now mirrors `Firmware/main` function by function; where they compute different things
 (kept as they were, user's choice; marked "Firmware:" in the code):
-- `duty_cascade`: gains constants in C (`Kp_I`, `Ti_I`), `ctrl.Kp_i` / `Ki_i` here; complementary mode
+- `duty_pi`: gains constants in C (`Kp_I`, `Ti_I`), `ctrl.Kp_i` / `Ki_i` here; complementary mode
   `duty_top = u_I` in C, PI on the low IGBT here (`duty_top = 1 - u`).
 - `duty_fb_lin`: same law, C gains as `Kp_I*(err + int/Ti_I)` constants.
 - `plant_id_update`: C boost only (`1 - duty_bot`) and regresses on `x_dot_model` (residual zero); here
@@ -1868,3 +1868,81 @@ LV 9 (16.5 / 14; 0.42 %, 0.06 %). Default (gssam_order): 6 / 12 / 15. Strictly i
 ode45 times are noisy (LV order 6 took 11.5 s, HV 3.1 s). Plant study GSSAM rows rerun at 6 / 12 / 15: 4.5-23 s per 0.1 s
 (median 9.5 s, 2.5x faster than Simscape; was 96 s at 21-39), IL ripple error median 0.82 % (0.12 % at 21-39), V 1.2 %; DC errors
 unchanged (the order does not touch the averages).
+
+## Control page rerun (#80, 2026-12-18)
+
+`current_control_test` (plant PWL, docs = true), 48 runs, 9.4 min: results/boost_LV-dc_..._20261218_111231. Shared point: V_op 32.807 V, d0 0.3056,
+8.8 A and V_HV 45 V before the step, 57-60 V after; variac 0.1203. V_LV after the step 32.8 DC / 31.6 variac / 30.4 V generator.
+
+- FL discrete (prefilter; burst / DMA): RMS vs design DC 0.51 / 0.60, generator 0.83 / 0.83, variac 0.66 / 0.57 A; overshoot 15.5 / 20.5,
+  33.4 / 33.3, 23.3 / 21.6 %; settling 33.6 / 45.1 ms, none, none / 52.9 ms. Against 2026-12-09 (GSSAM): 2-6 points more overshoot. Not
+  isolated: plant, IGBT delays, device drops and the point (32.5 -> 32.8 V) changed together.
+- PI: 58-70 ms, overshoot <= 0.2 %; variac with burst 2.3 %, not settled. One noise seed.
+- MF discrete: DC RMS 0.98 A (equal to #26), settles 70-78 ms; AC sources 49-89 % overshoot. MF F linear + variac still runs away (#81): closed, not to be
+  fixed (user, 2026-12-18): a 2026-12-09 trial, never the default nor in the firmware; MF discrete (F constant) is the model-free law kept.
+- PI sweep (`pi_design_sweep`, PWL, results/pi_sweep_20261218_113529): same choice, 180 Hz / -60 deg, PM 55 deg, Kp 8.94e-4, Ki 1.964.
+
+Both codes (80 ms, closed from t = 0, reference 85 % of the open-loop current; PWL, GSSAM_expint, CasADi, SPS, Simscape; table on the control
+page): open loop within 4e-7 A, also the Bidirectional on the switching plants (the 1 A gap of 2026-12-10 was the dead-time compensation);
+PI mean within 0.05 A. FL with `mkf`, PWL, 0.3 s, mean 60-80 ms / 200-298 ms [A]:
+
+| Converter (ref) | control_task | control_task, OpenLoopStart | firmware |
+|---|---|---|---|
+| Boost (7.73) | 7.79 / 7.73 | 7.52 / 7.74 | 7.50 / 7.74 |
+| Buck (1.01) | 0.00 / 0.90 | 0.95 / 1.00 | 0.91 / 0.99 |
+| Bidirectional (6.87) | 5.48 / 6.88 | 6.61 / 6.87 | 6.59 / 6.87 |
+
+The difference is the start (#106), not the law. Without ADC noise the jump is still there (Bidirectional 16 A at 15-20 ms).
+
+`runChecks`: 10/11 on 2026-12-18 after these runs; "All derived files in the project are up-to-date" failed and named no file: MATLAB's dependency
+graph of the project was empty (`p.Dependencies`, 0 nodes), no file was out of date. `updateDependencies(p)` (30 s; 241 nodes) -> 11/11. The graph is not kept: a
+new session has 0 nodes and fails again (`p.DependencyCacheFile` is empty), so run `updateDependencies(p)` before `runChecks` in the same session.
+Why it passed without it until 2026-12-17 is not known.
+
+Not rerun: the observer study, the load-ID page and the control page's step 4 table are from before 2026-12-15 (GSSAM plant, no IGBT delays).
+
+## Model-free laws out of the control tests (user, 2026-12-18)
+
+- `model_free_study.m` (new): runs `current_control_test` with its "ModelFree" list (MF F constant / linear / model, MF discrete, FL discrete as the
+  reference; DMA, with and without the prefilter), results in `results/mf_*`. `current_control_test` keeps PI, FL, FL discrete (30 runs); the laws stay in the code.
+- Study run: results/mf_..._20261218_145552. The runs shared with the morning's test have identical metrics.
+- `ModelFreeF="Model"` had kept the model from before #73 (2026-12-15): no IGBT drop, no device resistances. First study run: 7 / 11 / 9 % overshoot (DC /
+  generator / variac), not the FL's. Now it uses `duty_fb_lin`'s equations (`device_drops`): 30 / 41 / 32 % against the FL's 33 / 44 / 36 % (2026-12-09: 30 against 32 %, DC).
+  Not explained: why the incomplete model overshoots less. The mode was then removed (user, 2026-12-18): with its own model it is the FL again.
+
+## Algebraic estimator on the DMA block instead of the model Kalman (user, 2026-12-18)
+
+y = a + b*t on each signal's 40 readings, value at the control instant (`ObserverMethod="BlockAlgebraic"`, the MKF not run), in `pi_study` and `fblin_study`
+(results/pi_*_165521, fl_*_170527). First closed-loop look: 2026-12-08, *Burst vs DMA in closed loop*, same conclusion.
+- PI: works, slower: RMS 1.15 / 1.04 / 1.11 A (DC / generator / variac; DMA + MKF 1.11 / 0.95 / 1.02), settling 78 / 78 / 75 ms (65 / 70 / 58).
+- FL: 117 / 108 / 204 % overshoot (DMA + MKF 33 / 44 / 36). FL discrete: 90 / 81 / 267 % (20 / 33 / 22). Never settles, except the discrete with the variac (76 ms).
+- Without ADC noise (DC): FL 55 %, FL discrete 52 %: noise is about half of it. Variac FL discrete without noise 307 %: the 360 Hz ripple, not the noise.
+- The fit's value has 0.315 of one reading's noise (block mean 0.16, burst of 4 0.5), and no memory. 1 % of duty = V_HV*Ts/L ~ 6 A per hold (L 80 uH).
+- Bias: line on a curved signal, +0.13 to +0.17 A without noise (a degree-2 fit removes it but has 0.46 of the noise; not run).
+- The MKF's advantage here: its model is the plant's (nominal parameters, same noise level); with wrong parameters not compared.
+
+## One study per control method (user, 2026-12-18)
+
+- `pi_study.m`, `fblin_study.m`, `model_free_study.m`: `current_control_test` with the run list of one method (results/pi_*, fl_*, modelfree_*).
+  `current_control_test` alone: the best variation of each method, PI (burst) and FL discrete (burst, prefilter), 6 runs: the control page's data.
+- Best by the RMS vs design, mean of the sources (FL discrete: burst 0.669, DMA 0.666 A: a tie). PI: burst with the three sources (1.06 / 0.92 / 0.96 A). FL discrete: burst with DC (0.51 against 0.60 A) and the generator
+  (0.833 / 0.835), DMA with the variac (0.57 against 0.66); burst kept, the firmware's sampling. FL discrete is not in the firmware (continuous, no prefilter).
+- The page's method / sampling / "best of" switches removed; the variations' tables are in its steps 2 and 4.
+
+## Figures on the standard plot functions (#69, user, 2026-12-18)
+- `plot_signals` additions: "stairs" styles, keys "black" / "gray" / a number (fixed default colour), "mark" style, error bars (6th column).
+  Old calls draw the same pixels (compared on one test figure).
+- User's choices from samples: filters a row each, estimate and error over the whole run; rectifier ripple as a gray line; noise study
+  error bars; control runs one image per ADC sampling; PI sweep as curves.
+- Redrawn without changing a number: compare_filters (results/filters_20261218_183240), compare_dma_noise (dma_noise_20261218_183434),
+  pi_design_sweep (pi_sweep_20261218_183801): csv files identical to the published ones; rectifier_average_model too (rectifier_20261218_184452).
+- compare_filters / compare_dma_noise read the 2026-12-08 `data.mat`, whose `p` has no IGBT / diode drops (`p.VI`, added 2026-12-15): set to 0 for such
+  files, as published. A new simulation uses the current values, so its numbers will differ.
+- The variac's rectifier figure was titled "Generator" (title chosen by L_s > 0, true for the variac since its 30 uH): now by the source.
+- The older `filters_{dc,generator,variac}_*` images (72, study of 2026-12-07) redrawn too: the estimates recomputed offline from the saved
+  `data.mat` (filters_20261206_121040 1 kHz dc / variac, filters_20261207_{152234,154620,155158} 2 / 4 / 5 kHz, filters_gen_20261207_*) with the code of
+  commit 2a528ea; every metric equals the published `metrics.csv` (1e-14). One-off script, not kept. Their error RMS includes the start-up.
+- Left as they were: `filters_boost.png` / `filters_buck.png` (2026-12-01, filters_20261201_162218). From filters_20261201_155146/data.mat five of the
+  six filters match the published metrics, the model-based Kalman does not (its code of that afternoon was never committed; commit b2ff667 with
+  144 tunings: at best 13 % off on average), so a redraw would disagree with the page's table. Also left: the older test scripts that only
+  open windows (`observers/`, `bench_tests/`, `generation_system/ice/`).

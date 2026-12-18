@@ -8,7 +8,7 @@ Values to measure on the bench (not tests): `BENCH_MEASUREMENTS.md`.
 
 - [ ] **E1** Feedback linearization in the Buck with `O mkf` (#47): still wanders +-1 A in the 0.3 s study runs (not in the emulator's
   longer holds, 2026-12-18: 7.6-8.3 A for 8 A); with `O kf` / `O none` not usable anywhere
-- [ ] **E5** `M cascade` with the source off, then on (#105): duty 0 until 5 V, then the PI starts (the emulator's source is always on)
+- [ ] **E5** `M pi` with the source off, then on (#105): duty 0 until 5 V, then the PI starts (the emulator's source is always on)
 - [ ] **E2** `O mkf` with the generator and the variac
 - [ ] **E3** Generator right after Buck runs in the same MATLAB session: failed to compile once, passed later; see if it comes back
 - [ ] **E4** AC source on HV (Buck, Bidirectional): not tried here (see S7)
@@ -28,7 +28,7 @@ Nothing in the firmware disables the PWM yet (#95): keep the power source off in
   header as the script's CSV
 - [ ] **B4** 1 kHz telemetry for 1 min (#85): 1000 frames/s, gaps / duplicates / overruns 0; again with more groups
 - [ ] **B5** Control timing (#85): `t_exec_us` and `t_period_us` steady at 1 ms, also with Bluetooth on (#97), no `bad SPI frames`
-- [ ] **B10** Gains at `M` (#105): `t_exec_us` peak of that period under 1 ms with `G 32768`; `M cascade` with the source off: `Kp_i` 0, duty 0
+- [ ] **B10** Gains at `M` (#105): `t_exec_us` peak of that period under 1 ms with `G 32768`; `M pi` with the source off: `Kp_i` 0, duty 0
 - [ ] **B6** PWM with a scope: `D` sets the LOW IGBT's duty in Boost and Bidirectional, the high one's in Buck (#20, #85); dead time
   2 us; phases at 0, T/3, 2T/3; `d_bot_*` telemetry equal to the scope's
 - [ ] **B7** Profile on the board (#85, #96): the points applied at their times (compare `_commands.csv` with `d_bot_*`), also with
@@ -54,9 +54,8 @@ Start at a low source voltage, load at or below 5 Ohm, with a way to cut the sou
 
 ## 5. Simulation
 
-- [ ] **S1** Full control rerun on PWL with "MF discrete" (#80): the control page's data is out of date
-- [ ] **S2** Discrete model-free control on Buck and Bidirectional (#26)
-- [ ] **S3** Default observer (model Kalman) in closed loop with the DC source, and on Buck / Bidirectional
+- [ ] **S2** Discrete model-free control on Buck and Bidirectional (#26): `model_free_study.m` with `convs` in `current_control_test.m`
+- [ ] **S3** Default observer (model Kalman with the load ID) in closed loop on Buck / Bidirectional (Boost, DC source: run 2026-12-18)
 - [ ] **S4** Triangle plant after the `Plant / Sampled` split: `SideSolver="Fixed"` and `SourceOperatingPoint=true`, 5 ms Boost
   generator run before and after (git)
 - [ ] **S5** `simulacao_gerador.slx` after its new layout (#94): same `Iout` and `Vout` as before (git)
@@ -74,6 +73,9 @@ first time they are used.
 
 ## Done
 
+- 2026-12-18 **S1** full control rerun on PWL with "MF discrete" (#80): 48 runs, 9.4 min, control page updated; F linear with the variac still
+  runs away (#81)
+- 2026-12-18 both controller codes on PWL, GSSAM_expint, CasADi, SPS and Simscape, three converters, `kf` and `mkf`: open loop and PI match
 - 2026-12-18 observers (`O none|kf|mkf`) on the emulated bench, Buck / Boost / Bidirectional, switched with the PI running: ALL PASS
 - 2026-12-18 emulated bench, one simulation per converter and source (results: `findings.md`, *Emulated bench: every mode and its speed*):
   cyclical staircase with *From start*, PNGs in `<run>_images/`; profile stopped midway from the page and from the script; the script's

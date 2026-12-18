@@ -884,6 +884,27 @@ appended at the end, oldest first.
   half-even); page self-test on the mock: baud fallback, refused command, 2 recordings appended under one header, profile, 0 errors;
   screenshots light / dark looked at. Docs: Firmware/web/README.md, python README, docs/index.html (Folders). New #95 safety stop.
   Board run pending (*Untested changes*).
+- 2026-12-18: #69 Figures on the standard plot functions (user chose from samples): `plot_signals` extended, five scripts converted, 76 page images
+  redrawn (68 observer, 1 noise, 6 rectifier, 1 PI sweep) with identical metrics, captions updated, `save_figure_fullscreen` removed; runChecks 11/11 (findings *Figures on the standard plot functions*).
+  Then the 72 older `filters_{dc,generator,variac}_*` images too (same metrics as published); `filters_boost/buck.png` left (its model-based KF cannot be reproduced).
+- 2026-12-18: One HTML page per controller (user): `pi.html`, `fblin.html`, `model_free.html` (derivation, gains, interactive plot and tables of every
+  variation); main control page with a card and a button for each. Plot code shared (`docs/tests_widget.js`), data per study from the saved runs.
+- 2026-12-18: Algebraic estimator (y = a + bt on the DMA block) instead of the MKF (user) in `pi_study` and `fblin_study`, 15 runs + 3 without noise: PI slower,
+  FL not usable (findings). Control page steps 2 and 4.
+- 2026-12-18: One study script per control method (user): `pi_study.m`, `fblin_study.m` new, `model_free_study.m`; `current_control_test` and the control page keep
+  the best of each (PI, FL discrete, burst); page switches simplified, variation tables in steps 2 and 4; `ModelFreeF="Model"` removed. All four scripts run.
+- 2026-12-18: Model-free laws moved out of the control tests (user) into `model_free_study.m` (30 runs, 9.3 min); control tests rerun (30 runs,
+  8.7 min), page data without MF, results text moved to step 5. `ModelFreeF="Model"` fixed (device drops). runChecks 10/11 (derived files, as before).
+- 2026-12-18: #81 checked and closed (user): F linear is a leftover trial; off the project page's open list.
+- 2026-12-18: Control mode commands renamed (user: the controller is not a cascade): `M open|pi|fblin` (were `cascade`, `ipi`; `idapbc`, an alias of
+  the feedback linearization, removed) in the firmware, script, web page, its mock and the emulated bench; `CTRL_PI`, `duty_pi` in both codes,
+  unused `CTRL_IDA_PBC` removed. Mode numbers in the frames unchanged (0, 1, 2). The old names are refused: flash the communication ESP32 with
+  the script / page of the same version. Script menu: `V` removed (no effect with `VOLTAGE_CTRL_OFF`, still forwarded).
+  Checks: xtensa syntax on the 3 PWM modes (`bluetooth.c` not checked: the old compile_commands has no Bluetooth headers), `check_emulator.py`
+  ALL PASS (Boost, 11663 frames), page self-test USB and Bluetooth errors [], both codes on PWL Boost against this morning's runs. Not built / flashed.
+- 2026-12-18: #80 Control page rerun (user: the rerun items of the plan): `current_control_test` on PWL (48 runs), `pi_design_sweep` moved to PWL and the
+  new point, both controller codes compared on 5 plants; page (tests, PI design, firmware code, gains in the firmware), project page status,
+  READMEs. Checks: tags balanced, headless Chrome EN light / PT dark looked at. runChecks 10/11 (derived files, no file named). New: #106.
 - 2026-12-18: #105 Gains in the firmware (user: the emulator a perfect copy of the firmware, the designed gains in it): new `gains.c/.h` (PI and
   FL gains computed when the control mode changes), `RL_nom` 0.1, `VD_nom` 1.1, design values in `calibration.h`, telemetry group 15;
   `run_bench_emulator` without `Gains`, MEX `Board=true` = `control_config.h` as it is. Checks: gains equal to `current_control_gains`

@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-en="Feedback Linearization" data-pt="Linearização por Realimentação">Feedback Linearization</title>
+<link rel="stylesheet" href="../../../docs/style.css">
+<script src="../../../docs/site.js"></script>
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], tags: 'ams' },
+                     chtml: { scale: 0.98 } };
+</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+</head>
+<body class="wide">
+<div class="sitebar"><div class="wrap">
+  <a href="../../../docs/index.html" class="home">Conversores</a>
+  <a href="../../plant_models/docs/index.html"><span lang="en">Plant Models</span><span lang="pt-BR">Modelos da Planta</span></a>
+  <a href="../../observers/docs/index.html"><span lang="en">Observers</span><span lang="pt-BR">Observadores</span></a>
+  <a href="index.html" class="on"><span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a>
+  <a href="../../generation_system/docs/index.html"><span lang="en">Generation Subsystem</span><span lang="pt-BR">Subsistema de Geração</span></a>
+  <a href="../../observers/docs/load_id.html"><span lang="en">Load Identification</span><span lang="pt-BR">Identificação da Carga</span></a>
+</div></div>
+
+<header class="hero">
+  <div class="wrap">
+    <p style="margin:0 0 8px"><a href="index.html#controllers" style="color:#fff">← <span lang="en">Current Control Laws</span><span lang="pt-BR">Leis de Controle de Corrente</span></a></p>
+    <h1><span lang="en">Feedback Linearization</span><span lang="pt-BR">Linearização por Realimentação</span></h1>
+    <p lang="en">The averaged model of the leg is inverted every period, so each phase current behaves as an integrator that a PI closes with the same response at any operating point. This page derives the continuous law (the firmware's, <code>M fblin</code>), its inversion over the hold (simulation only) and the gains, and compares every variation.</p>
+    <p lang="pt-BR">O modelo médio do braço é invertido a cada período, então cada corrente de fase se comporta como um integrador, que um PI fecha com a mesma resposta em qualquer ponto de operação. Esta página deduz a lei contínua (a do firmware, <code>M fblin</code>), a sua inversão sobre a retenção (só na simulação) e os ganhos, e compara todas as variações.</p>
+    <div class="stats">
+      <div><b>30 ms</b><span lang="en">designed 2 % settling, \(\zeta = \sqrt2/2\): 4.3 % overshoot</span><span lang="pt-BR">acomodação de 2 % projetada, \(\zeta = \sqrt2/2\): 4,3 % de sobressinal</span></div>
+      <div><b>16 %</b><span lang="en">overshoot, settled in 34 ms: discrete inversion, DC</span><span lang="pt-BR">sobressinal, acomodado em 34 ms: inversão discreta, CC</span></div>
+      <div><b>37 %</b><span lang="en">overshoot of the firmware's version (continuous, no prefilter), DC</span><span lang="pt-BR">sobressinal da versão do firmware (contínua, sem pré-filtro), CC</span></div>
+      <div><b>12</b><span lang="en">variations: inversion, sampling, prefilter, estimator</span><span lang="pt-BR">variações: inversão, amostragem, pré-filtro, estimador</span></div>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+<nav class="toc">
+  <p class="ttl"><span lang="en">On this page</span><span lang="pt-BR">Nesta página</span></p>
+  <a href="#law"><span lang="en">1 · Invert the model</span><span lang="pt-BR">1 · Inverter o modelo</span></a>
+  <a href="#discrete"><span lang="en">2 · Discrete inversion</span><span lang="pt-BR">2 · Inversão discreta</span></a>
+  <a href="#gains"><span lang="en">3 · Gains and prefilter</span><span lang="pt-BR">3 · Ganhos e pré-filtro</span></a>
+  <a href="#study"><span lang="en">Tests</span><span lang="pt-BR">Testes</span></a>
+  <a href="#references"><span lang="en">References</span><span lang="pt-BR">Referências</span></a>
+</nav>
+
+<main>
+
+<section id="law">
+  <h2><span class="step">1</span><span lang="en">Feedback linearization: invert the model</span><span lang="pt-BR">Linearização por realimentação: inverter o modelo</span></h2>
+  <div class="split l60">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Choose the slope.</b> Ask for a current derivative \(v_k\) and solve the <a href="index.html#model">leg model</a> for the duty that gives it <a href="#ref1">[1]</a>:</p>
+        <p lang="pt-BR"><b>Escolha a inclinação.</b> Peça uma derivada de corrente \(v_k\) e resolva o <a href="index.html#model">modelo do braço</a> para a razão cíclica que a produz <a href="#ref1">[1]</a>:</p>
+        <div class="eq">\[ a_k + b_k\, d_k = v_k \;\Rightarrow\; d_k = \frac{v_k - a_k}{b_k} \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Per converter</b>, with \(a_k\), \(b_k\) of the <a href="index.html#model">leg model</a>:</p>
+        <p lang="pt-BR"><b>Por conversor</b>, com \(a_k\), \(b_k\) do <a href="index.html#model">modelo do braço</a>:</p>
+        <div class="eq">\[ \begin{aligned}
+          \text{boost, compl. (LV):}\;& d_k = 1 - \frac{V_{LV} - (R_L + R_I)\, i_k - V_I - L\, v_k}{\Delta_k} \\
+          \text{buck:}\;& d_k = \frac{V_D + V_{LV} + (R_L + R_{Dd})\, i_k + L\, v_k}{\Delta_k} \\
+          & \Delta_k = V_{HV} + V_D - V_I + (R_{Dd} - R_I)\, i_k \end{aligned} \]</div>
+        <p lang="en">With the drops at zero these are the laws used until 2026-12-15 (the complementary one had \(\Delta_k = V_{HV}\)). The
+          complementary mode with the source on HV (simulation only) solves the same leg equation with the IGBT and the diode swapped.</p>
+        <p lang="pt-BR">Com as quedas em zero estas são as leis usadas até 15/12/2026 (a complementar tinha \(\Delta_k = V_{HV}\)). O modo
+          complementar com a fonte em HV (só na simulação) resolve a mesma equação do braço com o IGBT e o diodo trocados.</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>A PI on the integrator.</b> With the model exact, every phase is \(\dot i_k = v_k\) at every operating point.
+          A PI on the error closes it:</p>
+        <p lang="pt-BR"><b>Um PI sobre o integrador.</b> Com o modelo exato, toda fase é \(\dot i_k = v_k\) em qualquer ponto de
+          operação. Um PI sobre o erro fecha a malha:</p>
+        <div class="eq">\[ v_k = K_p\, e_k + K_i \int e_k\, dt \]
+          \[ \Rightarrow\; \ddot i_k + K_p\,\dot i_k + K_i\, i_k = K_p\,\dot I_{L,ref} + K_i\, I_{L,ref} \]</div>
+        <p lang="en">A second-order loop whose poles are the gains themselves (<a href="#gains">step 3</a>).</p>
+        <p lang="pt-BR">Uma malha de segunda ordem cujos polos são os próprios ganhos (<a href="#gains">passo 3</a>).</p>
+      </div>
+    </div>
+    <div>
+      <div class="callout"><b><span lang="en">What the law needs</span><span lang="pt-BR">Do que a lei precisa</span></b>
+        <span lang="en">The measured bus voltages \(V_{LV}\), \(V_{HV}\) and the current, every period, and \(L\), \(R_L\), \(V_D\) (nominal, or
+          identified online), \(V_I\), \(R_I\), \(R_{Dd}\) (known). The integral removes the error the cancellation leaves when these
+          are off, and the dead time, which the model leaves out. Derivation without the IGBT's terms:
+          <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span>
+        <span lang="pt-BR">As tensões medidas dos barramentos \(V_{LV}\), \(V_{HV}\) e a corrente, a cada período, e \(L\), \(R_L\), \(V_D\)
+          (nominais, ou identificados online), \(V_I\), \(R_I\), \(R_{Dd}\) (conhecidos). A integral remove o erro que o cancelamento
+          deixa quando estes estão errados, e o tempo morto, que o modelo deixa de fora. Dedução sem os termos do IGBT:
+          <code>control_design/lib/controlLawFeedbackLinearizationExpr.m</code>.</span></div>
+      <div class="callout warn"><b><span lang="en">The price: noise goes straight to the duty</span><span lang="pt-BR">O preço: o ruído vai direto para a razão cíclica</span></b>
+        <span lang="en">Every measured voltage and current enters \(d_k\) without filtering. The net voltage the law works on is small
+          (1 A/ms is 80 mV across \(L\) = 80 µH, against 12 V and 35 V terms), so measurement noise and ripple of a few hundred mV
+          move the current: the <a href="#study">tests</a> run it on the model Kalman estimate (on the raw samples it did not beat the PI, 2026-12-08).</span>
+        <span lang="pt-BR">Toda tensão e corrente medida entra em \(d_k\) sem filtragem. A tensão líquida em que a lei trabalha é pequena
+          (1 A/ms são 80 mV sobre \(L\) = 80 µH, contra termos de 12 V e 35 V), então ruído de medição e ondulação de algumas centenas de
+          mV movem a corrente: os <a href="#study">testes</a> a rodam sobre a estimativa do Kalman do modelo (sobre as amostras cruas ela não superou o PI, 08/12/2026).</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="discrete">
+  <h2><span class="step">2</span><span lang="en">Discrete-time inversion</span><span lang="pt-BR">Inversão em tempo discreto</span> <span class="tag"><span lang="en">simulation only, 2026-12-05</span><span lang="pt-BR">só na simulação, 05/12/2026</span></span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>The hold.</b> Step 1 inverts the model at the sample instant, but the duty is held for a whole \(T_s\) = 1 ms
+          while \(i_k\), \(V_{LV}\) and \(V_{HV}\) move. On the noiseless plant with the exact model the plant gave about half of the
+          commanded change over each hold during a step, and the integral caught up late (18 % overshoot where the discrete loop
+          predicts 4.4 %).</p>
+        <p lang="pt-BR"><b>A retenção.</b> O passo 1 inverte o modelo no instante da amostra, mas a razão cíclica fica retida por um
+          \(T_s\) = 1 ms inteiro enquanto \(i_k\), \(V_{LV}\) e \(V_{HV}\) se movem. Na planta sem ruído e com o modelo exato, a planta
+          deu cerca de metade da variação comandada em cada retenção durante um degrau, e a integral compensou tarde (18 % de
+          sobressinal onde a malha discreta prevê 4,4 %).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Ask for the change over the period.</b> Choose the duties for which the averaged model, held over \(T_s\),
+          reaches the commanded change:</p>
+        <p lang="pt-BR"><b>Pedir a variação no período.</b> Escolher as razões cíclicas para as quais o modelo médio, retido por
+          \(T_s\), atinge a variação comandada:</p>
+        <div class="eq">\[ i_k[n+1] = i_k[n] + T_s\, v_k[n] \]
+          \[ x[n+1] = e^{A(d)\,T_s}\, x[n] + \int_0^{T_s} e^{A(d)\tau} d\tau\; b(d) \]
+          \[ x = [\,i_1 \dots i_n,\; V_{LV},\; V_{HV}\,] \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Solve.</b> \(A(d)\), \(b(d)\): the averaged model of the model-based Kalman filter (<code>mkf_model</code>: \(R_L\),
+          \(V_D\), the load \(G\,V_{load} + I_{DC}\) from the load identification), started at the controller's estimates. Two Newton
+          steps from step 1's duty, Jacobian by finite differences (the phases couple through the load-side voltage); the correction
+          goes into \(f_{0,k}\), so the law stays affine in the integral (<a href="index.html#common">limits and start</a> unchanged).</p>
+        <p lang="pt-BR"><b>Resolver.</b> \(A(d)\), \(b(d)\): o modelo médio do filtro de Kalman baseado no modelo (<code>mkf_model</code>:
+          \(R_L\), \(V_D\), a carga \(G\,V_{load} + I_{DC}\) da identificação da carga), partindo das estimativas do controlador. Dois
+          passos de Newton a partir da razão do passo 1, jacobiano por diferenças finitas (as fases se acoplam pela tensão do lado
+          da carga); a correção entra em \(f_{0,k}\), então a lei continua afim na integral (<a href="index.html#common">limites e partida</a> inalterados).</p>
+      </div>
+    </div>
+    <div>
+      <table>
+        <tr><th><span lang="en">Boost DC, 8.2 → 16 A, model Kalman</span><span lang="pt-BR">Boost CC, 8,2 → 16 A, Kalman do modelo</span></th><th class="num"><span lang="en">Rise [ms]</span><span lang="pt-BR">Subida [ms]</span></th><th class="num"><span lang="en">Settling [ms]</span><span lang="pt-BR">Acomod. [ms]</span></th><th class="num"><span lang="en">Overshoot [%]</span><span lang="pt-BR">Sobress. [%]</span></th></tr>
+        <tr><td><span lang="en">Noiseless, exact model: feedback linearization</span><span lang="pt-BR">Sem ruído, modelo exato: linearização</span></td><td class="num">14.9</td><td class="num">87</td><td class="num">18</td></tr>
+        <tr><td><span lang="en">Noiseless, exact model: discrete inversion</span><span lang="pt-BR">Sem ruído, modelo exato: inversão discreta</span></td><td class="num">10.2</td><td class="num">41</td><td class="num">8.5</td></tr>
+        <tr><td><span lang="en">Noiseless, exact model: discrete inversion, ADC samples</span><span lang="pt-BR">Sem ruído, modelo exato: inversão discreta, amostras do ADC</span></td><td class="num">11.6</td><td class="num">35</td><td class="num">5.3</td></tr>
+        <tr><td><span lang="en">Exact discrete loop (prediction)</span><span lang="pt-BR">Malha discreta exata (previsão)</span></td><td class="num">10</td><td class="num">28</td><td class="num">4.4</td></tr>
+        <tr><td><span lang="en">ADC noise, nominal plant: feedback linearization</span><span lang="pt-BR">Ruído do ADC, planta nominal: linearização</span></td><td class="num">15.9</td><td class="num">150</td><td class="num">22</td></tr>
+        <tr><td><span lang="en">ADC noise, nominal plant: discrete inversion (load ID on)</span><span lang="pt-BR">Ruído do ADC, planta nominal: inversão discreta (ident. da carga ligada)</span></td><td class="num">9.3</td><td class="num">149</td><td class="num">9.4</td></tr>
+      </table>
+      <p lang="en">With the discrete inversion the plant gives the commanded change (true / seen slope 1.01–1.02). The slow tail on the
+        nominal plant (switch on-resistances the model does not have) and a larger start error (3.6 A, load identification starting
+        up) remain. Settings: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code> (control mode 2 with
+        <code>ctrl.discrete_inv</code>; switches the load identification on); <code>fblin_discrete_duty</code> /
+        <code>fblin_predict</code> in <code>control_task.m</code>. Not in the firmware: about 8 small matrix exponentials per update.
+        Results: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>, <code>_173052</code>,
+        <code>_165718</code>, <code>_180126</code>.</p>
+      <p lang="pt-BR">Com a inversão discreta a planta dá a variação comandada (inclinação verdadeira / vista 1,01–1,02). Continuam a
+        cauda lenta na planta nominal (resistências de condução das chaves que o modelo não tem) e um erro de partida maior (3,6 A,
+        identificação da carga começando). Ajustes: <code>controller_settings(p, Mode="FeedbackLinearizationDiscrete", ...)</code>
+        (modo de controle 2 com <code>ctrl.discrete_inv</code>; liga a identificação da carga); <code>fblin_discrete_duty</code> /
+        <code>fblin_predict</code> em <code>control_task.m</code>. Não está no firmware: cerca de 8 exponenciais de matriz pequenas por
+        atualização. Resultados: <code>results/boost_LV-dc_HV-resistor_20261205_170452</code>, <code>_173012</code>,
+        <code>_173052</code>, <code>_165718</code>, <code>_180126</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section id="gains">
+  <h2><span class="step">3</span><span lang="en">Gains</span><span lang="pt-BR">Ganhos</span></h2>
+  <div class="split">
+    <div class="card derive">
+      <div class="st">
+        <p lang="en"><b>Match a standard second order.</b> Step 1's loop has the characteristic polynomial
+          \(s^2 + K_p s + K_i\). Write it as \(s^2 + 2\zeta\omega_n s + \omega_n^2\):</p>
+        <p lang="pt-BR"><b>Casar com uma segunda ordem padrão.</b> A malha do passo 1 tem o polinômio característico
+          \(s^2 + K_p s + K_i\). Escreva-o como \(s^2 + 2\zeta\omega_n s + \omega_n^2\):</p>
+        <div class="eq">\[ K_p = 2\zeta\omega_n, \qquad K_i = \omega_n^2 \]</div>
+      </div>
+      <div class="st">
+        <p lang="en"><b>From the settling time.</b> The envelope \(e^{-\zeta\omega_n t}\) falls to 2 % at
+          \(t_s \approx 4/(\zeta\omega_n)\), so \(\zeta\omega_n = 4/t_s\):</p>
+        <p lang="pt-BR"><b>A partir do tempo de acomodação.</b> A envoltória \(e^{-\zeta\omega_n t}\) cai a 2 % em
+          \(t_s \approx 4/(\zeta\omega_n)\), então \(\zeta\omega_n = 4/t_s\):</p>
+        <div class="eq">\[ K_p = \frac{8}{t_s}, \qquad K_i = \frac{16}{(\zeta\, t_s)^2} \]</div>
+        <p lang="en">\(\zeta = \sqrt2/2\), \(t_s\) = 30 ms: \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3.56\times10^{4}\ \mathrm{s^{-2}}\)
+          (the 1 kHz design).</p>
+        <p lang="pt-BR">\(\zeta = \sqrt2/2\), \(t_s\) = 30 ms: \(K_p = 267\ \mathrm{s^{-1}}\), \(K_i = 3{,}56\times10^{4}\ \mathrm{s^{-2}}\)
+          (o projeto em 1 kHz).</p>
+      </div>
+      <div class="st">
+        <p lang="en"><b>Remove the zero.</b> From the reference the loop is \((K_p s + K_i)/(s^2 + K_p s + K_i)\): the zero at
+          \(-K_i/K_p\) adds overshoot. The prefilter \(K_i/(K_p s + K_i)\) on the reference (<code>RefPrefilter</code>, discrete with a
+          matched pole) cancels it, and the step follows the poles alone:</p>
+        <p lang="pt-BR"><b>Tirar o zero.</b> Da referência a malha é \((K_p s + K_i)/(s^2 + K_p s + K_i)\): o zero em \(-K_i/K_p\)
+          acrescenta sobressinal. O pré-filtro \(K_i/(K_p s + K_i)\) na referência (<code>RefPrefilter</code>, discreto com polo casado)
+          o cancela, e o degrau segue só os polos:</p>
+        <div class="eq">\[ M_p = e^{-\pi\zeta/\sqrt{1-\zeta^2}} = 4.3\,\% \quad (\zeta = \sqrt2/2) \]</div>
+        <p lang="en">Both are in <code>fblin_study.m</code> (<a href="#study">Tests</a>): with the prefilter, and <b>no prefilter</b>, the same gains with the zero
+          left in, \((K_p s + K_i)/(s^2 + K_p s + K_i)\): 20.7 % overshoot at \(\zeta = \sqrt2/2\), \(t_s\) = 30 ms (the widget's
+          checkbox).</p>
+        <p lang="pt-BR">As duas estão no <code>fblin_study.m</code> (<a href="#study">Testes</a>): com o pré-filtro e <b>no prefilter</b>, os mesmos ganhos com o zero
+          mantido, \((K_p s + K_i)/(s^2 + K_p s + K_i)\): 20,7 % de sobressinal com \(\zeta = \sqrt2/2\), \(t_s\) = 30 ms (a caixa
+          de seleção do widget).</p>
+      </div>
+    </div>
+    <div>
+      <div class="card widget" id="pp">
+        <div class="ctl">
+          <label><span lang="en">settling</span><span lang="pt-BR">acomodação</span> \(t_s\) <input type="range" id="pp-ts" min="5" max="100" step="1" value="30"> <b id="pp-tsv"></b></label>
+          <label>\(\zeta\) <input type="range" id="pp-z" min="0.3" max="1.5" step="0.001" value="0.707"> <b id="pp-zv"></b></label>
+          <label><input type="checkbox" id="pp-pf" checked> <span lang="en">reference prefilter</span><span lang="pt-BR">pré-filtro da referência</span></label>
+        </div>
+        <canvas id="pp-canvas" style="height:300px" aria-label="Closed-loop step response of the linearized phase"></canvas>
+        <div class="readout">
+          <div>\(K_p\)<b id="pp-kp"></b></div>
+          <div>\(K_i\)<b id="pp-ki"></b></div>
+          <div><span lang="en">overshoot</span><span lang="pt-BR">sobressinal</span><b id="pp-os"></b></div>
+          <div><span lang="en">2 % settling</span><span lang="pt-BR">acomodação 2 %</span><b id="pp-st"></b></div>
+        </div>
+        <p class="muted" style="margin:8px 0 0"><span lang="en">Step response of the linearized phase \(\dot i = v\) with the PI of step 1
+          (continuous time, exact model): with the prefilter (blue) and without it (gray, dashed). The tests run this design at 1 kHz
+          on the real plant, where the hold (step 2), the noise and the model errors add overshoot.</span><span lang="pt-BR">Resposta ao
+          degrau da fase linearizada \(\dot i = v\) com o PI do passo 1 (tempo contínuo, modelo exato): com o pré-filtro (azul) e sem ele
+          (cinza, tracejado). Os testes rodam este projeto em 1 kHz na planta real, onde a retenção (passo 2), o ruído e os erros de
+          modelo acrescentam sobressinal.</span></p>
+      </div>
+      <details class="fold"><summary><span lang="en">Earlier gains</span><span lang="pt-BR">Ganhos anteriores</span></summary><div class="body">
+        <p lang="en">Until 2026-12-05 the feedback linearization used \(f_c\) = 100 Hz, 60° margin, no prefilter. Gains of the DC 2.5 Ω
+          test (16 A per phase, 2 kHz, 2026-12-03 design): PI \(K_p = 1.01\times10^{-4}\), \(K_i = 1.83\) (duty per A, per A·s);
+          feedback linearization \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1.05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+        <p lang="pt-BR">Até 05/12/2026 a linearização usava \(f_c\) = 100 Hz, margem de 60°, sem pré-filtro. Ganhos do teste CC de 2,5 Ω (16 A por fase, 2 kHz, projeto de 03/12/2026): PI \(K_p = 1{,}01\times10^{-4}\), \(K_i = 1{,}83\) (razão por A, por A·s);
+          linearização \(K_p = 609\ \mathrm{s^{-1}}\), \(K_i = 1{,}05\times10^{5}\ \mathrm{s^{-2}}\).</p>
+      </div></details>
+    </div>
+  </div>
+</section>
+
+<section id="study">
+  <h2><span lang="en">Tests: every variation</span><span lang="pt-BR">Testes: todas as variações</span> <span class="tag" id="ct-date"></span></h2>
+  <div class="card"><p lang="en" style="margin:0">Every run is the <a href="index.html#tests">main page's test</a>: Boost, 2.5 Ω equivalent load, open loop at 8.8 A per phase, then
+      closed loop at 16 A from 20 ms; DC, generator and variac at the same 32.8 V; PWL plant, 1 kHz, ADC noise on. Script: <code>fblin_study.m</code> (with <code>docs = true</code> in <code>current_control_test.m</code> it rewrites this page's plot data). Dashed: without the reference prefilter.</p>
+    <p lang="pt-BR" style="margin:0">Toda simulação é o <a href="index.html#tests">teste da página principal</a>: Boost, carga equivalente de 2,5 Ω, malha aberta a 8,8 A por fase, depois
+      malha fechada a 16 A a partir de 20 ms; CC, gerador e variac nos mesmos 32,8 V; planta PWL, 1 kHz, ruído do ADC ligado. Script: <code>fblin_study.m</code> (com <code>docs = true</code> no <code>current_control_test.m</code> ele reescreve os dados do gráfico desta página). Tracejado: sem o pré-filtro da referência.</p></div>
+  <h3><span lang="en">Summary</span><span lang="pt-BR">Resumo</span></h3>
+  <div class="card scorecard"><table>
+    <tr><th></th><th class="grp" colspan="3"><span lang="en">DC</span><span lang="pt-BR">CC</span></th><th class="grp" colspan="3"><span lang="en">Generator</span><span lang="pt-BR">Gerador</span></th><th class="grp" colspan="3"><span lang="en">Variac</span><span lang="pt-BR">Variac</span></th></tr>
+    <tr><th><span lang="en">Run</span><span lang="pt-BR">Simulação</span></th><th>RMS [A]</th><th><span lang="en">Overshoot [%]</span><span lang="pt-BR">Sobress. [%]</span></th><th><span lang="en">Settling [ms]</span><span lang="pt-BR">Acomod. [ms]</span></th><th>RMS [A]</th><th><span lang="en">Overshoot [%]</span><span lang="pt-BR">Sobress. [%]</span></th><th><span lang="en">Settling [ms]</span><span lang="pt-BR">Acomod. [ms]</span></th><th>RMS [A]</th><th><span lang="en">Overshoot [%]</span><span lang="pt-BR">Sobress. [%]</span></th><th><span lang="en">Settling [ms]</span><span lang="pt-BR">Acomod. [ms]</span></th></tr>
+    <tr><td style="white-space:nowrap">FL (burst)</td><td>1.76</td><td>34</td><td>—</td><td>2.14</td><td>44</td><td>78</td><td>2.17</td><td>39</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL, no prefilter (burst) <span class="tag green">firmware</span></td><td>1.49</td><td>37</td><td>77</td><td>1.86</td><td>49</td><td>—</td><td>1.93</td><td>43</td><td>—</td></tr>
+    <tr class="best"><td style="white-space:nowrap">FL discrete (burst) <span class="tag"><span lang="en">on the main page</span><span lang="pt-BR">na página principal</span></span></td><td>0.51</td><td>16</td><td>34</td><td>0.83</td><td>33</td><td>—</td><td>0.66</td><td>23</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL discrete, no prefilter (burst)</td><td>2.07</td><td>42</td><td>26</td><td>1.83</td><td>52</td><td>—</td><td>1.89</td><td>40</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL (DMA)</td><td>1.71</td><td>33</td><td>—</td><td>2.14</td><td>44</td><td>78</td><td>2.06</td><td>36</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL, no prefilter (DMA)</td><td>1.43</td><td>37</td><td>74</td><td>1.84</td><td>49</td><td>—</td><td>1.76</td><td>40</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL discrete (DMA)</td><td>0.60</td><td>20</td><td>45</td><td>0.83</td><td>33</td><td>—</td><td>0.57</td><td>22</td><td>53</td></tr>
+    <tr><td style="white-space:nowrap">FL discrete, no prefilter (DMA)</td><td>2.15</td><td>49</td><td>40</td><td>1.82</td><td>52</td><td>79</td><td>1.84</td><td>39</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL, alg. estimator (DMA)</td><td>3.15</td><td>117</td><td>—</td><td>3.38</td><td>108</td><td>—</td><td>9.04</td><td>204</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL, alg. estimator, no prefilter (DMA)</td><td>2.87</td><td>116</td><td>—</td><td>3.08</td><td>109</td><td>—</td><td>11.03</td><td>252</td><td>—</td></tr>
+    <tr><td style="white-space:nowrap">FL discrete, alg. estimator (DMA)</td><td>3.94</td><td>90</td><td>—</td><td>4.27</td><td>81</td><td>—</td><td>9.20</td><td>267</td><td>76</td></tr>
+    <tr><td style="white-space:nowrap">FL discrete, alg. estimator, no prefilter (DMA)</td><td>1.80</td><td>53</td><td>—</td><td>2.14</td><td>51</td><td>—</td><td>11.42</td><td>343</td><td>76</td></tr>
+  </table></div>
+  <p class="muted" style="margin-top:6px"><span lang="en">RMS against the designed response; 2 % settling, —: not within 100 ms. Runs of 2026-12-18. The plot below has the same runs.</span><span lang="pt-BR">RMS contra a resposta projetada; acomodação em 2 %, —: não em 100 ms. Simulações de 18/12/2026. O gráfico abaixo tem as mesmas simulações.</span></p>
+  <h3><span lang="en">Runs</span><span lang="pt-BR">Simulações</span></h3>
+  <div id="ct"></div>
+  <div class="callout"><b><span lang="en">What the runs show</span><span lang="pt-BR">O que as simulações mostram</span></b>
+    <p lang="en">The firmware's law is the continuous inversion (FL) without the prefilter, with burst sampling. The inversion over the hold is what counts: with the prefilter
+        it cuts the RMS to 0.3 – 0.4 of the continuous law's. Without the prefilter (same gains, the PI's zero left in; designed overshoot 20.7 %) FL discrete rises faster (3 – 7 ms
+        against 8 – 12 ms) and overshoots more; against the prefilter's design its RMS is higher by construction. Burst and DMA are close: burst is better with DC, DMA with the variac.</p>
+    <p lang="en"><b>Alg. estimator</b> (instead of the model Kalman filter: \(y = a + bt\) on each DMA block, as with the <a href="pi.html#study">PI</a>) is not usable with the feedback linearization: 51 – 117 % overshoot with DC and the generator, 200 – 340 % with the
+        variac (peaks of 36 – 41 A for 16 A with the prefilter). The inversion turns each signal's error into duty at once: 1 % of duty is \(V_{HV}T_s/L\) ≈ 6 A of change in one hold (before the bus reacts). With no
+        ADC noise the DC overshoot is still 55 % (FL) and 52 % (FL discrete), against 117 and 90 % with it; with the variac it stays at 307 % (FL discrete): there the ripple,
+        followed at the control instant, is the cause and not the noise. The line also reads high while the current bends within the block (mean +0.13 – 0.17 A without noise).</p>
+    <p lang="pt-BR">A lei do firmware é a inversão contínua (FL) sem o pré-filtro, com amostragem burst. O que conta é a inversão sobre a retenção: com o pré-filtro
+        ela reduz o RMS a 0,3 – 0,4 do da lei contínua. Sem o pré-filtro (mesmos ganhos, o zero do PI mantido; sobressinal projetado de 20,7 %) a FL discrete sobe mais rápido (3 – 7 ms
+        contra 8 – 12 ms) e tem mais sobressinal; contra o projeto com pré-filtro o seu RMS é maior por construção. Burst e DMA ficam próximos: burst é melhor com CC, DMA com o variac.</p>
+    <p lang="pt-BR"><b>Alg. estimator</b> (no lugar do filtro de Kalman do modelo: \(y = a + bt\) em cada bloco DMA, como no <a href="pi.html#study">PI</a>) não serve para a linearização por realimentação: 51 – 117 % de sobressinal com CC e gerador, 200 – 340 % com o
+        variac (picos de 36 – 41 A para 16 A com o pré-filtro). A inversão leva o erro de cada sinal direto à razão cíclica: 1 % de razão cíclica é \(V_{HV}T_s/L\) ≈ 6 A de variação em uma retenção (antes de o barramento reagir). Sem
+        ruído do ADC o sobressinal em CC ainda é de 55 % (FL) e 52 % (FL discrete), contra 117 e 90 % com ele; com o variac fica em 307 % (FL discrete): ali a causa é a
+        ondulação, seguida no instante de controle, e não o ruído. A reta também lê a mais enquanto a corrente se curva dentro do bloco (média de +0,13 – 0,17 A sem ruído).</p>
+  </div>
+</section>
+
+<section id="references">
+  <h2><span lang="en">References</span><span lang="pt-BR">Referências</span></h2>
+  <div class="card">
+    <ol style="margin:0;padding-left:24px">
+      <li id="ref1">J.-J. E. Slotine, W. Li, <i>Applied Nonlinear Control</i>, Prentice Hall, 1991, ch. 6 ·
+        <span lang="en">input-output feedback linearization (step 1)</span><span lang="pt-BR">linearização entrada-saída por realimentação (passo 1)</span></li>
+    </ol>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div class="lightbox" id="lb"><img alt=""></div>
+
+<script src="fblin_data.js"></script>
+<script>window.CT_PICK = ['FL, no prefilter (burst)', 'FL (burst)', 'FL discrete (burst)', 'FL discrete (DMA)'];</script>
+<script src="tests_widget.js"></script>
+<script>
+// Step response of the linearized phase (di/dt = v) with v = Kp e + Ki int e, gains by pole placement (step 3)
+(() => {
+  const $ = id => document.getElementById(id);
+  const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  const fmt = (v, n) => { const s = v.toFixed(n); return document.documentElement.dataset.lang === 'pt' ? s.replace('.', ',') : s; };
+  // x = [i, z]: z the integral of e; prefilter state r_f: Kp/Ki dr_f/dt = r - r_f
+  function step(Kp, Ki, pf, T, n) {
+    let i = 0, z = 0, rf = 0; const dt = T / n, out = [];
+    for (let k = 0; k <= n; k++) {
+      out.push(i);
+      for (let s = 0; s < 20; s++) {   // 20 sub-steps, explicit Euler
+        const r = pf ? rf : 1, e = r - i;
+        const di = Kp * e + Ki * z;
+        i += di * dt / 20; z += e * dt / 20; if (pf) rf += (Ki / Kp) * (1 - rf) * dt / 20;
+      }
+    }
+    return out;
+  }
+  function metrics(y, T) {
+    const os = Math.max(0, Math.max(...y) - 1) * 100;
+    let last = 0; y.forEach((v, k) => { if (Math.abs(v - 1) > 0.02) last = k; });
+    return [os, (last + 1) * T / (y.length - 1)];
+  }
+  function draw() {
+    const ts = +$('pp-ts').value / 1000, z = +$('pp-z').value, pf = $('pp-pf').checked;
+    const Kp = 8 / ts, Ki = 16 / (z * ts) ** 2, T = 3 * ts, n = 600;
+    $('pp-tsv').textContent = fmt(ts * 1000, 0) + ' ms'; $('pp-zv').textContent = fmt(z, 3);
+    $('pp-kp').textContent = fmt(Kp, 0) + ' s⁻¹'; const [m, e] = Ki.toExponential(2).split('e+'); $('pp-ki').textContent = fmt(+m, 2) + '·10' + [...e].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'[c]).join('') + ' s⁻²';
+    const yf = step(Kp, Ki, true, T, n), yn = step(Kp, Ki, false, T, n), [os, st] = metrics(pf ? yf : yn, T);
+    $('pp-os').textContent = fmt(os, 1) + ' %'; $('pp-st').textContent = fmt(st * 1000, 0) + ' ms';
+    const cv = $('pp-canvas'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    cv.width = W * dpr; cv.height = H * dpr;
+    const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    const L = 40, R = 12, Tp = 14, B = 28, ymax = 1.6;
+    const x = k => L + (W - L - R) * k / n, y = v => Tp + (H - Tp - B) * (1 - v / ymax);
+    ctx.font = '12px system-ui, sans-serif'; ctx.fillStyle = css('--muted'); ctx.strokeStyle = css('--line'); ctx.lineWidth = 1;
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (const v of [0, 0.5, 1, 1.5]) { ctx.beginPath(); ctx.moveTo(L, y(v)); ctx.lineTo(W - R, y(v)); ctx.stroke(); ctx.fillText(fmt(v, 1), L - 6, y(v)); }
+    ctx.fillStyle = 'rgba(128,128,128,0.15)'; ctx.fillRect(L, y(1.02), W - L - R, y(0.98) - y(1.02));
+    ctx.fillStyle = css('--muted'); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    for (let k = 0; k <= 3; k++) ctx.fillText(fmt(k * ts * 1000, 0) + ' ms', x(k * n / 3), H - B + 6);
+    const line = (s, col, dash) => { ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.setLineDash(dash); ctx.beginPath();
+      s.forEach((v, k) => k ? ctx.lineTo(x(k), y(v)) : ctx.moveTo(x(k), y(v))); ctx.stroke(); ctx.setLineDash([]); };
+    line(yn, css('--muted'), pf ? [6, 5] : []);
+    if (pf) line(yf, css('--accent'), []);
+  }
+  ready(() => {
+    ['pp-ts', 'pp-z', 'pp-pf'].forEach(id => $(id).addEventListener('input', draw));
+    window.addEventListener('resize', draw);
+    new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    draw();
+  });
+})();
+</script>
+</body>
+</html>
